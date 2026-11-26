@@ -1,0 +1,233 @@
+import asyncio
+import hashlib
+import hmac
+import json
+import os
+import random
+import sqlite3
+import time
+from urllib.parse import parse_qsl
+
+from aiogram import Bot, Dispatcher
+from aiogram.filters import Command
+from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from dotenv import load_dotenv
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+import uvicorn
+
+load_dotenv()
+BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
+WEBAPP_URL = os.getenv("WEBAPP_URL", "https://example.com").strip()
+ADMIN_ID = int(os.getenv("ADMIN_ID", "5171693729"))
+ALLOW_DEV_AUTH = os.getenv("ALLOW_DEV_AUTH", "false").lower() == "true"
+DB_PATH = os.getenv("DB_PATH", "fish_game.db")
+
+if not BOT_TOKEN:
+    raise RuntimeError("BOT_TOKEN is missing. Copy .env.example to .env and set it.")
+
+bot = Bot(BOT_TOKEN)
+dp = Dispatcher()
+app = FastAPI(title="Ethiopia Fish Game")
+app.mount("/web", StaticFiles(directory="web"), name="web")
+
+
+def db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with db() as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS players (
+            user_id INTEGER PRIMARY KEY,
+            username TEXT DEFAULT '',
+            coins INTEGER NOT NULL DEFAULT 500,
+            banned INTEGER NOT NULL DEFAULT 0,
+            created_at INTEGER NOT NULL
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS settings (
+            key TEXT PRIMARY KEY,
+            value TEXT NOT NULL
+        )""")
+        conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('shot_cost','1')")
+        conn.execute("INSERT OR IGNORE INTO settings(key,value) VALUES('daily_bonus','100')")
+
+
+def get_player(user_id: int, username: str = ""):
+    with db() as conn:
+        conn.execute(
+            "INSERT OR IGNORE INTO players(user_id,username,coins,created_at) VALUES(?,?,500,?)",
+            (user_id, username or "", int(time.time()))
+        )
+        if username:
+            conn.execute("UPDATE players SET username=? WHERE user_id=?", (username, user_id))
+        row = conn.execute("SELECT * FROM players WHERE user_id=?", (user_id,)).fetchone()
+        return dict(row)
+
+
+def verify_init_data(init_data: str):
+    if ALLOW_DEV_AUTH and not init_data:
+        return {"id": ADMIN_ID, "username": "local_test"}
+    if not init_data:
+        raise HTTPException(401, "Open this game from its Telegram bot.")
+    values = dict(parse_qsl(init_data, keep_blank_values=True))
+    received_hash = values.pop("hash", None)
+    if not received_hash:
+        raise HTTPException(401, "Invalid Telegram login data.")
+    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(values.items()))
+    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
+    calculated = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(calculated, received_hash):
+        raise HTTPException(401, "Telegram login could not be verified.")
+    auth_date = int(values.get("auth_date", "0"))
+    if time.time() - auth_date > 86400:
+        raise HTTPException(401, "Telegram login data expired. Reopen the game.")
+    try:
+        user = json.loads(values["user"])
+    except Exception:
+        raise HTTPException(401, "Telegram user data is missing.")
+    return user
+
+
+async def current_player(request: Request):
+    init_data = request.headers.get("X-Telegram-Init-Data", "")
+    user = verify_init_data(init_data)
+    player = get_player(int(user["id"]), user.get("username", ""))
+    if player["banned"]:
+        raise HTTPException(403, "This account is blocked.")
+    return player
+
+
+@app.get("/")
+async def home():
+    return FileResponse("web/index.html")
+
+
+@app.get("/api/state")
+async def state(request: Request):
+    player = await current_player(request)
+    with db() as conn:
+        shot_cost = int(conn.execute("SELECT value FROM settings WHERE key='shot_cost'").fetchone()[0])
+    return {"user_id": player["user_id"], "coins": player["coins"], "shot_cost": shot_cost}
+
+
+@app.post("/api/shoot")
+async def shoot(request: Request):
+    player = await current_player(request)
+    with db() as conn:
+        row = conn.execute("SELECT value FROM settings WHERE key='shot_cost'").fetchone()
+        cost = int(row[0]) if row else 1
+        fresh = conn.execute("SELECT coins FROM players WHERE user_id=?", (player["user_id"],)).fetchone()
+        if fresh["coins"] < cost:
+            raise HTTPException(400, "Not enough coins.")
+        # Prototype chance-based fish hit; virtual coins only.
+        hit = random.random() < 0.62
+        reward = random.choice([2, 5, 10]) if hit else 0
+        new_balance = fresh["coins"] - cost + reward
+        conn.execute("UPDATE players SET coins=? WHERE user_id=?", (new_balance, player["user_id"]))
+    return {"hit": hit, "reward": reward, "coins": new_balance}
+
+
+def is_admin(user_id: int):
+    return user_id == ADMIN_ID
+
+
+@dp.message(Command("start"))
+async def start(message: Message):
+    keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        InlineKeyboardButton(text="🐟 Play Ethiopia Fish Game", web_app=WebAppInfo(url=WEBAPP_URL))
+    ]])
+    await message.answer(
+        "🇪🇹 Welcome to Ethiopia Fish Game!\n"
+        "You start with 500 virtual coins.\n"
+        "Coins are for play only and have no cash value.",
+        reply_markup=keyboard
+    )
+
+
+@dp.message(Command("admin"))
+async def admin(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin access only.")
+    await message.answer(
+        "👑 Admin commands:\n"
+        "/players - player count\n"
+        "/givecoins TELEGRAM_ID AMOUNT\n"
+        "/ban TELEGRAM_ID\n"
+        "/unban TELEGRAM_ID"
+    )
+
+
+@dp.message(Command("players"))
+async def players(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin access only.")
+    with db() as conn:
+        count = conn.execute("SELECT COUNT(*) FROM players").fetchone()[0]
+    await message.answer(f"👥 Registered players: {count}")
+
+
+@dp.message(Command("givecoins"))
+async def givecoins(message: Message):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin access only.")
+    parts = (message.text or "").split()
+    if len(parts) != 3:
+        return await message.answer("Use: /givecoins TELEGRAM_ID AMOUNT")
+    try:
+        target, amount = int(parts[1]), int(parts[2])
+        if amount <= 0 or amount > 100000:
+            raise ValueError()
+    except ValueError:
+        return await message.answer("Enter a valid Telegram ID and amount (1–100000).")
+    get_player(target)
+    with db() as conn:
+        conn.execute("UPDATE players SET coins=coins+? WHERE user_id=?", (amount, target))
+    await message.answer(f"✅ Added {amount} virtual coins to {target}.")
+
+
+async def set_ban(message: Message, banned: int):
+    if not message.from_user or not is_admin(message.from_user.id):
+        return await message.answer("⛔ Admin access only.")
+    parts = (message.text or "").split()
+    if len(parts) != 2:
+        return await message.answer("Use this command with a Telegram ID.")
+    try:
+        target = int(parts[1])
+    except ValueError:
+        return await message.answer("Telegram ID must be a number.")
+    get_player(target)
+    with db() as conn:
+        conn.execute("UPDATE players SET banned=? WHERE user_id=?", (banned, target))
+    await message.answer("✅ Account unblocked." if not banned else "🚫 Account blocked.")
+
+
+@dp.message(Command("ban"))
+async def ban(message: Message):
+    await set_ban(message, 1)
+
+
+@dp.message(Command("unban"))
+async def unban(message: Message):
+    await set_ban(message, 0)
+
+
+@app.on_event("startup")
+async def startup():
+    init_db()
+    app.state.bot_task = asyncio.create_task(dp.start_polling(bot))
+
+
+@app.on_event("shutdown")
+async def shutdown():
+    task = getattr(app.state, "bot_task", None)
+    if task:
+        task.cancel()
+    await bot.session.close()
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
