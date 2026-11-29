@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Ethiopia Fish Game</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+:root{color-scheme:dark;--blue:#073b63;--gold:#ffd166;--panel:#102f4b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at top,#087ca7,#031b36 70%);font-family:Arial,sans-serif;color:white;min-height:100vh}
+main{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+h1{font-size:25px;margin:8px 0}.coins{background:#102f4b;border:1px solid #4ca6c8;border-radius:14px;padding:10px 14px;color:var(--gold);font-weight:bold}
+.sub{opacity:.8;font-size:13px}.arena{position:relative;height:54vh;min-height:340px;max-height:520px;margin-top:18px;border:2px solid #3ec7e8;border-radius:22px;overflow:hidden;background:linear-gradient(#0879a8,#03446d 55%,#032746)}
+.bubble{position:absolute;border:1px solid #ffffff55;border-radius:50%;width:18px;height:18px;left:12%;top:15%;box-shadow:0 0 12px #fff5}
+.fish{position:absolute;border:0;background:transparent;font-size:54px;cursor:pointer;filter:drop-shadow(0 5px 5px #001a);animation:float 3s ease-in-out infinite}
+.f1{left:12%;top:23%}.f2{right:15%;top:48%;font-size:66px;animation-delay:.5s}.f3{left:38%;bottom:14%;font-size:48px;animation-delay:1s}
+@keyframes float{50%{transform:translateY(-13px) translateX(8px)}}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+button{border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:bold;background:var(--gold);color:#2d260d}
+button.secondary{background:#164b6c;color:white;border:1px solid #4ba6c8}
+.info{background:#102f4b;border-radius:14px;padding:13px;margin-top:14px;line-height:1.5}
+#message{min-height:24px;color:#ffe08a;font-weight:bold}
+footer{text-align:center;opacity:.65;font-size:12px;margin:16px 0}
+</style>
+</head>
+<body>
+<main>
+  <div class="top"><div><h1>🐟 ETHIOPIA FISH GAME</h1><div class="sub">የዓሣ ጨዋታ · Fish Shooting</div></div><div class="coins">🪙 <span id="coins">500</span></div></div>
+  <section class="arena" aria-label="Fish game area">
+    <div class="bubble"></div>
+    <button class="fish f1" onclick="shoot()">🐠</button>
+    <button class="fish f2" onclick="shoot()">🐡</button>
+    <button class="fish f3" onclick="shoot()">🐟</button>
+  </section>
+  <div class="controls">
+    <button onclick="shoot()">🎯 Shoot · 1 coin</button>
+    <button class="secondary" onclick="refreshState()">🔄 Refresh</button>
+  </div>
+  <div class="info"><div id="message">Tap a fish to shoot!</div><div>Each shot costs 1 virtual coin. A hit may award 2, 5 or 10 coins.</div><div>ይህ ለመዝናኛ ብቻ የሚጠቀሙበት Virtual Coins ነው።</div></div>
+  <footer>Coins have no cash value. No deposits or withdrawals.</footer>
+</main>
+<script>
+const tg = window.Telegram?.WebApp;
+tg?.ready(); tg?.expand();
+const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':tg?.initData || ''};
+async function refreshState(){
+  try{
+    const r=await fetch('/api/state',{headers});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail || 'Could not load player data');
+    document.getElementById('coins').textContent=d.coins;
+  }catch(e){document.getElementById('message').textContent=e.message;}
+}
+async function shoot(){
+  const msg=document.getElementById('message'); msg.textContent='🎯 Shooting...';
+  try{
+    const r=await fetch('/api/shoot',{method:'POST',headers});
+    const d=await r.json();
+    if(!r.ok) throw new Error(d.detail || 'Shot failed');
+    document.getElementById('coins').textContent=d.coins;
+    msg.textContent=d.hit ? `🎉 Hit! +${d.reward} coins` : '🐟 Missed! Try again.';
+  }catch(e){msg.textContent=e.message;}
+}
+refreshState();
+</script>
+</body>
+</html>
