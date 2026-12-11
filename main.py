@@ -101,7 +101,6 @@ async def current_player(request: Request):
 
 
 @app.get("/")
-@app.get("/")
 async def home():
     return FileResponse("index.html")
 
