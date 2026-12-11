@@ -30,7 +30,6 @@ if not BOT_TOKEN:
 bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
 app = FastAPI(title="Ethiopia Fish Game")
-app.mount("/web", StaticFiles(directory="web"), name="web")
 
 
 def db():
@@ -103,8 +102,8 @@ async def current_player(request: Request):
 
 @app.get("/")
 async def home():
-    return FileResponse("web/index.html")
-
+    
+return FileResponse("index.html")
 
 @app.get("/api/state")
 async def state(request: Request):
