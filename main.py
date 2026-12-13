@@ -112,21 +112,53 @@ async def state(request: Request):
     return {"user_id": player["user_id"], "coins": player["coins"], "shot_cost": shot_cost}
 
 
+
 @app.post("/api/shoot")
 async def shoot(request: Request):
     player = await current_player(request)
+
+    try:
+        payload = await request.json()
+        amount = payload.get("amount", 1)
+
+        if type(amount) is not int or not 1 <= amount <= 50:
+            raise HTTPException(
+                status_code=400,
+                detail="Shot amount must be between 1 and 50."
+            )
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(status_code=400, detail="Invalid shot request.")
+
     with db() as conn:
-        row = conn.execute("SELECT value FROM settings WHERE key='shot_cost'").fetchone()
-        cost = int(row[0]) if row else 1
-        fresh = conn.execute("SELECT coins FROM players WHERE user_id=?", (player["user_id"],)).fetchone()
-        if fresh["coins"] < cost:
-            raise HTTPException(400, "Not enough coins.")
-        # Prototype chance-based fish hit; virtual coins only.
+        conn.execute("BEGIN IMMEDIATE")
+
+        fresh = conn.execute(
+            "SELECT coins FROM players WHERE user_id=?",
+            (player["user_id"],)
+        ).fetchone()
+
+        if not fresh or fresh["coins"] < amount:
+            raise HTTPException(400, "Not enough virtual coins.")
+
         hit = random.random() < 0.62
         reward = random.choice([2, 5, 10]) if hit else 0
-        new_balance = fresh["coins"] - cost + reward
-        conn.execute("UPDATE players SET coins=? WHERE user_id=?", (new_balance, player["user_id"]))
-    return {"hit": hit, "reward": reward, "coins": new_balance}
+
+        new_balance = fresh["coins"] - amount + reward
+
+        conn.execute(
+            "UPDATE players SET coins=? WHERE user_id=?",
+            (new_balance, player["user_id"])
+        )
+
+    return {
+        "hit": hit,
+        "amount": amount,
+        "reward": reward,
+        "coins": new_balance
+    }
+
 
 
 def is_admin(user_id: int):
