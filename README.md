@@ -15,20 +15,19 @@ This starter uses virtual coins only. Coins have no cash value and cannot be dep
 
 ## Run locally
 1. Install Python 3.11 or newer.
-2. Copy `.env.example` to `.env`.
-3. Put your BotFather token in `BOT_TOKEN`.
-4. Set `ALLOW_DEV_AUTH=true` only for local testing.
+2. Copy `.env.example` to `.env` and fill in every required value.
+3. Set `BOT_TOKEN` from BotFather, `ADMIN_ID` to your numeric Telegram user ID, and `WEBAPP_URL` to your deployed HTTPS URL.
+4. Keep `ALLOW_DEV_AUTH=false` in production. Local browser preview without Telegram authentication is intentionally disabled unless you explicitly enable it for local development.
 5. Install dependencies: `pip install -r requirements.txt`
 6. Run: `python main.py`
-7. Open `http://127.0.0.1:8000` in a browser for a local UI preview.
 
-For Telegram Web App authentication, deploy behind HTTPS, set `WEBAPP_URL` to the HTTPS address, and set `ALLOW_DEV_AUTH=false`.
+Telegram Web App authentication verifies Telegram's HMAC signature, rejects duplicate fields and invalid/future timestamps, and accepts data no older than one hour. Never expose your bot token or `.env` file.
 
 ## Deploy
 Use a Python host that supports a persistent process and HTTPS. Set environment variables in the host dashboard; do not upload `.env` or your BotFather token to GitHub.
 
 ## Admin
-The configured `ADMIN_ID` is `5171693729`. Admin commands are available only to that Telegram account:
+Set `ADMIN_ID` in the host environment to your own numeric Telegram user ID. Do not commit real IDs or secrets. Admin commands are available only to that configured account:
 - `/admin`
 - `/players`
 - `/givecoins TELEGRAM_ID AMOUNT`
@@ -38,4 +37,4 @@ The configured `ADMIN_ID` is `5171693729`. Admin commands are available only to 
 ## Game rules in this starter
 - Each shot costs 1 virtual coin.
 - A successful hit awards a virtual payout selected by the server.
-- This is a simple prototype, not a production-grade anti-cheat or commercial game.
+- This is a simple prototype, not a production-grade anti-cheat or commercial game. Run exactly one Render web-service instance while Telegram long polling is enabled; multiple instances can cause Telegram `getUpdates` conflicts. Set `BOT_POLLING_ENABLED=false` on extra web instances, or use a single dedicated bot worker. Use persistent storage for SQLite; an ephemeral host filesystem can lose player balances on redeploy/restart.
