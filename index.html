@@ -54,7 +54,7 @@ async function refreshState(){
 async function shoot(){
   const msg=document.getElementById('message'); msg.textContent='🎯 Shooting...';
   try{
-    const r=await fetch('/api/shoot',{method:'POST',headers});
+    const r=await fetch('/api/shoot',{method:'POST',headers,body:JSON.stringify({amount:1})});
     const d=await r.json();
     if(!r.ok) throw new Error(d.detail || 'Shot failed');
     document.getElementById('coins').textContent=d.coins;
