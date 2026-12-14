@@ -24,7 +24,7 @@ This starter uses virtual coins only. Coins have no cash value and cannot be dep
 Telegram Web App authentication verifies Telegram's HMAC signature, rejects duplicate fields and invalid/future timestamps, and accepts data no older than one hour. Never expose your bot token or `.env` file.
 
 ## Deploy
-Use a Python host that supports a persistent process and HTTPS. Set environment variables in the host dashboard; do not upload `.env` or your BotFather token to GitHub.
+Use a Python host that supports a persistent process and HTTPS. Set environment variables in the host dashboard; do not upload `.env` or your BotFather token to GitHub. The app registers the Telegram webhook at `WEBAPP_URL/telegram/webhook` on startup and validates Telegram's `X-Telegram-Bot-Api-Secret-Token` header. The webhook secret is derived locally from `BOT_TOKEN`, so no extra secret environment variable is required. Do not run a separate polling worker with the same bot token.
 
 ## Admin
 Set `ADMIN_ID` in the host environment to your own numeric Telegram user ID. Do not commit real IDs or secrets. Admin commands are available only to that configured account:
@@ -37,4 +37,4 @@ Set `ADMIN_ID` in the host environment to your own numeric Telegram user ID. Do 
 ## Game rules in this starter
 - Each shot costs 1 virtual coin.
 - A successful hit awards a virtual payout selected by the server.
-- This is a simple prototype, not a production-grade anti-cheat or commercial game. Run exactly one Render web-service instance while Telegram long polling is enabled; multiple instances can cause Telegram `getUpdates` conflicts. Set `BOT_POLLING_ENABLED=false` on extra web instances, or use a single dedicated bot worker. Use persistent storage for SQLite; an ephemeral host filesystem can lose player balances on redeploy/restart.
+- This is a simple prototype, not a production-grade anti-cheat or commercial game. Run one Render web-service instance while using the bundled SQLite database. Telegram updates are delivered through a signed webhook rather than `getUpdates` polling, avoiding polling conflicts between bot processes. Use persistent storage for SQLite; an ephemeral host filesystem can lose player balances on redeploy/restart.
