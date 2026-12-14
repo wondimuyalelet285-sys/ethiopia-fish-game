@@ -2,6 +2,8 @@ import asyncio
 import hashlib
 import hmac
 import json
+import logging
+from contextlib import contextmanager
 import os
 import random
 import sqlite3
@@ -14,28 +16,45 @@ from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, W
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 load_dotenv()
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("ethiopia_fish_game")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
-WEBAPP_URL = os.getenv("WEBAPP_URL", "https://example.com").strip()
-ADMIN_ID = int(os.getenv("ADMIN_ID", "5171693729"))
+WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
+ADMIN_ID_RAW = os.getenv("ADMIN_ID", "").strip()
 ALLOW_DEV_AUTH = os.getenv("ALLOW_DEV_AUTH", "false").lower() == "true"
+BOT_POLLING_ENABLED = os.getenv("BOT_POLLING_ENABLED", "true").lower() == "true"
 DB_PATH = os.getenv("DB_PATH", "fish_game.db")
 
 if not BOT_TOKEN:
-    raise RuntimeError("BOT_TOKEN is missing. Copy .env.example to .env and set it.")
+    raise RuntimeError("BOT_TOKEN is missing. Set it in the hosting environment.")
+if not WEBAPP_URL.startswith("https://"):
+    raise RuntimeError("WEBAPP_URL must be a valid HTTPS Telegram Web App URL.")
+if not ADMIN_ID_RAW.isdigit() or int(ADMIN_ID_RAW) <= 0:
+    raise RuntimeError("ADMIN_ID must be set to your Telegram numeric user ID.")
+ADMIN_ID = int(ADMIN_ID_RAW)
+if ALLOW_DEV_AUTH and os.getenv("RENDER", "").lower() == "true":
+    raise RuntimeError("ALLOW_DEV_AUTH must never be enabled in production.")
 
 bot = Bot(BOT_TOKEN)
 dp = Dispatcher()
 app = FastAPI(title="Ethiopia Fish Game")
 
 
+@contextmanager
 def db():
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
-    return conn
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -72,7 +91,15 @@ def verify_init_data(init_data: str):
         return {"id": ADMIN_ID, "username": "local_test"}
     if not init_data:
         raise HTTPException(401, "Open this game from its Telegram bot.")
-    values = dict(parse_qsl(init_data, keep_blank_values=True))
+    if len(init_data) > 8192:
+        raise HTTPException(401, "Telegram login data is too large.")
+    try:
+        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
+        if len(pairs) != len({key for key, _ in pairs}):
+            raise ValueError("Duplicate fields")
+        values = dict(pairs)
+    except ValueError:
+        raise HTTPException(401, "Invalid Telegram login data.")
     received_hash = values.pop("hash", None)
     if not received_hash:
         raise HTTPException(401, "Invalid Telegram login data.")
@@ -81,20 +108,28 @@ def verify_init_data(init_data: str):
     calculated = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
     if not hmac.compare_digest(calculated, received_hash):
         raise HTTPException(401, "Telegram login could not be verified.")
-    auth_date = int(values.get("auth_date", "0"))
-    if time.time() - auth_date > 86400:
+    try:
+        auth_date = int(values.get("auth_date", "0"))
+    except (TypeError, ValueError):
+        raise HTTPException(401, "Invalid Telegram login timestamp.")
+    now = int(time.time())
+    if auth_date <= 0 or auth_date > now + 30:
+        raise HTTPException(401, "Invalid Telegram login timestamp.")
+    if now - auth_date > 3600:
         raise HTTPException(401, "Telegram login data expired. Reopen the game.")
     try:
         user = json.loads(values["user"])
-    except Exception:
-        raise HTTPException(401, "Telegram user data is missing.")
+        if not isinstance(user, dict) or type(user.get("id")) is not int or user["id"] <= 0:
+            raise ValueError("Invalid user")
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        raise HTTPException(401, "Telegram user data is missing or invalid.")
     return user
 
 
 async def current_player(request: Request):
     init_data = request.headers.get("X-Telegram-Init-Data", "")
     user = verify_init_data(init_data)
-    player = get_player(int(user["id"]), user.get("username", ""))
+    player = get_player(user["id"], str(user.get("username", ""))[:64])
     if player["banned"]:
         raise HTTPException(403, "This account is blocked.")
     return player
@@ -102,7 +137,7 @@ async def current_player(request: Request):
 
 @app.get("/")
 async def home():
-    return FileResponse("index.html")
+    return FileResponse("index.html", headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"})
 
 @app.get("/api/state")
 async def state(request: Request):
@@ -248,7 +283,12 @@ async def unban(message: Message):
 @app.on_event("startup")
 async def startup():
     init_db()
-    app.state.bot_task = asyncio.create_task(dp.start_polling(bot))
+    if BOT_POLLING_ENABLED:
+        app.state.bot_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False, close_bot_session=False))
+        logger.info("Telegram polling task started; run exactly one web-service instance.")
+    else:
+        app.state.bot_task = None
+        logger.info("Telegram polling disabled for this web process.")
 
 
 @app.on_event("shutdown")
@@ -256,6 +296,12 @@ async def shutdown():
     task = getattr(app.state, "bot_task", None)
     if task:
         task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+        except Exception:
+            logger.exception("Telegram polling task stopped with an error.")
     await bot.session.close()
 
 
