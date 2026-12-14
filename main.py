@@ -12,7 +12,7 @@ from urllib.parse import parse_qsl
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import Command
-from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, Update
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
@@ -25,7 +25,6 @@ BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
 WEBAPP_URL = os.getenv("WEBAPP_URL", "").strip()
 ADMIN_ID_RAW = os.getenv("ADMIN_ID", "").strip()
 ALLOW_DEV_AUTH = os.getenv("ALLOW_DEV_AUTH", "false").lower() == "true"
-BOT_POLLING_ENABLED = os.getenv("BOT_POLLING_ENABLED", "true").lower() == "true"
 DB_PATH = os.getenv("DB_PATH", "fish_game.db")
 
 if not BOT_TOKEN:
@@ -35,6 +34,9 @@ if not WEBAPP_URL.startswith("https://"):
 if not ADMIN_ID_RAW.isdigit() or int(ADMIN_ID_RAW) <= 0:
     raise RuntimeError("ADMIN_ID must be set to your Telegram numeric user ID.")
 ADMIN_ID = int(ADMIN_ID_RAW)
+WEBHOOK_PATH = "/telegram/webhook"
+# Derive a stable Telegram webhook secret without adding another dashboard secret.
+WEBHOOK_SECRET = hashlib.sha256(f"ethiopia-fish-game:{BOT_TOKEN}".encode()).hexdigest()
 if ALLOW_DEV_AUTH and os.getenv("RENDER", "").lower() == "true":
     raise RuntimeError("ALLOW_DEV_AUTH must never be enabled in production.")
 
@@ -280,28 +282,41 @@ async def unban(message: Message):
     await set_ban(message, 0)
 
 
+@app.post(WEBHOOK_PATH)
+async def telegram_webhook(request: Request):
+    # Telegram includes this header only when the configured webhook secret matches.
+    received_secret = request.headers.get("X-Telegram-Bot-Api-Secret-Token", "")
+    if not hmac.compare_digest(received_secret, WEBHOOK_SECRET):
+        raise HTTPException(status_code=403, detail="Invalid webhook secret.")
+
+    try:
+        payload = await request.json()
+        update = Update.model_validate(payload, context={"bot": bot})
+    except (ValueError, TypeError):
+        raise HTTPException(status_code=400, detail="Invalid Telegram update.")
+
+    # Let processing errors return 5xx so Telegram can retry the update.
+    await dp.feed_update(bot, update)
+    return {"ok": True}
+
+
 @app.on_event("startup")
 async def startup():
     init_db()
-    if BOT_POLLING_ENABLED:
-        app.state.bot_task = asyncio.create_task(dp.start_polling(bot, handle_signals=False, close_bot_session=False))
-        logger.info("Telegram polling task started; run exactly one web-service instance.")
-    else:
-        app.state.bot_task = None
-        logger.info("Telegram polling disabled for this web process.")
+    webhook_url = f"{WEBAPP_URL.rstrip('/')}{WEBHOOK_PATH}"
+    await bot.set_webhook(
+        url=webhook_url,
+        secret_token=WEBHOOK_SECRET,
+        allowed_updates=dp.resolve_used_update_types(),
+        max_connections=10,
+        drop_pending_updates=False,
+    )
+    logger.info("Telegram webhook configured successfully.")
 
 
 @app.on_event("shutdown")
 async def shutdown():
-    task = getattr(app.state, "bot_task", None)
-    if task:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-        except Exception:
-            logger.exception("Telegram polling task stopped with an error.")
+    # Keep the webhook configured across Render restarts and deployments.
     await bot.session.close()
 
 
