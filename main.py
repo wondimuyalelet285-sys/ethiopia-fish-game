@@ -16,7 +16,6 @@ from aiogram.types import Message, InlineKeyboardMarkup, InlineKeyboardButton, W
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
 import uvicorn
 
 load_dotenv()
@@ -92,6 +91,8 @@ def verify_init_data(init_data: str):
         return {"id": ADMIN_ID, "username": "local_test"}
     if not init_data:
         raise HTTPException(401, "Open this game from its Telegram bot.")
+    if len(init_data) > 8192:
+        raise HTTPException(401, "Telegram login data is too large.")
     try:
         pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
         if len(pairs) != len({key for key, _ in pairs}):
@@ -114,7 +115,7 @@ def verify_init_data(init_data: str):
     now = int(time.time())
     if auth_date <= 0 or auth_date > now + 30:
         raise HTTPException(401, "Invalid Telegram login timestamp.")
-    if now - auth_date > 86400:
+    if now - auth_date > 3600:
         raise HTTPException(401, "Telegram login data expired. Reopen the game.")
     try:
         user = json.loads(values["user"])
