@@ -14,7 +14,7 @@ CREATE TABLE IF NOT EXISTS players (
 -- Cached balance is updated in the same transaction as each ledger entry.
 CREATE TABLE IF NOT EXISTS coin_accounts (
     user_id BIGINT PRIMARY KEY REFERENCES players(user_id) ON DELETE RESTRICT,
-    balance BIGINT NOT NULL DEFAULT 500 CHECK (balance >= 0),
+    balance BIGINT NOT NULL DEFAULT 0 CHECK (balance >= 0),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -46,6 +46,11 @@ CREATE UNIQUE INDEX IF NOT EXISTS coin_ledger_command_reason_uq
 CREATE INDEX IF NOT EXISTS coin_ledger_user_created_idx
     ON coin_ledger(user_id, created_at DESC);
 
+-- Prevent ordinary application roles (including PUBLIC) from rewriting audit history.
+-- The migration owner/superuser can still administer the table; grant INSERT/SELECT
+-- explicitly to the dedicated application role after it has been created.
+REVOKE UPDATE, DELETE, TRUNCATE ON coin_ledger FROM PUBLIC;
+
 CREATE TABLE IF NOT EXISTS game_worlds (
     world_id TEXT PRIMARY KEY,
     sequence BIGINT NOT NULL DEFAULT 0 CHECK (sequence >= 0),
@@ -64,6 +69,9 @@ CREATE TABLE IF NOT EXISTS world_fish (
     spawned_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (world_id, fish_id)
 );
+
+CREATE INDEX IF NOT EXISTS world_fish_world_spawned_idx
+    ON world_fish(world_id, spawned_at);
 
 -- Durable idempotency record for each client shot command.
 -- Store final response JSON so retries return the exact original result.
