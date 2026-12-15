@@ -2,7 +2,7 @@ name: PostgreSQL and realtime prototype tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol]
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype]
   pull_request:
     branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype]
     paths:
@@ -63,7 +63,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y postgresql-client
-          python -m pip install "psycopg[binary]==3.2.3" "redis==5.2.1" "fastapi==0.115.0"
+          python -m pip install "psycopg[binary]==3.2.3" "redis==5.2.1" "fastapi==0.115.0" "httpx==0.27.2"
       - name: Apply isolated test schema
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
       - name: Run PostgreSQL transaction and concurrency tests
