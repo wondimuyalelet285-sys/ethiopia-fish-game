@@ -92,6 +92,10 @@ class StagingAdapterTests(unittest.TestCase):
                 "vx": 0.01, "vy": -0.02, "radius": 0.04, "reward": 80,
             }],
         })
+        self.assertIn(
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+            cursor.executed[0][0],
+        )
 
     def test_snapshot_rejects_uninitialized_world(self):
         repository = PostgresStagingRepository(FakePool(FakeCursor([None])))
