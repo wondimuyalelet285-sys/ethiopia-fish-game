@@ -30,8 +30,10 @@ CREATE TABLE IF NOT EXISTS coin_ledger (
     command_id UUID,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     CHECK (
-        (reason IN ('shot_cost', 'fish_reward') AND command_id IS NOT NULL)
-        OR reason IN ('welcome_grant', 'admin_adjustment')
+        (reason = 'shot_cost' AND command_id IS NOT NULL AND delta < 0)
+        OR (reason = 'fish_reward' AND command_id IS NOT NULL AND delta > 0)
+        OR (reason = 'welcome_grant' AND command_id IS NULL AND delta > 0)
+        OR (reason = 'admin_adjustment' AND command_id IS NULL)
     )
 );
 
