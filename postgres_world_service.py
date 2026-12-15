@@ -5,7 +5,9 @@ updates are committed atomically; snapshots use one repeatable-read view.
 """
 from __future__ import annotations
 
+import json
 import math
+import uuid
 from typing import Any, Callable
 
 
