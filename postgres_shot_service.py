@@ -1,0 +1,216 @@
+"""Transaction-safe PostgreSQL shot service prototype.
+
+This module is intentionally not wired into FastAPI or Render yet. Callers must
+supply a trusted, verified Telegram player ID and a psycopg connection factory.
+All balances, hit detection, fish rewards, and replay handling are server-side.
+"""
+from __future__ import annotations
+
+import json
+import math
+import uuid
+from typing import Any, Callable
+
+
+class ShotRejected(ValueError):
+    """Raised when a shot request is malformed."""
+
+
+class PostgresShotService:
+    def __init__(self, connect: Callable[[], Any], world_id: str = "ethiopia-public-ocean"):
+        if not world_id:
+            raise ValueError("world_id is required")
+        self.connect = connect
+        self.world_id = world_id
+
+    def fire(
+        self,
+        player_id: int,
+        command_id: str,
+        x: float,
+        y: float,
+        amount: int,
+    ) -> dict[str, Any]:
+        if type(player_id) is not int or not 1 <= player_id <= 9_223_372_036_854_775_807:
+            raise ShotRejected("player_id must be a positive PostgreSQL BIGINT")
+        if type(amount) is not int or not 1 <= amount <= 50:
+            raise ShotRejected("amount must be an integer from 1 to 50")
+        if type(x) not in (int, float) or type(y) not in (int, float):
+            raise ShotRejected("coordinates must be numbers")
+        x, y = float(x), float(y)
+        if not math.isfinite(x) or not math.isfinite(y) or not (0 <= x <= 1 and 0 <= y <= 1):
+            raise ShotRejected("coordinates must be finite values from 0 to 1")
+        try:
+            command_uuid = str(uuid.UUID(str(command_id)))
+        except (ValueError, TypeError, AttributeError) as exc:
+            raise ShotRejected("command_id must be a UUID") from exc
+
+        # psycopg connection context commits on success and rolls back on error.
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO shot_commands
+                        (player_id, command_id, world_id, amount, request_x, request_y)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (player_id, command_id) DO NOTHING
+                    RETURNING command_id
+                    """,
+                    (player_id, command_uuid, self.world_id, amount, x, y),
+                )
+                inserted = cur.fetchone()
+
+                if inserted is None:
+                    # A concurrent duplicate waits on the unique key; after the
+                    # first transaction commits, this reads its exact response.
+                    cur.execute(
+                        "SELECT result FROM shot_commands WHERE player_id=%s AND command_id=%s",
+                        (player_id, command_uuid),
+                    )
+                    prior = cur.fetchone()
+                    if not prior or prior[0] is None:
+                        raise RuntimeError("Idempotency record has no completed result")
+                    return prior[0] if isinstance(prior[0], dict) else json.loads(prior[0])
+
+                cur.execute(
+                    """
+                    SELECT a.balance, p.banned
+                    FROM coin_accounts AS a
+                    JOIN players AS p ON p.user_id = a.user_id
+                    WHERE a.user_id=%s
+                    FOR UPDATE OF a
+                    """,
+                    (player_id,),
+                )
+                account = cur.fetchone()
+                if account is None:
+                    result = {"ok": False, "error": "account_not_found", "charged": 0}
+                    self._save_result(cur, player_id, command_uuid, result)
+                    return result
+
+                balance = int(account[0])
+                if account[1]:
+                    result = {
+                        "ok": False,
+                        "error": "player_banned",
+                        "charged": 0,
+                        "coins": balance,
+                    }
+                    self._save_result(cur, player_id, command_uuid, result)
+                    return result
+                if balance < amount:
+                    result = {
+                        "ok": False,
+                        "error": "insufficient_virtual_coins",
+                        "charged": 0,
+                        "coins": balance,
+                    }
+                    self._save_result(cur, player_id, command_uuid, result)
+                    return result
+
+                # Select and lock the nearest fish inside its authoritative hit
+                # radius. The row lock serializes competing claims; DELETE below
+                # makes consumption exclusive.
+                cur.execute(
+                    """
+                    SELECT fish_id, reward
+                    FROM world_fish
+                    WHERE world_id=%s
+                      AND POWER(x-%s, 2) + POWER(y-%s, 2) <= POWER(radius, 2)
+                    ORDER BY POWER(x-%s, 2) + POWER(y-%s, 2), spawned_at, fish_id
+                    LIMIT 1
+                    FOR UPDATE
+                    """,
+                    (self.world_id, x, y, x, y),
+                )
+                fish = cur.fetchone()
+                reward = int(fish[1]) if fish else 0
+                hit = fish is not None
+
+                after_cost = balance - amount
+                cur.execute(
+                    """
+                    INSERT INTO coin_ledger(user_id, delta, balance_after, reason, command_id)
+                    VALUES (%s, %s, %s, 'shot_cost', %s)
+                    """,
+                    (player_id, -amount, after_cost, command_uuid),
+                )
+                new_balance = after_cost
+                if fish:
+                    cur.execute(
+                        "DELETE FROM world_fish WHERE world_id=%s AND fish_id=%s RETURNING fish_id",
+                        (self.world_id, fish[0]),
+                    )
+                    if cur.fetchone() is None:
+                        raise RuntimeError("Locked fish disappeared before consumption")
+                    if reward > 0:
+                        new_balance += reward
+                        cur.execute(
+                            """
+                            INSERT INTO coin_ledger(user_id, delta, balance_after, reason, command_id)
+                            VALUES (%s, %s, %s, 'fish_reward', %s)
+                            """,
+                            (player_id, reward, new_balance, command_uuid),
+                        )
+
+                cur.execute(
+                    """
+                    UPDATE coin_accounts
+                    SET balance=%s, updated_at=NOW()
+                    WHERE user_id=%s
+                    """,
+                    (new_balance, player_id),
+                )
+                cur.execute(
+                    "UPDATE game_worlds SET sequence=sequence+1, updated_at=NOW() WHERE world_id=%s RETURNING sequence",
+                    (self.world_id,),
+                )
+                seq = cur.fetchone()
+                if seq is None:
+                    raise RuntimeError("Shared world is not initialized")
+
+                result = {
+                    "ok": True,
+                    "hit": hit,
+                    "amount": amount,
+                    "reward": reward,
+                    "coins": new_balance,
+                    "world_id": self.world_id,
+                    "sequence": int(seq[0]),
+                    "fish_id": str(fish[0]) if fish else None,
+                }
+                # Persist the public world event in the same transaction as
+                # fish consumption, ledger updates, balance, and sequence.
+                cur.execute(
+                    """
+                    INSERT INTO world_event_outbox
+                        (event_id, world_id, sequence, event_type, payload)
+                    VALUES (%s, %s, %s, 'shot_resolved', %s::jsonb)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        self.world_id,
+                        int(seq[0]),
+                        json.dumps(
+                            {
+                                "hit": hit,
+                                "amount": amount,
+                                "reward": reward,
+                                "fish_id": str(fish[0]) if fish else None,
+                            },
+                            separators=(",", ":"),
+                        ),
+                    ),
+                )
+                self._save_result(cur, player_id, command_uuid, result)
+                return result
+
+    @staticmethod
+    def _save_result(cur: Any, player_id: int, command_id: str, result: dict[str, Any]) -> None:
+        cur.execute(
+            """
+            UPDATE shot_commands SET result=%s::jsonb
+            WHERE player_id=%s AND command_id=%s
+            """,
+            (json.dumps(result, separators=(",", ":")), player_id, command_id),
+        )
