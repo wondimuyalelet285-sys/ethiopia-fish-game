@@ -31,8 +31,8 @@ class PostgresShotService:
         y: float,
         amount: int,
     ) -> dict[str, Any]:
-        if type(player_id) is not int or player_id <= 0:
-            raise ShotRejected("player_id must be a positive integer")
+        if type(player_id) is not int or not 1 <= player_id <= 9_223_372_036_854_775_807:
+            raise ShotRejected("player_id must be a positive PostgreSQL BIGINT")
         if type(amount) is not int or not 1 <= amount <= 50:
             raise ShotRejected("amount must be an integer from 1 to 50")
         if type(x) not in (int, float) or type(y) not in (int, float):
