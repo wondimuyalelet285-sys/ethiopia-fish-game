@@ -1,6 +1,19 @@
 import unittest
 
-from realtime_gateway import GatewayRejected, parse_auth_message
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from starlette.websockets import WebSocketDisconnect
+
+from realtime_gateway import GatewayRejected, install_world_websocket, parse_auth_message
+
+
+class _IdleBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        await __import__("asyncio").Event().wait()
+        if False:
+            yield b""
 
 
 class RealtimeGatewayAuthTests(unittest.TestCase):
@@ -27,6 +40,55 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
         ):
             with self.subTest(size=len(raw)), self.assertRaises(GatewayRejected):
                 parse_auth_message(raw)
+
+
+class RealtimeGatewayRouteTests(unittest.TestCase):
+    def make_client(self, *, banned=False):
+        app = FastAPI()
+        install_world_websocket(
+            app,
+            broker=_IdleBroker(),
+            snapshot_loader=lambda: {
+                "world_id": "ethiopia-public-ocean",
+                "sequence": 7,
+                "fish": [{"id": "fish-1"}],
+            },
+            verify_init_data=lambda value: {"id": 12345},
+            player_is_banned=lambda user_id: banned,
+            allowed_origins={"https://game.example"},
+            max_connections=2,
+        )
+        return TestClient(app)
+
+    def test_rejects_unlisted_origin_before_accept(self):
+        with self.make_client().websocket_connect(
+            "/ws/world", headers={"origin": "https://evil.example"}
+        ) as websocket:
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
+
+    def test_authenticates_sends_snapshot_and_answers_ping(self):
+        with self.make_client().websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            snapshot = websocket.receive_json()
+            self.assertEqual(snapshot["type"], "snapshot")
+            self.assertEqual(snapshot["world_id"], "ethiopia-public-ocean")
+            self.assertEqual(snapshot["sequence"], 7)
+            self.assertEqual(snapshot["payload"]["fish"], [{"id": "fish-1"}])
+            websocket.send_text('{"type":"ping"}')
+            self.assertEqual(websocket.receive_json(), {"type": "pong"})
+
+    def test_rejects_banned_user(self):
+        with self.make_client(banned=True).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
 
 
 if __name__ == "__main__":
