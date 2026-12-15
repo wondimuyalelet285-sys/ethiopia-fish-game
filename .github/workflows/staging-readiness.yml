@@ -2,16 +2,18 @@ name: Staging readiness validation
 
 on:
   push:
-    branches: [staging-readiness-ci, staging-preflight-guard]
+    branches: [staging-readiness-ci, staging-preflight-guard, staging-app-factory]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_PREFLIGHT.md"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
+      - "staging_app.py"
       - "tests/test_staging_preflight.py"
+      - "tests/test_staging_app.py"
   pull_request:
-    branches: [staging-deployment-readiness, staging-readiness-ci]
+    branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
@@ -36,9 +38,11 @@ jobs:
         run: python -m pip install -r requirements-staging.txt
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py
+          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py
       - name: Run staging environment preflight tests
         run: python -m unittest discover -s tests -p "test_staging_preflight.py" -v
+      - name: Run staging app factory isolation tests
+        run: python -m unittest discover -s tests -p "test_staging_app.py" -v
       - name: Verify staging safety gates are documented
         run: |
           python - <<'PY'
