@@ -75,7 +75,7 @@ jobs:
           node-version: "20"
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py
+          python -m compileall -q tests/redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py
       - name: Run staging environment preflight tests
         run: python -m unittest discover -s tests -p "test_staging_preflight.py" -v
       - name: Run staging app factory isolation tests
