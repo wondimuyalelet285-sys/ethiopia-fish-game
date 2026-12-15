@@ -1,0 +1,59 @@
+name: Staging readiness validation
+
+on:
+  push:
+    branches: [staging-readiness-ci]
+    paths:
+      - "requirements-staging.txt"
+      - "docs/STAGING_DEPLOYMENT_READINESS.md"
+      - ".github/workflows/staging-readiness.yml"
+  pull_request:
+    branches: [staging-deployment-readiness]
+    paths:
+      - "requirements-staging.txt"
+      - "docs/STAGING_DEPLOYMENT_READINESS.md"
+      - ".github/workflows/staging-readiness.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  staging-readiness:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-staging.txt
+      - name: Install isolated staging dependencies
+        run: python -m pip install -r requirements-staging.txt
+      - name: Compile prototype Python modules
+        run: |
+          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py
+      - name: Verify staging safety gates are documented
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+
+          doc = Path("docs/STAGING_DEPLOYMENT_READINESS.md").read_text(encoding="utf-8")
+          required = [
+              "not wired into",
+              "not deployed",
+              "separate staging",
+              "Telegram",
+              "virtual coins only",
+              "Do not point load tests",
+              "100,000-player capacity",
+          ]
+          missing = [item for item in required if item.casefold() not in doc.casefold()]
+          if missing:
+              raise SystemExit(f"Missing required staging safety statements: {missing}")
+
+          requirements = Path("requirements-staging.txt").read_text(encoding="utf-8")
+          for pin in ("psycopg[binary]==3.2.3", "redis==5.2.1"):
+              if pin not in requirements:
+                  raise SystemExit(f"Missing pinned staging dependency: {pin}")
+          print("Staging safety documentation and pinned dependencies verified.")
+          PY
