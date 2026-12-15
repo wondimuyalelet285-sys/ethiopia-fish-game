@@ -22,6 +22,7 @@ on:
       - "staging_adapters.py"
       - "staging_runtime.py"
       - "docs/STAGING_LAUNCHER.md"
+      - "docs/SHOT_COMMAND_API.md"
       - "docs/POSTGRES_MIGRATION_FOUNDATION.md"
       - "tests/test_staging_launcher.py"
       - "staging_launcher.py"
