@@ -126,7 +126,16 @@ def create_staging_postgres_pool(
         max_size=max_size,
         timeout=float(timeout),
         open=False,
-        kwargs={"autocommit": False},
+        kwargs={
+            "autocommit": False,
+            # Bound slow/blocked statements and lock waits so shutdown can
+            # drain in-flight staging work predictably.
+            "options": (
+                "-c statement_timeout=5000 "
+                "-c lock_timeout=3000 "
+                "-c idle_in_transaction_session_timeout=10000"
+            ),
+        },
     )
 
 
