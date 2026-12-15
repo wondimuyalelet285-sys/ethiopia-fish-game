@@ -76,6 +76,11 @@ staging processes:
 - Authoritative world tick: `python staging_launcher.py --role world-tick`
 - Transactional outbox publisher: `python staging_launcher.py --role outbox-worker`
 
+Migration 004 also defines `fish_shot_runtime` for the future shot-command
+service. It is not yet wired into this launcher or a FastAPI command endpoint;
+do not provision a login credential or expose a shot endpoint until that
+integration is implemented and reviewed.
+
 The standalone preflight command also requires an explicit role, for example
 `python staging_preflight.py --role web`.
 
@@ -104,8 +109,8 @@ set before starting any staging process.
 
 The launcher does not provision cloud resources, apply SQL migrations, create
 database roles or Redis ACL users, seed the shared world, or deploy itself.
-Before first startup, an operator must review and apply migrations 001, 002,
-and 003 to the dedicated staging database, create least-privilege database roles and
+Before first startup, an operator must review and apply migrations 001, 002, 003,
+and 004 to the dedicated staging database, create least-privilege database roles and
 Redis ACL users, seed the initial world row and fish, and verify backup/restore.
 Use staging-only bot token and infrastructure. Do not point it at the live
 Render service or production data.
