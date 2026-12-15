@@ -49,6 +49,18 @@ class SharedWorldTests(unittest.TestCase):
         self.assertEqual(first, second)
         self.assertEqual(second.balance, 23)
 
+    def test_same_shot_retried_concurrently_is_charged_once(self):
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            futures = [
+                pool.submit(self.world.fire, 101, "same-concurrent-shot", 100, 100, 2)
+                for _ in range(8)
+            ]
+            results = [future.result() for future in futures]
+
+        self.assertTrue(all(result == results[0] for result in results))
+        self.assertEqual(results[0].debit, 2)
+        self.assertEqual(results[0].balance, 18)
+
     def test_two_players_cannot_claim_same_fish_concurrently(self):
         with ThreadPoolExecutor(max_workers=2) as pool:
             first = pool.submit(self.world.fire, 101, "parallel-a", 10, 10, 2)
