@@ -15,7 +15,7 @@ and a virtual-coin amount. It:
 
 - inserts a durable idempotency command before doing work;
 - returns the stored response for a repeated player/command pair;
-- locks the player's account and checks the available virtual-coin balance;
+- locks the player's account and identity row, rejects banned players, and checks the available virtual-coin balance;
 - resolves a hit from persisted fish coordinates and radius, never from a
   client-supplied hit or reward;
 - locks and deletes a hit fish so competing transactions cannot both consume it;
