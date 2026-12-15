@@ -38,6 +38,33 @@ Use a consistent lock order (command, account, fish) in every code path to reduc
 - The schema is a foundation, not a 100,000-player capacity claim. Redis, realtime gateways, simulation partitioning, operational monitoring, and load/failure testing remain separate work.
 - A safe SQLite-to-PostgreSQL migration needs a write freeze or dual-write/cutover plan, row-count and balance reconciliation, backup verification, and a tested rollback path.
 
+## Database role and privilege gate
+
+**Deployment blocker:** the current staging launcher accepts one `DATABASE_URL`
+and passes the same database credential to the web, world-tick, and outbox
+process roles. That is not least-privilege isolation. Do not deploy this
+launcher against a shared staging database until it supports distinct
+role-specific credentials and preflight verifies the selected role. Do not
+solve this by granting every process owner or superuser access.
+
+Create database roles separately from the migration owner, then grant only the
+permissions required by each process. The following is the intended minimum
+access matrix; validate it against integration tests before issuing grants:
+
+| Role | Required table access |
+|---|---|
+| Web gateway | `SELECT` on `players`, `game_worlds`, and `world_fish` for ban checks and authoritative snapshots. |
+| World tick | `SELECT` on `game_worlds` and `world_fish`; `UPDATE` on those two tables; `INSERT` on `world_event_outbox`. |
+| Outbox worker | `SELECT` and `UPDATE` on `world_event_outbox` only. |
+| Future shot-command service | `SELECT` on `players`, `coin_accounts`, `game_worlds`, and `world_fish`; `INSERT` on `shot_commands`, `coin_ledger`, and `world_event_outbox`; `UPDATE` on `coin_accounts`, `game_worlds`, and `shot_commands`; `DELETE` on `world_fish` only. |
+
+The ledger must remain append-only for runtime roles: grant `SELECT` and
+`INSERT` only, never `UPDATE`, `DELETE`, or `TRUNCATE`. Keep schema
+ownership and migration privileges separate from all runtime credentials.
+Do not grant broad schema/table privileges to `PUBLIC`. Verify actual grants
+with PostgreSQL catalog queries and negative permission tests for every role.
+The future shot-command role is not currently wired into the staging launcher.
+
 ## Next implementation steps
 
 1. Add migration tooling and schema integration tests against a real PostgreSQL test service.
