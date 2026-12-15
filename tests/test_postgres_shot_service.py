@@ -62,6 +62,22 @@ class PostgresShotServiceTests(unittest.TestCase):
             cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
             self.assertEqual(cur.fetchone()[0], 2)
 
+    def test_miss_still_charges_once_and_retry_does_not_charge_again(self):
+        command = str(uuid.uuid4())
+        first = self.service.fire(self.players[0], command, 0.1, 0.1, 4)
+        second = self.service.fire(self.players[0], command, 0.1, 0.1, 4)
+        self.assertEqual(first, second)
+        self.assertTrue(first["ok"])
+        self.assertFalse(first["hit"])
+        self.assertEqual(first["coins"], 96)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 96)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
 
     def test_banned_player_cannot_fire_or_spend_coins(self):
         with self.connect() as conn, conn.cursor() as cur:
@@ -87,12 +103,13 @@ class PostgresShotServiceTests(unittest.TestCase):
             cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
             self.assertEqual(cur.fetchone()[0], 0)
 
-
     def test_concurrent_retry_of_same_command_is_charged_once(self):
         self.add_fish(9)
         command = str(uuid.uuid4())
+
         def fire(_):
             return self.service.fire(self.players[0], command, 0.5, 0.5, 4)
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             first, second = list(pool.map(fire, range(2)))
         self.assertEqual(first, second)
@@ -108,8 +125,10 @@ class PostgresShotServiceTests(unittest.TestCase):
 
     def test_two_players_cannot_consume_the_same_fish(self):
         self.add_fish(10)
+
         def fire(player):
             return self.service.fire(player, str(uuid.uuid4()), 0.5, 0.5, 1)
+
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(fire, self.players))
         self.assertEqual(sum(1 for result in results if result["hit"]), 1)
