@@ -1,0 +1,51 @@
+name: PostgreSQL shot service tests
+
+on:
+  push:
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype]
+  pull_request:
+    branches: [postgres-ledger-foundation, postgres-shot-service-prototype]
+    paths:
+      - "postgres_shot_service.py"
+      - "postgres_world_service.py"
+      - "tests/test_postgres_world_service.py"
+      - "migrations/postgres/**"
+      - "tests/test_postgres_shot_service.py"
+      - ".github/workflows/postgres-shot-service.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  integration-tests:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: fishgame
+          POSTGRES_PASSWORD: fishgame_test
+          POSTGRES_DB: fishgame_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U fishgame -d fishgame_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://fishgame:fishgame_test@localhost:5432/fishgame_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL client and driver
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-client
+          python -m pip install "psycopg[binary]==3.2.3"
+      - name: Apply isolated test schema
+        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
+      - name: Run PostgreSQL transaction and concurrency tests
+        run: python -m unittest discover -s tests -p "test_postgres_*_service.py" -v

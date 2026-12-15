@@ -1,0 +1,172 @@
+"""Integration tests for PostgresShotService; run against an isolated PostgreSQL DB."""
+import os
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+
+from postgres_shot_service import PostgresShotService, ShotRejected
+
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
+class PostgresShotServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.world = "test-" + str(uuid.uuid4())
+        self.players = [int(uuid.uuid4().int % 8_000_000_000_000_000_000) + 1 for _ in range(2)]
+        self.players = list(dict.fromkeys(self.players))
+        self.connect = lambda: psycopg.connect(DATABASE_URL)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO game_worlds(world_id) VALUES (%s)", (self.world,))
+            for player in self.players:
+                cur.execute("INSERT INTO players(user_id) VALUES (%s)", (player,))
+                cur.execute(
+                    "INSERT INTO coin_accounts(user_id,balance) VALUES (%s,100)",
+                    (player,),
+                )
+        self.service = PostgresShotService(self.connect, self.world)
+
+    def tearDown(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM shot_commands WHERE player_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM coin_ledger WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM coin_accounts WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM players WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
+            cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
+
+    def add_fish(self, reward=12):
+        fish_id = uuid.uuid4()
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward)
+                   VALUES (%s,%s,0.5,0.5,0,0,0.08,%s)""",
+                (self.world, fish_id, reward),
+            )
+        return fish_id
+
+    def test_hit_charges_rewards_and_retry_is_exactly_idempotent(self):
+        self.add_fish(12)
+        command = str(uuid.uuid4())
+        first = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        second = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        self.assertEqual(first, second)
+        self.assertTrue(first["hit"])
+        self.assertEqual(first["coins"], 107)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 107)
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
+            self.assertEqual(cur.fetchone()[0], 2)
+
+    def test_miss_still_charges_once_and_retry_does_not_charge_again(self):
+        command = str(uuid.uuid4())
+        first = self.service.fire(self.players[0], command, 0.1, 0.1, 4)
+        second = self.service.fire(self.players[0], command, 0.1, 0.1, 4)
+        self.assertEqual(first, second)
+        self.assertTrue(first["ok"])
+        self.assertFalse(first["hit"])
+        self.assertEqual(first["coins"], 96)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 96)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+
+    def test_banned_player_cannot_fire_or_spend_coins(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE players SET banned=TRUE WHERE user_id=%s", (self.players[0],))
+        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "player_banned")
+        self.assertEqual(result["coins"], 100)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 100)
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+    def test_insufficient_balance_is_recorded_without_mutation(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE coin_accounts SET balance=2 WHERE user_id=%s", (self.players[0],))
+        command = str(uuid.uuid4())
+        result = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["coins"], 2)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+    def test_concurrent_retry_of_same_command_is_charged_once(self):
+        self.add_fish(9)
+        command = str(uuid.uuid4())
+
+        def fire(_):
+            return self.service.fire(self.players[0], command, 0.5, 0.5, 4)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first, second = list(pool.map(fire, range(2)))
+        self.assertEqual(first, second)
+        self.assertEqual(first["coins"], 105)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 105)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 2)
+
+    def test_two_players_cannot_consume_the_same_fish(self):
+        self.add_fish(10)
+
+        def fire(player):
+            return self.service.fire(player, str(uuid.uuid4()), 0.5, 0.5, 1)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(fire, self.players))
+        self.assertEqual(sum(1 for result in results if result["hit"]), 1)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM world_fish WHERE world_id=%s", (self.world,))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+
+class PostgresShotValidationTests(unittest.TestCase):
+    def setUp(self):
+        def unexpected_database_access():
+            raise AssertionError("Invalid requests must be rejected before opening a database connection")
+        self.service = PostgresShotService(unexpected_database_access)
+
+    def test_non_positive_player_id_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(0, str(uuid.uuid4()), 0.5, 0.5, 1)
+
+    def test_player_id_above_postgres_bigint_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(9_223_372_036_854_775_808, str(uuid.uuid4()), 0.5, 0.5, 1)
+
+    def test_amount_outside_one_to_fifty_is_rejected(self):
+        for amount in (0, 51, True):
+            with self.subTest(amount=amount):
+                with self.assertRaises(ShotRejected):
+                    self.service.fire(123, str(uuid.uuid4()), 0.5, 0.5, amount)
+
+    def test_non_uuid_command_id_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(123, "not-a-uuid", 0.5, 0.5, 1)
+
+    def test_out_of_range_coordinates_are_rejected(self):
+        for x, y in ((-0.01, 0.5), (0.5, 1.01), (float("nan"), 0.5), (0.5, float("inf"))):
+            with self.subTest(x=x, y=y):
+                with self.assertRaises(ShotRejected):
+                    self.service.fire(123, str(uuid.uuid4()), x, y, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
