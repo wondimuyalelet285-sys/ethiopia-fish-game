@@ -1,0 +1,132 @@
+import unittest
+import uuid
+from unittest.mock import Mock
+
+from fastapi.testclient import TestClient
+
+from shot_command_runtime import create_shot_command_app
+
+
+class FakePool:
+    def __init__(self):
+        self.opened = False
+        self.closed = False
+
+    def open(self, wait=True):
+        self.opened = True
+
+    def close(self):
+        self.closed = True
+
+    def connection(self):
+        raise AssertionError("test service must not open a database connection")
+
+
+class FakeShotService:
+    def __init__(self, connect):
+        self.connect = connect
+        self.calls = []
+
+    def fire(self, player_id, command_id, x, y, amount):
+        self.calls.append((player_id, command_id, x, y, amount))
+        return {"ok": True, "hit": False, "coins": 95, "amount": amount}
+
+
+class ShotCommandRuntimeTests(unittest.TestCase):
+    def setUp(self):
+        self.pool = FakePool()
+        self.service = FakeShotService(None)
+        self.verifier = Mock(return_value={"id": 777, "first_name": "Player"})
+        self.app = create_shot_command_app(
+            pool=self.pool,
+            verify_init_data=self.verifier,
+            allowed_origins=("https://fish-staging.example.test",),
+            service_factory=lambda connect: self.service,
+        )
+        self.client_context = TestClient(self.app)
+        self.client = self.client_context.__enter__()
+
+    def tearDown(self):
+        self.client_context.__exit__(None, None, None)
+
+    def post_shot(self, **overrides):
+        body = {
+            "command_id": str(uuid.uuid4()),
+            "x": 0.4,
+            "y": 0.6,
+            "amount": 5,
+        }
+        body.update(overrides)
+        return self.client.post(
+            "/api/shoot",
+            json=body,
+            headers={
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+
+    def test_lifespan_opens_and_closes_pool(self):
+        self.assertTrue(self.pool.opened)
+        self.assertFalse(self.pool.closed)
+
+    def test_uses_verified_telegram_identity_not_browser_user_id(self):
+        response = self.post_shot()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.service.calls[0][0], 777)
+        self.assertEqual(self.service.calls[0][2:], (0.4, 0.6, 5))
+
+    def test_missing_telegram_initdata_is_rejected(self):
+        response = self.client.post(
+            "/api/shoot",
+            json={"command_id": str(uuid.uuid4()), "x": 0.4, "y": 0.6, "amount": 5},
+            headers={"Origin": "https://fish-staging.example.test"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.service.calls, [])
+
+    def test_invalid_telegram_initdata_is_rejected(self):
+        self.verifier.side_effect = ValueError("bad signature")
+        response = self.post_shot()
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.service.calls, [])
+
+    def test_untrusted_origin_is_rejected(self):
+        response = self.client.post(
+            "/api/shoot",
+            json={"command_id": str(uuid.uuid4()), "x": 0.4, "y": 0.6, "amount": 5},
+            headers={
+                "Origin": "https://attacker.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.service.calls, [])
+
+    def test_browser_cannot_supply_a_player_id(self):
+        response = self.post_shot(player_id=123456)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.service.calls, [])
+
+    def test_amount_must_be_between_one_and_fifty(self):
+        for amount in (0, 51, True):
+            with self.subTest(amount=amount):
+                response = self.post_shot(amount=amount)
+                self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.service.calls, [])
+
+    def test_coordinates_must_be_in_unit_square(self):
+        for x, y in ((-0.1, 0.5), (0.5, 1.1), (True, 0.5)):
+            with self.subTest(x=x, y=y):
+                response = self.post_shot(x=x, y=y)
+                self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.service.calls, [])
+
+    def test_unexpected_fields_are_rejected(self):
+        response = self.post_shot(admin=True)
+        self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.service.calls, [])
+
+
+if __name__ == "__main__":
+    unittest.main()
