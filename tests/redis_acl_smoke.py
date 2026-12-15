@@ -28,6 +28,15 @@ def must_be_denied(label, operation):
     raise AssertionError(f"{label}: Redis unexpectedly allowed a forbidden operation")
 
 
+def subscribe_and_confirm(pubsub):
+    """Force the server response; PubSub.subscribe() only queues the command."""
+    pubsub.subscribe(CHANNEL)
+    message = pubsub.get_message(timeout=2)
+    if not isinstance(message, dict) or message.get("type") != "subscribe":
+        raise AssertionError("SUBSCRIBE did not receive a confirmation")
+    return message
+
+
 def check_role(role, url):
     client = Redis.from_url(
         url, decode_responses=False, socket_connect_timeout=3, socket_timeout=3,
@@ -40,7 +49,7 @@ def check_role(role, url):
         if role == "web":
             pubsub = client.pubsub()
             try:
-                pubsub.subscribe(CHANNEL)
+                subscribe_and_confirm(pubsub)
                 pubsub.unsubscribe(CHANNEL)
             finally:
                 pubsub.close()
@@ -48,7 +57,7 @@ def check_role(role, url):
         elif role == "world-tick":
             pubsub = client.pubsub()
             try:
-                must_be_denied("world-tick SUBSCRIBE", lambda: pubsub.subscribe(CHANNEL))
+                must_be_denied("world-tick SUBSCRIBE", lambda: subscribe_and_confirm(pubsub))
             finally:
                 pubsub.close()
             must_be_denied("world-tick PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
@@ -57,7 +66,7 @@ def check_role(role, url):
                 raise AssertionError("outbox-worker PUBLISH returned an invalid count")
             pubsub = client.pubsub()
             try:
-                must_be_denied("outbox-worker SUBSCRIBE", lambda: pubsub.subscribe(CHANNEL))
+                must_be_denied("outbox-worker SUBSCRIBE", lambda: subscribe_and_confirm(pubsub))
             finally:
                 pubsub.close()
         else:
