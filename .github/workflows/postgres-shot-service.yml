@@ -4,7 +4,7 @@ on:
   push:
     branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox, outbox-per-world-ordering, postgres-outbox-worker, redis-websocket-e2e-test]
   pull_request:
-    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, outbox-per-world-ordering, redis-websocket-e2e-test]
+    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, outbox-per-world-ordering, postgres-outbox-worker, redis-websocket-e2e-test]
     paths:
       - "postgres_shot_service.py"
       - "postgres_outbox_dispatcher.py"
