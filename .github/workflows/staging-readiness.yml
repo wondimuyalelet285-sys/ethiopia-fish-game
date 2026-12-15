@@ -32,6 +32,11 @@ on:
       - "tests/test_staging_runtime.py"
       - "tests/redis_acl_smoke.py"
       - "tests/test_redis_acl_smoke.py"
+      - "migrations/postgres/*.sql"
+      - "tests/test_postgres_shot_service.py"
+      - "tests/test_postgres_world_service.py"
+      - "tests/test_postgres_outbox_redis_integration.py"
+      - "tests/test_postgres_to_websocket_e2e.py"
   pull_request:
     branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
     paths:
@@ -61,6 +66,11 @@ on:
       - "tests/test_staging_runtime.py"
       - "tests/redis_acl_smoke.py"
       - "tests/test_redis_acl_smoke.py"
+      - "migrations/postgres/*.sql"
+      - "tests/test_postgres_shot_service.py"
+      - "tests/test_postgres_world_service.py"
+      - "tests/test_postgres_outbox_redis_integration.py"
+      - "tests/test_postgres_to_websocket_e2e.py"
 
 permissions:
   contents: read
@@ -68,6 +78,32 @@ permissions:
 jobs:
   staging-readiness:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fish_game_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fish_game_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fish_game_test
+      TEST_REDIS_URL: redis://localhost:6379/0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -92,6 +128,25 @@ jobs:
         run: python -m unittest discover -s tests -p "test_staging_telegram_auth.py" -v
       - name: Run PostgreSQL and Redis staging adapter tests
         run: python -m unittest discover -s tests -p "test_staging_adapters.py" -v
+      - name: Apply migrations to disposable CI PostgreSQL
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import psycopg
+
+          with psycopg.connect("postgresql://postgres:postgres@localhost:5432/fish_game_test", autocommit=True) as conn:
+              for migration in sorted(Path("migrations/postgres").glob("*.sql")):
+                  conn.execute(migration.read_text(encoding="utf-8"), prepare=False)
+                  print(f"Applied {migration.name} to disposable CI database")
+          PY
+      - name: Run PostgreSQL shot transaction integration tests
+        run: python -m unittest discover -s tests -p "test_postgres_shot_service.py" -v
+      - name: Run PostgreSQL shared-world integration tests
+        run: python -m unittest discover -s tests -p "test_postgres_world_service.py" -v
+      - name: Run PostgreSQL outbox to Redis integration tests
+        run: python -m unittest discover -s tests -p "test_postgres_outbox_redis_integration.py" -v
+      - name: Run PostgreSQL to Redis to WebSocket end-to-end tests
+        run: python -m unittest discover -s tests -p "test_postgres_to_websocket_e2e.py" -v
       - name: Run isolated staging runtime tests
         run: python -m unittest discover -s tests -p "test_staging_runtime.py" -v
       - name: Run authenticated realtime gateway tests
