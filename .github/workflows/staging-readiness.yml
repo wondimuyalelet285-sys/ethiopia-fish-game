@@ -2,7 +2,7 @@ name: Staging readiness validation
 
 on:
   push:
-    branches: [staging-readiness-ci]
+    branches: [staging-readiness-ci, staging-preflight-guard]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
@@ -11,7 +11,7 @@ on:
       - "staging_preflight.py"
       - "tests/test_staging_preflight.py"
   pull_request:
-    branches: [staging-deployment-readiness]
+    branches: [staging-deployment-readiness, staging-readiness-ci]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
