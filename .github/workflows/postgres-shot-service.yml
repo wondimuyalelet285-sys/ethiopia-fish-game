@@ -4,7 +4,7 @@ on:
   push:
     branches: [postgres-shot-service-prototype, postgres-world-tick-prototype]
   pull_request:
-    branches: [postgres-ledger-foundation]
+    branches: [postgres-ledger-foundation, postgres-shot-service-prototype]
     paths:
       - "postgres_shot_service.py"
       - "postgres_world_service.py"
