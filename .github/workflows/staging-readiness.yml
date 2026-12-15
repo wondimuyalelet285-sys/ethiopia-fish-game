@@ -37,6 +37,7 @@ on:
       - "tests/test_postgres_world_service.py"
       - "tests/test_postgres_outbox_redis_integration.py"
       - "tests/test_postgres_to_websocket_e2e.py"
+      - "tests/test_postgres_runtime_roles.py"
   pull_request:
     branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
     paths:
@@ -139,6 +140,8 @@ jobs:
                   conn.execute(migration.read_text(encoding="utf-8"), prepare=False)
                   print(f"Applied {migration.name} to disposable CI database")
           PY
+      - name: Verify PostgreSQL runtime role privileges
+        run: python -m unittest discover -s tests -p "test_postgres_runtime_roles.py" -v
       - name: Run PostgreSQL shot transaction integration tests
         run: python -m unittest discover -s tests -p "test_postgres_shot_service.py" -v
       - name: Run PostgreSQL shared-world integration tests
