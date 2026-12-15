@@ -1,10 +1,7 @@
-"""Async Redis Pub/Sub adapter for versioned shared-world events.
-
-The adapter is deliberately dependency-injected and is not wired into the live
-FastAPI application. Pass a configured redis.asyncio.Redis client from staging.
-"""
+"""Async Redis Pub/Sub adapter for versioned shared-world events."""
 from __future__ import annotations
 
+import asyncio
 import re
 from typing import Any, AsyncIterator
 
@@ -33,15 +30,17 @@ class RedisWorldBroker:
         event = decode_world_event(raw_event)
         channel = self._channel(event["world_id"])
         payload = raw_event.encode("utf-8") if isinstance(raw_event, str) else raw_event
-        # Redis Pub/Sub is at-most-once. Callers must publish only committed
-        # events and use an outbox/stream if crash-safe delivery is required.
         return int(await self.redis.publish(channel, payload))
 
-    async def listen(self, world_id: str) -> AsyncIterator[bytes]:
+    async def listen(
+        self, world_id: str, *, ready: asyncio.Event | None = None
+    ) -> AsyncIterator[bytes]:
         channel = self._channel(world_id)
         pubsub = self.redis.pubsub()
         try:
             await pubsub.subscribe(channel)
+            if ready is not None:
+                ready.set()
             async for message in pubsub.listen():
                 if not isinstance(message, dict) or message.get("type") != "message":
                     continue
