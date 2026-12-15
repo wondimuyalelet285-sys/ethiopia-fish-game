@@ -144,6 +144,16 @@ class StagingLauncherTests(unittest.TestCase):
         self.assertEqual(redis_urls, [])
         self.assertEqual(shot_app.call_args.kwargs["allowed_origins"], ("https://fish-staging.example.test",))
 
+    def test_shot_command_verifies_fresh_telegram_initdata_with_one_hour_max_age(self):
+        env = valid_env("shot-command")
+        with patch("staging_launcher.create_shot_command_app", return_value="shot-app") as shot_app, \
+             patch("staging_launcher.verify_telegram_init_data", return_value={"id": 777}) as verifier:
+            create_app("shot-command", env, pool_factory=lambda url: FakePool())
+            shot_app.call_args.kwargs["verify_init_data"]("signed-init-data")
+        verifier.assert_called_once_with(
+            "signed-init-data", env["TELEGRAM_BOT_TOKEN"], max_age_seconds=3600
+        )
+
     def test_runtime_construction_failure_closes_unopened_pool(self):
         pool = FakePool()
         with patch("staging_launcher.create_staging_runtime_app", side_effect=RuntimeError("failed")):
