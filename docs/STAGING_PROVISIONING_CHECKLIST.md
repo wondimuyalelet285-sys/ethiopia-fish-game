@@ -1,0 +1,109 @@
+# Staging provisioning and go-live checklist
+
+This checklist is for an isolated staging environment only. It does not authorize
+production changes, a merge, or a Render deployment.
+
+## 0. Safety boundary
+
+- [ ] Create a separate staging project/environment; do not reuse the live Render
+      service, production database, production Redis, or production bot token.
+- [ ] Keep the current live virtual-coin demo unchanged.
+- [ ] Select a hosting setup that supports one public HTTPS web gateway and two
+      private worker processes. If private workers are unavailable, stop here.
+- [ ] Record the staging owner, region, provider, backup policy, and recovery
+      contact before creating resources.
+- [ ] Do not put credentials in GitHub, chat, source files, screenshots, or logs.
+
+## 1. Provision isolated services
+
+- [ ] Provision a dedicated PostgreSQL database with TLS required.
+- [ ] Provision a dedicated Redis service with TLS and ACL support.
+- [ ] Provision a staging-only Telegram bot and keep its token in the provider's
+      secret manager.
+- [ ] Provision three separately managed processes from the same reviewed
+      staging branch: web gateway, world-tick worker, and outbox worker.
+- [ ] Expose only the web gateway publicly. Keep both workers private/internal.
+- [ ] Configure health checks, resource limits, logs, metrics, and alerts.
+
+## 2. Prepare PostgreSQL
+
+- [ ] Take and verify a fresh backup of the empty staging database.
+- [ ] Apply migrations 001, 002, and 003 to staging only, using a migration-owner
+      credential that is not used by any runtime process.
+- [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, and outbox.
+- [ ] Grant each login role membership in exactly one matching group role:
+      `fish_web_runtime`, `fish_world_tick_runtime`, or `fish_outbox_runtime`.
+- [ ] Do not make runtime roles schema owners or superusers; do not give them
+      direct broad table grants.
+- [ ] Verify positive and negative permissions using the actual login credentials.
+      In particular, the coin ledger must remain append-only.
+- [ ] Seed the initial shared-world row and fish using a reviewed, repeatable
+      staging-only seed procedure.
+- [ ] Verify backup restoration and document the recovery procedure.
+
+## 3. Prepare Redis ACL users
+
+- [ ] Create separate non-default ACL users for web, world tick, and outbox.
+- [ ] Start from deny-all; grant only the exact commands and channel pattern in
+      `docs/STAGING_LAUNCHER.md`.
+- [ ] Deny key reads and writes for all three users.
+- [ ] Run `RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py` from a
+      controlled operator environment using staging credentials only.
+- [ ] Confirm the web user can subscribe but cannot publish, the tick user can
+      neither subscribe nor publish, and the outbox user can publish but cannot
+      subscribe. Confirm GET/SET are denied for all.
+- [ ] Do not proceed if any denied operation succeeds.
+
+## 4. Configure each process
+
+- [ ] Web gateway receives only `WEB_DATABASE_URL` and `WEB_REDIS_URL`.
+- [ ] World tick receives only `WORLD_TICK_DATABASE_URL` and
+      `WORLD_TICK_REDIS_URL`.
+- [ ] Outbox worker receives only `OUTBOX_WORKER_DATABASE_URL` and
+      `OUTBOX_WORKER_REDIS_URL`.
+- [ ] Each process receives `FISH_GAME_ENV=staging`, the staging bot token,
+      the exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
+- [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`.
+- [ ] Run the role-specific preflight for all three roles before startup.
+- [ ] Start exactly one world-tick process. Do not add replicas or automatic
+      failover until distributed leader election/lease is implemented.
+- [ ] Start the outbox worker separately; keep both worker services private.
+
+## 5. Staging acceptance tests
+
+- [ ] Verify Telegram initData authentication with valid, expired, malformed,
+      and tampered test cases; never expose the bot token to the browser.
+- [ ] Verify WebSocket Origin checks and unauthenticated connection rejection.
+- [ ] Verify snapshots, ordered events, duplicate/stale event handling, sequence
+      gap recovery, reconnect, and broker-loss resynchronization.
+- [ ] Verify the browser client against the staging gateway; keep it out of the
+      live `index.html` until all checks pass.
+- [ ] Verify worker restart behavior, outbox retry/lease behavior, graceful
+      shutdown, and recovery after PostgreSQL/Redis interruption.
+- [ ] Run measured load and failure tests, recording concurrency, latency,
+      error rate, CPU, memory, database pool use, and Redis behavior.
+- [ ] Do not claim a 100,000-player capacity until a representative test proves
+      it with documented headroom and failure recovery.
+
+## 6. Separate blockers before any production cutover
+
+- [ ] The shot-command service and authenticated game-command path must be
+      implemented and tested; the current staging launcher does not wire a
+      production-ready shot-command role.
+- [ ] The realtime browser client must be integrated and tested in staging;
+      it is currently a separate module and is not connected to `index.html`.
+- [ ] Define and test a SQLite-to-PostgreSQL migration/cutover plan, including
+      write freeze or dual-write strategy, row-count and balance reconciliation,
+      backup verification, and rollback.
+- [ ] Review legal, licensing, payment, and consumer-protection requirements
+      separately before considering any cash-value feature. This codebase
+      currently supports virtual coins only.
+- [ ] Obtain explicit owner approval before merging, deploying, changing the
+      live service, or performing a production cutover.
+
+## Current status
+
+This is a preparation checklist, not evidence that infrastructure exists.
+CI uses disposable test services; it does not provision or validate the actual
+staging provider, staging login credentials, real Redis ACL users, backups,
+or production-scale capacity.
