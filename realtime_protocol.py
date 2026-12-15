@@ -24,7 +24,7 @@ def encode_world_event(
         raise InvalidWorldEvent("world_id must be a non-empty string up to 128 characters")
     if type(sequence) is not int or sequence < 0:
         raise InvalidWorldEvent("sequence must be a non-negative integer")
-    if event_type not in EVENT_TYPES:
+    if not isinstance(event_type, str) or event_type not in EVENT_TYPES:
         raise InvalidWorldEvent("unsupported event_type")
     if not isinstance(payload, dict):
         raise InvalidWorldEvent("payload must be an object")
@@ -42,7 +42,7 @@ def encode_world_event(
             sort_keys=True,
             allow_nan=False,
         ).encode("utf-8")
-    except (TypeError, ValueError) as exc:
+    except (TypeError, ValueError, UnicodeError) as exc:
         raise InvalidWorldEvent("payload must contain JSON-safe finite values") from exc
     if len(raw) > MAX_EVENT_BYTES:
         raise InvalidWorldEvent("event exceeds the 64 KiB limit")
@@ -59,8 +59,11 @@ def decode_world_event(raw: bytes | str) -> dict[str, Any]:
             raise InvalidWorldEvent("event must be UTF-8") from exc
     elif not isinstance(raw, str):
         raise InvalidWorldEvent("event must be bytes or text")
-    if len(raw.encode("utf-8")) > MAX_EVENT_BYTES:
-        raise InvalidWorldEvent("event exceeds the 64 KiB limit")
+    try:
+        if len(raw.encode("utf-8")) > MAX_EVENT_BYTES:
+            raise InvalidWorldEvent("event exceeds the 64 KiB limit")
+    except UnicodeEncodeError as exc:
+        raise InvalidWorldEvent("event must be valid UTF-8 text") from exc
     try:
         event = json.loads(raw)
     except (json.JSONDecodeError, UnicodeError) as exc:
@@ -73,7 +76,7 @@ def decode_world_event(raw: bytes | str) -> dict[str, Any]:
         raise InvalidWorldEvent("invalid world_id")
     if type(event["sequence"]) is not int or event["sequence"] < 0:
         raise InvalidWorldEvent("invalid sequence")
-    if event["type"] not in EVENT_TYPES:
+    if not isinstance(event["type"], str) or event["type"] not in EVENT_TYPES:
         raise InvalidWorldEvent("unsupported event_type")
     if not isinstance(event["payload"], dict):
         raise InvalidWorldEvent("payload must be an object")
