@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
-from postgres_shot_service import PostgresShotService
+from postgres_shot_service import PostgresShotService, ShotRejected
 
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
@@ -135,6 +135,33 @@ class PostgresShotServiceTests(unittest.TestCase):
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM world_fish WHERE world_id=%s", (self.world,))
             self.assertEqual(cur.fetchone()[0], 0)
+
+
+class PostgresShotValidationTests(unittest.TestCase):
+    def setUp(self):
+        def unexpected_database_access():
+            raise AssertionError("Invalid requests must be rejected before opening a database connection")
+        self.service = PostgresShotService(unexpected_database_access)
+
+    def test_non_positive_player_id_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(0, str(uuid.uuid4()), 0.5, 0.5, 1)
+
+    def test_amount_outside_one_to_fifty_is_rejected(self):
+        for amount in (0, 51, True):
+            with self.subTest(amount=amount):
+                with self.assertRaises(ShotRejected):
+                    self.service.fire(123, str(uuid.uuid4()), 0.5, 0.5, amount)
+
+    def test_non_uuid_command_id_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(123, "not-a-uuid", 0.5, 0.5, 1)
+
+    def test_out_of_range_coordinates_are_rejected(self):
+        for x, y in ((-0.01, 0.5), (0.5, 1.01), (float("nan"), 0.5), (0.5, float("inf"))):
+            with self.subTest(x=x, y=y):
+                with self.assertRaises(ShotRejected):
+                    self.service.fire(123, str(uuid.uuid4()), x, y, 1)
 
 
 if __name__ == "__main__":
