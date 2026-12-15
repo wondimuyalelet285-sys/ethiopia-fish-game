@@ -64,11 +64,11 @@ The ledger must remain append-only for runtime roles: grant `SELECT` and
 ownership and migration privileges separate from all runtime credentials.
 Do not grant broad schema/table privileges to `PUBLIC`. Verify actual grants
 with PostgreSQL catalog queries and negative permission tests for every role.
-The future shot-command role is not currently wired into the staging launcher.
+The future shot-command role is not currently wired into the staging launcher. Migration `003_runtime_roles.sql` creates non-login group roles and grants the Web, World Tick, and Outbox Worker permissions above. Provision separate login roles in the staging secret manager and grant each login role membership in exactly one matching group role; do not give login roles direct table grants. CI checks effective allow/deny privileges with `SET ROLE` against disposable PostgreSQL, but operators must repeat the checks using actual staging login credentials.
 
 ## Next implementation steps
 
-1. CI now applies the draft migrations to an ephemeral PostgreSQL service and runs schema-backed integration tests. Before staging deployment, add a reviewed role/grant provisioning script and verify positive and negative permissions using the actual role credentials.
+1. CI applies migrations 001–003 to an ephemeral PostgreSQL service and checks effective allow/deny privileges for each non-login runtime group role. Before staging deployment, provision separate login roles, grant membership in exactly one group role, and repeat positive/negative checks using the actual role credentials.
 2. Implement transaction-safe ledger operations and idempotent shot command handling.
 3. Add a one-time, reconciled import of existing players and virtual balances.
 4. Integrate authenticated game commands only after those tests pass.
