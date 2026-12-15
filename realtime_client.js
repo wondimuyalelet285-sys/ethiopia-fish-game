@@ -34,6 +34,7 @@ export function connectFishWorld({
   let retryTimer = null;
   let pingTimer = null;
   let lastSequence = -1;
+  let currentWorldId = null;
 
   const clearTimers = () => {
     if (retryTimer !== null) clearTimeout(retryTimer);
@@ -113,8 +114,13 @@ export function connectFishWorld({
         ws.close(1002, "invalid world event");
         return;
       }
+      if (currentWorldId !== null && event.world_id !== currentWorldId) {
+        ws.close(1002, "world id changed");
+        return;
+      }
       if (event.type === "snapshot") {
         if (event.sequence < lastSequence) return;
+        currentWorldId = event.world_id;
         lastSequence = event.sequence;
         retryCount = 0;
         onSnapshot(event);
