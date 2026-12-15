@@ -68,6 +68,9 @@ class PostgresStagingRepository:
     def load_snapshot(self) -> dict[str, Any]:
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
+                # Keep the sequence and fish rows on one committed database
+                # snapshot even if a world tick commits between these reads.
+                cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 cur.execute(
                     "SELECT sequence FROM game_worlds WHERE world_id = %s",
                     (self.world_id,),
