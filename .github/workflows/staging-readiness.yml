@@ -22,7 +22,7 @@ on:
       - "tests/test_staging_adapters.py"
       - "tests/test_staging_runtime.py"
   pull_request:
-    branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-world-worker-runtime]
+    branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
