@@ -17,7 +17,6 @@ class PreflightError(ValueError):
 def _parse_url(value: str, setting: str):
     try:
         parsed = urlparse(value.strip())
-        # Accessing hostname can itself raise ValueError for malformed IPv6.
         _ = parsed.hostname
         return parsed
     except ValueError:
@@ -66,8 +65,8 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
     if database.scheme not in ("postgres", "postgresql") or not database.hostname:
         raise PreflightError("DATABASE_URL must be a PostgreSQL connection URL")
     ssl_modes = parse_qs(database.query).get("sslmode", [])
-    if not ssl_modes or ssl_modes[-1].lower() not in ("require", "verify-ca", "verify-full"):
-        raise PreflightError("DATABASE_URL must require TLS using sslmode=require or stronger")
+    if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
+        raise PreflightError("DATABASE_URL must contain exactly one TLS sslmode=require or stronger")
 
     redis = _parse_url(values["REDIS_URL"], "REDIS_URL")
     if redis.scheme != "rediss" or not redis.hostname:
