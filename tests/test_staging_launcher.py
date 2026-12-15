@@ -106,6 +106,7 @@ class StagingLauncherTests(unittest.TestCase):
         kwargs = runtime.call_args.kwargs
         self.assertFalse(kwargs["run_world_tick"])
         self.assertFalse(kwargs["run_outbox_worker"])
+        self.assertTrue(kwargs["enable_gateway"])
         self.assertEqual(kwargs["allowed_origins"], ("https://fish-staging.example.test",))
 
     def test_world_tick_role_enables_only_world_tick(self):
@@ -115,6 +116,7 @@ class StagingLauncherTests(unittest.TestCase):
         kwargs = runtime.call_args.kwargs
         self.assertTrue(kwargs["run_world_tick"])
         self.assertFalse(kwargs["run_outbox_worker"])
+        self.assertFalse(kwargs["enable_gateway"])
 
     def test_outbox_role_enables_only_outbox_worker(self):
         with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime:
@@ -123,6 +125,7 @@ class StagingLauncherTests(unittest.TestCase):
         kwargs = runtime.call_args.kwargs
         self.assertFalse(kwargs["run_world_tick"])
         self.assertTrue(kwargs["run_outbox_worker"])
+        self.assertFalse(kwargs["enable_gateway"])
 
     def test_runtime_construction_failure_closes_unopened_pool(self):
         pool = FakePool()
