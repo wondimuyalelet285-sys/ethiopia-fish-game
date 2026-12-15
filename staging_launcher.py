@@ -16,6 +16,7 @@ from staging_adapters import (
 from staging_preflight import (
     PreflightError,
     ROLE_DATABASE_SETTINGS,
+    ROLE_REDIS_SETTINGS,
     validate_staging_environment,
 )
 from staging_runtime import create_staging_runtime_app
@@ -32,15 +33,14 @@ def create_app(
     pool_factory: Any = create_staging_postgres_pool,
     broker_factory: Any = create_staging_redis_broker,
 ):
-    """Construct the isolated staging app with only this role's DB credential."""
+    """Construct the isolated staging app with only this role's credentials."""
     values = os.environ if env is None else env
     if role not in PROCESS_ROLES:
         raise ValueError("role must be web, world-tick, or outbox-worker")
 
-    # Fail closed before constructing any infrastructure clients.
     validate_staging_environment(values, role=role)
     database_url = values[ROLE_DATABASE_SETTINGS[role]]
-    redis_url = values["REDIS_URL"]
+    redis_url = values[ROLE_REDIS_SETTINGS[role]]
     bot_token = values["TELEGRAM_BOT_TOKEN"]
     origin = values["STAGING_PUBLIC_ORIGIN"].strip()
 
