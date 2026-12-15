@@ -147,6 +147,10 @@ class PostgresShotValidationTests(unittest.TestCase):
         with self.assertRaises(ShotRejected):
             self.service.fire(0, str(uuid.uuid4()), 0.5, 0.5, 1)
 
+    def test_player_id_above_postgres_bigint_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(9_223_372_036_854_775_808, str(uuid.uuid4()), 0.5, 0.5, 1)
+
     def test_amount_outside_one_to_fifty_is_rejected(self):
         for amount in (0, 51, True):
             with self.subTest(amount=amount):
