@@ -69,7 +69,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
         first = self.add_fish(0.6, 0.7, 0.0, 0.0)
         state = self.service.snapshot()
         self.assertEqual(state["sequence"], 0)
-        self.assertEqual([f["fish_id"] for f in state["fish"]], sorted([str(first), str(second)]))
+        self.assertEqual([f["fish_id"] for f in state["fish"]], sorted([str(first), str(second)]))\n        self.assertTrue(all(f["kind"] == "fish" for f in state["fish"]))
 
     def test_invalid_tick_duration_rejected_before_database_access(self):
         service = PostgresWorldService(lambda: self.fail("database must not be opened"), self.world)
