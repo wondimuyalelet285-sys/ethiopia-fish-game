@@ -27,4 +27,10 @@ jobs:
           ORIGIN: https://staging.example
           INIT_DATA_FILE: tests/load/init-data.example.json
           TARGET_VUS: "1"
-        run: k6 inspect tests/load/websocket_connections.js
+        run: >-
+          k6 inspect
+          -e WS_URL=wss://staging.example/ws/world
+          -e ORIGIN=https://staging.example
+          -e INIT_DATA_FILE=tests/load/init-data.example.json
+          -e TARGET_VUS=1
+          tests/load/websocket_connections.js
