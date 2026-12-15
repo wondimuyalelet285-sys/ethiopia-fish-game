@@ -2,7 +2,7 @@ name: PostgreSQL and realtime prototype tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox, outbox-per-world-ordering, postgres-outbox-worker, redis-websocket-e2e-test]
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox, outbox-per-world-ordering, postgres-outbox-worker, redis-websocket-e2e-test, postgres-to-websocket-full-e2e]
   pull_request:
     branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, outbox-per-world-ordering, postgres-outbox-worker, redis-websocket-e2e-test]
     paths:
@@ -23,6 +23,7 @@ on:
       - "tests/test_redis_world_broker_integration.py"
       - "tests/test_realtime_gateway.py"
       - "tests/test_redis_websocket_gateway_integration.py"
+      - "tests/test_postgres_to_websocket_e2e.py"
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
       - "tests/test_postgres_outbox_dispatcher.py"
@@ -87,3 +88,4 @@ jobs:
           python -m unittest discover -s tests -p "test_redis_world_broker_integration.py" -v
           python -m unittest discover -s tests -p "test_realtime_gateway.py" -v
           python -m unittest discover -s tests -p "test_redis_websocket_gateway_integration.py" -v
+          python -m unittest discover -s tests -p "test_postgres_to_websocket_e2e.py" -v

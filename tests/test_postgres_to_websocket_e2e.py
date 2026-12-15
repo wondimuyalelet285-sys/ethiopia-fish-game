@@ -1,0 +1,151 @@
+"""Full PostgreSQL shot -> transactional outbox -> Redis -> WebSocket test."""
+import asyncio
+import os
+import unittest
+import uuid
+
+import psycopg
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+from redis.asyncio import Redis as AsyncRedis
+
+from postgres_outbox_dispatcher import PostgresOutboxDispatcher
+from postgres_shot_service import PostgresShotService
+from realtime_gateway import install_world_websocket
+from redis_world_broker import RedisWorldBroker
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+REDIS_URL = os.getenv("TEST_REDIS_URL")
+
+
+@unittest.skipUnless(DATABASE_URL and REDIS_URL, "PostgreSQL and Redis URLs are required")
+class PostgresToWebSocketEndToEndTests(unittest.TestCase):
+    def setUp(self):
+        self.world = "full-e2e-" + uuid.uuid4().hex
+        self.player_id = 700000000 + int(uuid.uuid4().hex[:7], 16)
+        self.command_id = str(uuid.uuid4())
+        self.fish_id = str(uuid.uuid4())
+        self.connect = lambda: psycopg.connect(DATABASE_URL)
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO game_worlds(world_id) VALUES (%s)", (self.world,))
+            cur.execute(
+                "INSERT INTO players(user_id, username) VALUES (%s, 'e2e-player')",
+                (self.player_id,),
+            )
+            cur.execute(
+                "INSERT INTO coin_accounts(user_id, balance) VALUES (%s, 100)",
+                (self.player_id,),
+            )
+            cur.execute(
+                """INSERT INTO world_fish
+                   (world_id, fish_id, x, y, vx, vy, radius, reward)
+                   VALUES (%s, %s, 0.5, 0.5, 0, 0, 0.1, 5)""",
+                (self.world, self.fish_id),
+            )
+
+        self.gateway_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+
+        class GatewayRedisBroker:
+            async def listen(inner_self, world_id, *, ready=None):
+                broker = RedisWorldBroker(self.gateway_redis)
+                async for raw in broker.listen(world_id, ready=ready):
+                    yield raw
+
+        self.app = FastAPI()
+
+        def load_snapshot():
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT sequence FROM game_worlds WHERE world_id=%s",
+                    (self.world,),
+                )
+                sequence = int(cur.fetchone()[0])
+                cur.execute(
+                    """SELECT fish_id, x, y, reward FROM world_fish
+                       WHERE world_id=%s ORDER BY spawned_at, fish_id""",
+                    (self.world,),
+                )
+                fish = [
+                    {"id": str(row[0]), "x": row[1], "y": row[2], "reward": row[3]}
+                    for row in cur.fetchall()
+                ]
+            return {"world_id": self.world, "sequence": sequence, "fish": fish}
+
+        install_world_websocket(
+            self.app,
+            broker=GatewayRedisBroker(),
+            snapshot_loader=load_snapshot,
+            verify_init_data=lambda value: {"id": self.player_id},
+            player_is_banned=lambda user_id: False,
+            world_id=self.world,
+            allowed_origins={"https://game.example"},
+        )
+        self.client = TestClient(self.app)
+
+    def tearDown(self):
+        self.client.close()
+        asyncio.run(self.gateway_redis.aclose())
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
+            cur.execute("DELETE FROM shot_commands WHERE player_id=%s", (self.player_id,))
+            cur.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.player_id,))
+            cur.execute("DELETE FROM coin_accounts WHERE user_id=%s", (self.player_id,))
+            cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
+            cur.execute("DELETE FROM players WHERE user_id=%s", (self.player_id,))
+            cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
+
+    def test_shot_event_flows_from_postgres_outbox_to_websocket_client(self):
+        with self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data"}'
+            )
+            snapshot = websocket.receive_json()
+            self.assertEqual(snapshot["type"], "snapshot")
+            self.assertEqual(snapshot["sequence"], 0)
+            self.assertEqual(snapshot["payload"]["fish"][0]["id"], self.fish_id)
+
+            shot = PostgresShotService(self.connect, world_id=self.world).fire(
+                self.player_id, self.command_id, 0.5, 0.5, 2
+            )
+            self.assertTrue(shot["ok"])
+            self.assertTrue(shot["hit"])
+            self.assertEqual(shot["reward"], 5)
+            self.assertEqual(shot["sequence"], 1)
+
+            publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+            async def dispatch():
+                try:
+                    dispatcher = PostgresOutboxDispatcher(
+                        self.connect, RedisWorldBroker(publisher_redis).publish
+                    )
+                    return await dispatcher.dispatch_once()
+                finally:
+                    await publisher_redis.aclose()
+
+            dispatched = asyncio.run(dispatch())
+            self.assertEqual(
+                dispatched, {"claimed": 1, "published": 1, "failed": 0}
+            )
+
+            event = websocket.receive_json()
+            self.assertEqual(event["world_id"], self.world)
+            self.assertEqual(event["sequence"], 1)
+            self.assertEqual(event["type"], "shot_resolved")
+            self.assertEqual(event["payload"]["hit"], True)
+            self.assertEqual(event["payload"]["reward"], 5)
+            self.assertEqual(event["payload"]["fish_id"], self.fish_id)
+
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """SELECT published_at FROM world_event_outbox
+                       WHERE world_id=%s AND sequence=1""",
+                    (self.world,),
+                )
+                self.assertIsNotNone(cur.fetchone()[0])
+
+
+if __name__ == "__main__":
+    unittest.main()
