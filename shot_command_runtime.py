@@ -123,21 +123,16 @@ def create_shot_command_app(
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
             try:
-                result = await asyncio.wait_for(
-                    asyncio.to_thread(
-                        service.fire,
-                        player_id,
-                        body.command_id,
-                        body.x,
-                        body.y,
-                        body.amount,
-                    ),
-                    timeout=8,
+                result = await asyncio.to_thread(
+                    service.fire,
+                    player_id,
+                    body.command_id,
+                    body.x,
+                    body.y,
+                    body.amount,
                 )
             except ShotRejected:
                 raise HTTPException(status_code=422, detail="invalid_shot_command") from None
-            except asyncio.TimeoutError:
-                raise HTTPException(status_code=503, detail="shot_service_timeout") from None
             except Exception as exc:
                 logger.error("Shot command failed: %s", type(exc).__name__)
                 raise HTTPException(status_code=503, detail="shot_service_unavailable") from None
