@@ -35,21 +35,30 @@ class PostgresOutboxDispatcher:
         self.lease_seconds = lease_seconds
 
     def _claim(self) -> list[dict[str, Any]]:
-        # SKIP LOCKED allows multiple dispatcher workers to claim disjoint rows.
-        # The lease survives process crashes and makes rows eligible again.
+        # Claim only the earliest unpublished event in each world. An earlier
+        # leased or backoff-delayed event still blocks later sequences, so
+        # parallel workers cannot publish sequence N+1 before sequence N.
+        # SKIP LOCKED lets workers claim different worlds concurrently.
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     WITH candidates AS (
-                        SELECT outbox_id
-                        FROM world_event_outbox
-                        WHERE published_at IS NULL
-                          AND available_at <= NOW()
-                          AND (lease_until IS NULL OR lease_until < NOW())
-                        ORDER BY outbox_id
+                        SELECT pending.outbox_id
+                        FROM world_event_outbox AS pending
+                        WHERE pending.published_at IS NULL
+                          AND pending.available_at <= NOW()
+                          AND (pending.lease_until IS NULL OR pending.lease_until < NOW())
+                          AND NOT EXISTS (
+                              SELECT 1
+                              FROM world_event_outbox AS earlier
+                              WHERE earlier.world_id = pending.world_id
+                                AND earlier.published_at IS NULL
+                                AND earlier.sequence < pending.sequence
+                          )
+                        ORDER BY pending.outbox_id
                         LIMIT %s
-                        FOR UPDATE SKIP LOCKED
+                        FOR UPDATE OF pending SKIP LOCKED
                     )
                     UPDATE world_event_outbox AS outbox
                     SET lease_until = NOW() + (%s * INTERVAL '1 second'),
