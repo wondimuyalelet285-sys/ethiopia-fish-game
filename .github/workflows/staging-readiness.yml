@@ -28,6 +28,7 @@ on:
       - "tests/test_staging_telegram_auth.py"
       - "tests/test_staging_adapters.py"
       - "tests/test_staging_runtime.py"
+      - "tests/redis_acl_smoke.py"
   pull_request:
     branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
     paths:
