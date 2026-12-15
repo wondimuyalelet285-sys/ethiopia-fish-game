@@ -1,0 +1,148 @@
+"""Isolated Telegram-authenticated HTTP runtime for virtual-coin shot commands.
+
+This process is separate from the WebSocket gateway and uses only the
+SHOT_COMMAND_DATABASE_URL credential. It is staging-only and is not mounted
+into the live FastAPI application.
+"""
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from typing import Any, Callable
+from urllib.parse import urlsplit
+
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from postgres_shot_service import PostgresShotService, ShotRejected
+
+logger = logging.getLogger("ethiopia_fish_game.shot_runtime")
+
+
+class ShotCommandBody(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+    command_id: str
+    x: float = Field(ge=0, le=1, allow_inf_nan=False)
+    y: float = Field(ge=0, le=1, allow_inf_nan=False)
+    amount: int = Field(ge=1, le=50)
+
+    @field_validator("x", "y", mode="before")
+    @classmethod
+    def reject_boolean_coordinates(cls, value):
+        if isinstance(value, bool):
+            raise ValueError("coordinates must be numeric")
+        return value
+
+
+def create_shot_command_app(
+    *,
+    pool: Any,
+    verify_init_data: Callable[[str], dict[str, Any]],
+    allowed_origins: tuple[str, ...],
+    service_factory: Callable[[Callable[[], Any]], Any] = PostgresShotService,
+    max_in_flight: int = 64,
+) -> FastAPI:
+    """Create the isolated shot API with Telegram identity as the only identity source."""
+    if pool is None or not callable(getattr(pool, "open", None)) or not callable(getattr(pool, "close", None)):
+        raise ValueError("an unopened staging PostgreSQL pool is required")
+    origins = frozenset(allowed_origins)
+    if not origins:
+        raise ValueError("allowed_origins must contain an explicit HTTPS origin")
+    for origin in origins:
+        parsed = urlsplit(origin)
+        try:
+            _ = parsed.port
+        except ValueError:
+            raise ValueError("allowed_origins must contain valid bare HTTPS origins") from None
+        if (not isinstance(origin, str) or parsed.scheme != "https" or not parsed.hostname
+                or parsed.username is not None or parsed.password is not None
+                or parsed.path not in ("", "/") or parsed.query or parsed.fragment):
+            raise ValueError("allowed_origins must contain valid bare HTTPS origins")
+    if type(max_in_flight) is not int or not 1 <= max_in_flight <= 256:
+        raise ValueError("max_in_flight must be between 1 and 256")
+
+    slots = asyncio.Semaphore(max_in_flight)
+    service = service_factory(lambda: pool.connection())
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        opened = False
+        try:
+            await asyncio.to_thread(pool.open, wait=True)
+            opened = True
+            yield
+        finally:
+            if opened:
+                await asyncio.to_thread(pool.close)
+
+    app = FastAPI(title="Ethiopia Fish Game — isolated shot command service", lifespan=lifespan)
+    app.state.fish_game_environment = "staging"
+    app.state.staging_process_role = "shot-command"
+    app.state.shot_service = service
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=sorted(origins),
+        allow_credentials=False,
+        allow_methods=["POST"],
+        allow_headers=["content-type", "x-telegram-init-data"],
+        max_age=300,
+    )
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True, "environment": "staging", "role": "shot-command"}
+
+    @app.post("/api/shoot")
+    async def shoot(
+        body: ShotCommandBody,
+        request: Request,
+        init_data: str = Header(default="", alias="X-Telegram-Init-Data"),
+    ):
+        origin = request.headers.get("origin", "")
+        if origin not in origins:
+            raise HTTPException(status_code=403, detail="origin_not_allowed")
+        if not init_data or len(init_data) > 16_384:
+            raise HTTPException(status_code=401, detail="telegram_auth_required")
+        try:
+            user = await asyncio.wait_for(
+                asyncio.to_thread(verify_init_data, init_data), timeout=5
+            )
+        except Exception:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        player_id = user.get("id") if isinstance(user, dict) else None
+        if type(player_id) is not int or player_id <= 0:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid")
+
+        try:
+            await asyncio.wait_for(slots.acquire(), timeout=0.25)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=429, detail="shot_service_busy") from None
+        try:
+            try:
+                result = await asyncio.wait_for(
+                    asyncio.to_thread(
+                        service.fire,
+                        player_id,
+                        body.command_id,
+                        body.x,
+                        body.y,
+                        body.amount,
+                    ),
+                    timeout=8,
+                )
+            except ShotRejected:
+                raise HTTPException(status_code=422, detail="invalid_shot_command") from None
+            except asyncio.TimeoutError:
+                raise HTTPException(status_code=503, detail="shot_service_timeout") from None
+            except Exception as exc:
+                logger.error("Shot command failed: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="shot_service_unavailable") from None
+            return result
+        finally:
+            slots.release()
+
+    return app
