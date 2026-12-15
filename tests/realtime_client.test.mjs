@@ -1,0 +1,130 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { connectFishWorld } from "../realtime_client.js";
+
+const wait = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+class FakeWebSocket {
+  static OPEN = 1;
+  static CLOSING = 2;
+  static CLOSED = 3;
+  static instances = [];
+
+  constructor(url) {
+    this.url = url;
+    this.readyState = FakeWebSocket.CONNECTING ?? 0;
+    this.listeners = new Map();
+    this.sent = [];
+    this.closeCalls = [];
+    FakeWebSocket.instances.push(this);
+  }
+  addEventListener(name, callback) {
+    const entries = this.listeners.get(name) ?? [];
+    entries.push(callback);
+    this.listeners.set(name, entries);
+  }
+  emit(name, value = {}) {
+    for (const callback of this.listeners.get(name) ?? []) callback(value);
+  }
+  send(value) { this.sent.push(value); }
+  close(code = 1000, reason = "") {
+    this.closeCalls.push({ code, reason });
+    this.readyState = FakeWebSocket.CLOSED;
+    this.emit("close", { code, reason });
+  }
+  open() {
+    this.readyState = FakeWebSocket.OPEN;
+    this.emit("open");
+  }
+  message(value) {
+    this.emit("message", { data: JSON.stringify(value) });
+  }
+}
+FakeWebSocket.instances = [];
+
+function envelope(sequence, type = "snapshot", worldId = "public-ocean", payload = {}) {
+  return { v: 1, world_id: worldId, sequence, type, payload };
+}
+function resetSockets() { FakeWebSocket.instances = []; }
+
+test("delivers ordered events and ignores duplicate or stale sequence numbers", async () => {
+  resetSockets();
+  const received = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    onSnapshot: (event) => received.push(["snapshot", event.sequence]),
+    onEvent: (event) => received.push([event.type, event.sequence]),
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(10));
+  socket.message(envelope(10, "fish_moved"));
+  socket.message(envelope(9, "fish_removed"));
+  socket.message(envelope(11, "fish_moved"));
+  assert.deepEqual(received, [["snapshot", 10], ["fish_moved", 11]]);
+  client.close();
+});
+
+test("sequence gap reconnects and fetches fresh Telegram initData", async () => {
+  resetSockets();
+  let authCalls = 0;
+  const snapshots = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => `init-${++authCalls}`,
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 2,
+    onSnapshot: (event) => snapshots.push(event.sequence),
+  });
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  first.message(envelope(20));
+  first.message(envelope(22, "fish_moved"));
+  assert.equal(first.closeCalls[0]?.code, 1012);
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  assert.equal(authCalls, 2);
+  const second = FakeWebSocket.instances[1];
+  second.open();
+  second.message(envelope(22));
+  assert.deepEqual(snapshots, [20, 22]);
+  client.close();
+});
+
+test("close cancels reconnect and prevents later connection attempts", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "init",
+    WebSocketImpl: FakeWebSocket,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.close(1006, "network lost");
+  client.close();
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 1);
+});
+
+test("rejects insecure URLs and invalid retry limits", () => {
+  assert.throws(() => connectFishWorld({
+    url: "ws://staging.example/ws/world",
+    getInitData: () => "init",
+    WebSocketImpl: FakeWebSocket,
+  }), /wss/);
+  assert.throws(() => connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "init",
+    WebSocketImpl: FakeWebSocket,
+    maxRetries: -1,
+  }), /reconnect limits/);
+});
