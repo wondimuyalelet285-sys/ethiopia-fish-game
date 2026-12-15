@@ -20,7 +20,7 @@ REVOKE ALL ON TABLE players, coin_accounts, coin_ledger, game_worlds,
 -- The shot service validates player state, locks the account and fish,
 -- records an append-only ledger, consumes at most one fish, advances the
 -- world sequence, and inserts its event into the transactional outbox.
-GRANT SELECT ON TABLE players, coin_accounts, game_worlds, world_fish
+GRANT SELECT ON TABLE players, coin_accounts, game_worlds, world_fish, shot_commands
     TO fish_shot_runtime;
 GRANT INSERT ON TABLE shot_commands, coin_ledger, world_event_outbox
     TO fish_shot_runtime;
