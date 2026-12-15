@@ -17,12 +17,14 @@ production changes, a merge, or a Render deployment.
 ## 1. Provision isolated services
 
 - [ ] Provision a dedicated PostgreSQL database with TLS required.
-- [ ] Provision a dedicated Redis service with TLS and ACL support.
+- [ ] Provision a dedicated Redis service with TLS and ACL support; the shot-command process does not use Redis.
 - [ ] Provision a staging-only Telegram bot and keep its token in the provider's
       secret manager.
-- [ ] Provision three separately managed processes from the same reviewed
-      staging branch: web gateway, world-tick worker, and outbox worker.
-- [ ] Expose only the web gateway publicly. Keep both workers private/internal.
+- [ ] Provision four separately managed processes from the same reviewed
+      staging branch: web gateway, shot-command API, world-tick worker, and
+      outbox worker.
+- [ ] Expose only the web gateway and shot-command API publicly over HTTPS.
+      Keep both workers private/internal; only the gateway accepts WebSockets.
 - [ ] Configure health checks, resource limits, logs, metrics, and alerts.
 
 ## 2. Prepare PostgreSQL
@@ -30,10 +32,10 @@ production changes, a merge, or a Render deployment.
 - [ ] Take and verify a fresh backup of the empty staging database.
 - [ ] Apply migrations 001, 002, 003, and 004 to staging only, using a migration-owner
       credential that is not used by any runtime process.
-- [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, and outbox only.
-- [ ] Do not create a login for `fish_shot_runtime` yet; the shot-command endpoint is not wired into the staging launcher.
+- [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, outbox, and shot command.
 - [ ] Grant each login role membership in exactly one matching group role:
-      `fish_web_runtime`, `fish_world_tick_runtime`, or `fish_outbox_runtime`.
+      `fish_web_runtime`, `fish_world_tick_runtime`, `fish_outbox_runtime`, or
+      `fish_shot_runtime`.
 - [ ] Do not make runtime roles schema owners or superusers; do not give them
       direct broad table grants.
 - [ ] Verify positive and negative permissions using the actual login credentials.
@@ -62,10 +64,12 @@ production changes, a merge, or a Render deployment.
       `WORLD_TICK_REDIS_URL`.
 - [ ] Outbox worker receives only `OUTBOX_WORKER_DATABASE_URL` and
       `OUTBOX_WORKER_REDIS_URL`.
+- [ ] Shot-command API receives only `SHOT_COMMAND_DATABASE_URL`, the staging
+      bot token, and exact staging origin settings; it receives no Redis URL.
 - [ ] Each process receives `FISH_GAME_ENV=staging`, the staging bot token,
       the exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
 - [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`.
-- [ ] Run the role-specific preflight for all three roles before startup.
+- [ ] Run the role-specific preflight for all four roles before startup.
 - [ ] Start exactly one world-tick process. Do not add replicas or automatic
       failover until distributed leader election/lease is implemented.
 - [ ] Start the outbox worker separately; keep both worker services private.
@@ -75,6 +79,10 @@ production changes, a merge, or a Render deployment.
 - [ ] Verify Telegram initData authentication with valid, expired, malformed,
       and tampered test cases; never expose the bot token to the browser.
 - [ ] Verify WebSocket Origin checks and unauthenticated connection rejection.
+- [ ] Verify shot API rejects missing, expired, and tampered Telegram initData,
+      mismatched Origin, extra request fields, invalid shot values, and duplicate
+      command IDs. Verify the actual shot login cannot update players or read
+      private outbox/ledger rows.
 - [ ] Verify snapshots, ordered events, duplicate/stale event handling, sequence
       gap recovery, reconnect, and broker-loss resynchronization.
 - [ ] Verify the browser client against the staging gateway; keep it out of the
@@ -88,9 +96,9 @@ production changes, a merge, or a Render deployment.
 
 ## 6. Separate blockers before any production cutover
 
-- [ ] The shot-command service and authenticated game-command path must be
-      implemented and tested; the current staging launcher does not wire a
-      production-ready shot-command role.
+- [ ] The isolated shot-command API is implemented in the staging launcher,
+      but still requires real staging credentials, effective-grant verification,
+      HTTPS deployment, and end-to-end integration tests before use.
 - [ ] The realtime browser client must be integrated and tested in staging;
       it is currently a separate module and is not connected to `index.html`.
 - [ ] Define and test a SQLite-to-PostgreSQL migration/cutover plan, including
