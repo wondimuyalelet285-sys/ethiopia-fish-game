@@ -1,0 +1,90 @@
+"""Fail-closed environment validation for an isolated staging deployment.
+
+This module never prints environment values or opens network connections.
+"""
+from __future__ import annotations
+
+import os
+from urllib.parse import urlparse, parse_qs
+
+LIVE_HOST = "ethiopia-fish-game.onrender.com"
+
+
+class PreflightError(ValueError):
+    pass
+
+
+def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]:
+    values = os.environ if env is None else env
+    required = (
+        "FISH_GAME_ENV",
+        "DATABASE_URL",
+        "REDIS_URL",
+        "TELEGRAM_BOT_TOKEN",
+        "STAGING_PUBLIC_ORIGIN",
+        "ALLOWED_ORIGINS",
+    )
+    missing = [key for key in required if not values.get(key, "").strip()]
+    if missing:
+        raise PreflightError("Missing required staging settings: " + ", ".join(missing))
+
+    if values["FISH_GAME_ENV"].strip().lower() != "staging":
+        raise PreflightError("FISH_GAME_ENV must be exactly 'staging'")
+
+    origin = urlparse(values["STAGING_PUBLIC_ORIGIN"].strip())
+    if (
+        origin.scheme != "https"
+        or not origin.hostname
+        or origin.username
+        or origin.password
+        or origin.path not in ("", "/")
+        or origin.params
+        or origin.query
+        or origin.fragment
+    ):
+        raise PreflightError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
+
+    if origin.hostname.lower() == LIVE_HOST:
+        raise PreflightError("Staging origin must not point to the live Render host")
+
+    allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
+    if allowed != [values["STAGING_PUBLIC_ORIGIN"].strip()]:
+        raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
+
+    database = urlparse(values["DATABASE_URL"].strip())
+    if database.scheme not in ("postgres", "postgresql") or not database.hostname:
+        raise PreflightError("DATABASE_URL must be a PostgreSQL connection URL")
+    ssl_modes = parse_qs(database.query).get("sslmode", [])
+    if not ssl_modes or ssl_modes[-1].lower() not in ("require", "verify-ca", "verify-full"):
+        raise PreflightError("DATABASE_URL must require TLS using sslmode=require or stronger")
+
+    redis = urlparse(values["REDIS_URL"].strip())
+    if redis.scheme != "rediss" or not redis.hostname:
+        raise PreflightError("REDIS_URL must use rediss:// with TLS")
+
+    if not values["TELEGRAM_BOT_TOKEN"].strip():
+        raise PreflightError("TELEGRAM_BOT_TOKEN is required")
+
+    return [
+        "Environment is explicitly staging.",
+        "Staging origin is HTTPS and separate from the live host.",
+        "Allowed WebSocket origin matches the staging origin exactly.",
+        "PostgreSQL and Redis connection URLs require TLS.",
+        "Required Telegram secret is present (value not displayed).",
+    ]
+
+
+def main() -> int:
+    try:
+        checks = validate_staging_environment()
+    except PreflightError as exc:
+        print(f"STAGING PREFLIGHT FAILED: {exc}")
+        return 1
+    print("STAGING PREFLIGHT PASSED")
+    for check in checks:
+        print(f"- {check}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
