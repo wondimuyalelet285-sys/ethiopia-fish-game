@@ -25,6 +25,7 @@ on:
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
       - "tests/test_postgres_outbox_dispatcher.py"
+      - "tests/test_postgres_outbox_redis_integration.py"
       - ".github/workflows/postgres-shot-service.yml"
 
 permissions:
@@ -75,6 +76,8 @@ jobs:
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/002_transactional_outbox.sql
       - name: Run PostgreSQL transaction, concurrency, and outbox tests
         run: python -m unittest discover -s tests -p "test_postgres_*.py" -v
+      - name: Run PostgreSQL outbox to Redis end-to-end test
+        run: python -m unittest discover -s tests -p "test_postgres_outbox_redis_integration.py" -v
       - name: Run realtime protocol, fan-out, Redis, and gateway tests
         run: |
           python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
