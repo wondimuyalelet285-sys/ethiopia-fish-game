@@ -116,7 +116,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(self.service.calls, [])
 
     def test_coordinates_must_be_in_unit_square(self):
-        for x, y in ((-0.1, 0.5), (0.5, 1.1), (True, 0.5)):
+        for x, y in ((-0.1, 0.5), (0.5, 1.1), (True, 0.5), ("0.5", 0.5)):
             with self.subTest(x=x, y=y):
                 response = self.post_shot(x=x, y=y)
                 self.assertEqual(response.status_code, 422)
