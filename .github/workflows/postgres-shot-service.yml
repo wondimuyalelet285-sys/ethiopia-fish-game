@@ -2,11 +2,12 @@ name: PostgreSQL and realtime prototype tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth]
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox]
   pull_request:
-    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype]
+    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth]
     paths:
       - "postgres_shot_service.py"
+      - "postgres_outbox_dispatcher.py"
       - "postgres_world_service.py"
       - "realtime_protocol.py"
       - "realtime_fanout.py"
@@ -20,6 +21,7 @@ on:
       - "tests/test_realtime_gateway.py"
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
+      - "tests/test_postgres_outbox_dispatcher.py"
       - ".github/workflows/postgres-shot-service.yml"
 
 permissions:
@@ -66,6 +68,7 @@ jobs:
           python -m pip install "psycopg[binary]==3.2.3" "redis==5.2.1" "fastapi==0.115.0" "httpx==0.27.2"
       - name: Apply isolated test schema
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/002_transactional_outbox.sql
       - name: Run PostgreSQL transaction and concurrency tests
         run: python -m unittest discover -s tests -p "test_postgres_*_service.py" -v
       - name: Run realtime protocol, fan-out, Redis, and gateway tests
