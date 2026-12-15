@@ -16,7 +16,7 @@ def signed_init_data(user=None, auth_date=1_800_000_000, token=TOKEN):
         "query_id": "AAE-test-query",
         "user": json.dumps(user or {"id": 987654, "first_name": "Test"}, separators=(",", ":")),
     }
-    check = "\\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
+    check = "\n".join(f"{key}={value}" for key, value in sorted(fields.items()))
     secret = hmac.new(b"WebAppData", token.encode(), hashlib.sha256).digest()
     fields["hash"] = hmac.new(secret, check.encode(), hashlib.sha256).hexdigest()
     return urlencode(fields)
