@@ -61,6 +61,39 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
         )
         return TestClient(app)
 
+    def test_rejects_malformed_allowed_origins(self):
+        for origin in (
+            "https://user:pass@game.example",
+            "https://game.example/path",
+            "https://game.example?debug=1",
+            "https://game.example:invalid",
+            "http://game.example",
+        ):
+            with self.subTest(origin=origin):
+                app = FastAPI()
+                with self.assertRaises(ValueError):
+                    install_world_websocket(
+                        app,
+                        broker=_IdleBroker(),
+                        snapshot_loader=lambda: {},
+                        verify_init_data=lambda value: {"id": 1},
+                        player_is_banned=lambda user_id: False,
+                        allowed_origins={origin},
+                    )
+
+    def test_rejects_excessive_per_process_connection_cap(self):
+        app = FastAPI()
+        with self.assertRaisesRegex(ValueError, "per-process safety limit"):
+            install_world_websocket(
+                app,
+                broker=_IdleBroker(),
+                snapshot_loader=lambda: {},
+                verify_init_data=lambda value: {"id": 1},
+                player_is_banned=lambda user_id: False,
+                allowed_origins={"https://game.example"},
+                max_connections=10_001,
+            )
+
     def test_rejects_unlisted_origin_before_accept(self):
         with self.assertRaises(WebSocketDisconnect) as caught:
             with self.make_client().websocket_connect(
