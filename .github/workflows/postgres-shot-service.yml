@@ -2,7 +2,7 @@ name: PostgreSQL shot service tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype]
+    branches: [postgres-shot-service-prototype, idempotency-payload-guard]
   pull_request:
     branches: [postgres-ledger-foundation]
     paths:
