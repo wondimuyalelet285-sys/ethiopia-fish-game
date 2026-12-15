@@ -9,8 +9,10 @@ on:
       - "postgres_shot_service.py"
       - "postgres_world_service.py"
       - "realtime_protocol.py"
+      - "realtime_fanout.py"
       - "tests/test_postgres_world_service.py"
       - "tests/test_realtime_protocol.py"
+      - "tests/test_realtime_fanout.py"
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
       - ".github/workflows/postgres-shot-service.yml"
@@ -51,5 +53,7 @@ jobs:
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
       - name: Run PostgreSQL transaction and concurrency tests
         run: python -m unittest discover -s tests -p "test_postgres_*_service.py" -v
-      - name: Run realtime protocol unit tests
-        run: python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
+      - name: Run realtime protocol and fan-out unit tests
+        run: |
+          python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
+          python -m unittest discover -s tests -p "test_realtime_fanout.py" -v
