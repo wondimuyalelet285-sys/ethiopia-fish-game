@@ -113,7 +113,7 @@ class PostgresShotService:
                 # makes consumption exclusive.
                 cur.execute(
                     """
-                    SELECT fish_id, reward
+                    SELECT fish_id, entity_type, reward
                     FROM world_fish
                     WHERE world_id=%s
                       AND POWER(x-%s, 2) + POWER(y-%s, 2) <= POWER(radius, 2)
@@ -124,7 +124,8 @@ class PostgresShotService:
                     (self.world_id, x, y, x, y),
                 )
                 fish = cur.fetchone()
-                reward = int(fish[1]) if fish else 0
+                entity_type = str(fish[1]) if fish else None
+                reward = int(fish[2]) if fish else 0
                 hit = fish is not None
 
                 after_cost = balance - amount
@@ -174,6 +175,7 @@ class PostgresShotService:
                     "hit": hit,
                     "amount": amount,
                     "reward": reward,
+                    "entity_type": entity_type,
                     "coins": new_balance,
                     "world_id": self.world_id,
                     "sequence": int(seq[0]),
@@ -196,6 +198,7 @@ class PostgresShotService:
                                 "hit": hit,
                                 "amount": amount,
                                 "reward": reward,
+                                "entity_type": entity_type,
                                 "fish_id": str(fish[0]) if fish else None,
                             },
                             separators=(",", ":"),
