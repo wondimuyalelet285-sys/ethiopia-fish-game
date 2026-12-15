@@ -104,8 +104,8 @@ set before starting any staging process.
 
 The launcher does not provision cloud resources, apply SQL migrations, create
 database roles or Redis ACL users, seed the shared world, or deploy itself.
-Before first startup, an operator must review and apply migrations 001 and 002
-to the dedicated staging database, create least-privilege database roles and
+Before first startup, an operator must review and apply migrations 001, 002,
+and 003 to the dedicated staging database, create least-privilege database roles and
 Redis ACL users, seed the initial world row and fish, and verify backup/restore.
 Use staging-only bot token and infrastructure. Do not point it at the live
 Render service or production data.
