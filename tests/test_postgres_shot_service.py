@@ -1,0 +1,89 @@
+"""Integration tests for PostgresShotService; run against an isolated PostgreSQL DB."""
+import os
+import unittest
+import uuid
+from concurrent.futures import ThreadPoolExecutor
+
+import psycopg
+
+from postgres_shot_service import PostgresShotService
+
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
+class PostgresShotServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.world = "test-" + str(uuid.uuid4())
+        self.players = [int(uuid.uuid4().int % 8_000_000_000_000_000_000) + 1 for _ in range(2)]
+        self.players = list(dict.fromkeys(self.players))
+        self.connect = lambda: psycopg.connect(DATABASE_URL)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO game_worlds(world_id) VALUES (%s)", (self.world,))
+            for player in self.players:
+                cur.execute("INSERT INTO players(user_id) VALUES (%s)", (player,))
+                cur.execute(
+                    "INSERT INTO coin_accounts(user_id,balance) VALUES (%s,100)",
+                    (player,),
+                )
+        self.service = PostgresShotService(self.connect, self.world)
+
+    def tearDown(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM shot_commands WHERE player_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM coin_ledger WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM coin_accounts WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM players WHERE user_id = ANY(%s)", (self.players,))
+            cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
+            cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
+
+    def add_fish(self, reward=12):
+        fish_id = uuid.uuid4()
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward)
+                   VALUES (%s,%s,0.5,0.5,0,0,0.08,%s)""",
+                (self.world, fish_id, reward),
+            )
+        return fish_id
+
+    def test_hit_charges_rewards_and_retry_is_exactly_idempotent(self):
+        self.add_fish(12)
+        command = str(uuid.uuid4())
+        first = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        second = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        self.assertEqual(first, second)
+        self.assertTrue(first["hit"])
+        self.assertEqual(first["coins"], 107)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 107)
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
+            self.assertEqual(cur.fetchone()[0], 2)
+
+    def test_insufficient_balance_is_recorded_without_mutation(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE coin_accounts SET balance=2 WHERE user_id=%s", (self.players[0],))
+        command = str(uuid.uuid4())
+        result = self.service.fire(self.players[0], command, 0.5, 0.5, 5)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["coins"], 2)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+    def test_two_players_cannot_consume_the_same_fish(self):
+        self.add_fish(10)
+        def fire(player):
+            return self.service.fire(player, str(uuid.uuid4()), 0.5, 0.5, 1)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(fire, self.players))
+        self.assertEqual(sum(1 for result in results if result["hit"]), 1)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM world_fish WHERE world_id=%s", (self.world,))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()
