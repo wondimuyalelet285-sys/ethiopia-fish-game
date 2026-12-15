@@ -1,0 +1,229 @@
+import { connectFishWorld } from "./realtime_client.js";
+import { createShotCommandClient } from "./shot_command_client.js";
+
+export function normalizeFishList(value) {
+  if (!Array.isArray(value) || value.length > 5000) {
+    throw new TypeError("invalid_world_fish");
+  }
+  return value.map((fish) => {
+    if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
+        typeof fish.fish_id !== "string" || !fish.fish_id ||
+        ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
+        fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
+        fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0) {
+      throw new TypeError("invalid_world_fish");
+    }
+    return { ...fish };
+  });
+}
+
+export function applyWorldEvent(fishMap, event) {
+  if (!(fishMap instanceof Map) || !event || typeof event !== "object") {
+    throw new TypeError("invalid_world_event");
+  }
+  const payload = event.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new TypeError("invalid_world_event");
+  }
+  if (event.type === "fish_moved") {
+    const dt = payload.dt;
+    if (!Number.isFinite(dt) || dt <= 0 || dt > 1) throw new TypeError("invalid_world_event");
+    for (const fish of fishMap.values()) {
+      fish.x = ((fish.x + fish.vx * dt) % 1 + 1) % 1;
+      fish.y = ((fish.y + fish.vy * dt) % 1 + 1) % 1;
+    }
+  } else if (event.type === "fish_removed" || event.type === "shot_resolved") {
+    if (typeof payload.fish_id === "string") fishMap.delete(payload.fish_id);
+  }
+  return fishMap;
+}
+
+export function clampShotAmount(value) {
+  const amount = Number(value);
+  if (!Number.isInteger(amount)) throw new TypeError("invalid_shot_amount");
+  return Math.max(1, Math.min(50, amount));
+}
+
+const fishEmoji = (reward) => reward >= 50 ? "🐡" : reward >= 10 ? "🐠" : "🐟";
+
+export function startStagingFishArcade({
+  root = document,
+  telegram = globalThis.Telegram?.WebApp,
+  requestFrame = globalThis.requestAnimationFrame,
+  cancelFrame = globalThis.cancelAnimationFrame,
+} = {}) {
+  const canvas = root.querySelector("#ocean");
+  const status = root.querySelector("#connection-status");
+  const balance = root.querySelector("#coin-balance");
+  const amountInput = root.querySelector("#shot-amount");
+  const amountLabel = root.querySelector("#shot-amount-label");
+  const message = root.querySelector("#game-message");
+  const config = root.querySelector("#staging-config")?.dataset;
+  if (!canvas || !status || !balance || !amountInput || !amountLabel || !message || !config) {
+    throw new Error("staging_game_markup_missing");
+  }
+  const ctx = canvas.getContext("2d");
+  if (!ctx) throw new Error("canvas_unavailable");
+
+  const shotEndpoint = config.shotEndpoint || "";
+  const worldSocket = config.worldSocket || "";
+  if (!shotEndpoint.startsWith("https://") || shotEndpoint.includes("STAGING_") ||
+      !worldSocket.startsWith("wss://") || worldSocket.includes("STAGING_")) {
+    status.textContent = "Staging services not configured";
+    status.dataset.state = "unconfigured";
+    return { close() {} };
+  }
+  if (!telegram || typeof telegram.initData !== "string") {
+    status.textContent = "Open this game inside Telegram";
+    status.dataset.state = "auth-required";
+    return { close() {} };
+  }
+
+  telegram.ready?.();
+  telegram.expand?.();
+  const fish = new Map();
+  let width = 0;
+  let height = 0;
+  let frame = 0;
+  let closed = false;
+  let lastShotAt = 0;
+
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(globalThis.devicePixelRatio || 1, 2);
+    width = Math.max(1, rect.width);
+    height = Math.max(1, rect.height);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  };
+  resize();
+  globalThis.addEventListener?.("resize", resize);
+
+  const render = () => {
+    if (closed) return;
+    ctx.clearRect(0, 0, width, height);
+    const sky = ctx.createLinearGradient(0, 0, 0, height);
+    sky.addColorStop(0, "#087ca7");
+    sky.addColorStop(0.55, "#04517a");
+    sky.addColorStop(1, "#031d3a");
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, width, height);
+    for (let i = 0; i < 18; i++) {
+      const x = ((i * 83 + frame * 0.12) % (width + 20)) - 10;
+      const y = (i * 47 + 20) % height;
+      ctx.beginPath();
+      ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
+      ctx.strokeStyle = "rgba(210,245,255,.24)";
+      ctx.stroke();
+    }
+    for (const item of fish.values()) {
+      const x = item.x * width;
+      const y = item.y * height;
+      ctx.save();
+      ctx.translate(x, y);
+      if (item.vx < 0) ctx.scale(-1, 1);
+      ctx.font = `${Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2))}px system-ui`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.shadowColor = "rgba(0,0,0,.35)";
+      ctx.shadowBlur = 8;
+      ctx.fillText(fishEmoji(item.reward), 0, 0);
+      ctx.restore();
+      ctx.font = "12px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#fff4c7";
+      ctx.fillText(`+${item.reward}`, x, y + 30);
+    }
+    ctx.font = "42px system-ui";
+    ctx.textAlign = "center";
+    ctx.fillText("🔱", width / 2, height - 28);
+    frame += 1;
+    requestFrame(render);
+  };
+
+  const shotClient = createShotCommandClient({
+    endpoint: shotEndpoint,
+    getInitData: () => telegram.initData || "",
+  });
+
+  const setStatus = (value) => {
+    status.textContent = ({
+      connecting: "Connecting to ocean…",
+      authenticating: "Checking Telegram…",
+      connected: "Multiplayer ocean connected",
+      reconnecting: "Reconnecting…",
+      disconnected: "Connection lost",
+      stopped: "Game paused",
+    })[value.state] || "Ocean status unavailable";
+    status.dataset.state = value.state;
+  };
+
+  const connection = connectFishWorld({
+    url: worldSocket,
+    getInitData: () => telegram.initData || "",
+    onSnapshot(event) {
+      try {
+        const next = normalizeFishList(event.payload.fish);
+        fish.clear();
+        for (const item of next) fish.set(item.fish_id, item);
+        message.textContent = "The shared ocean is ready. Tap the water to shoot.";
+      } catch {
+        message.textContent = "Received an invalid ocean snapshot.";
+      }
+    },
+    onEvent(event) {
+      try {
+        applyWorldEvent(fish, event);
+      } catch {
+        message.textContent = "A world update could not be applied.";
+      }
+    },
+    onStatus: setStatus,
+  });
+
+  const updateAmount = () => {
+    const amount = clampShotAmount(amountInput.value);
+    amountInput.value = String(amount);
+    amountLabel.textContent = `${amount} virtual coins per shot`;
+  };
+  amountInput.addEventListener("input", updateAmount);
+  updateAmount();
+
+  const fireAt = async (event) => {
+    const now = Date.now();
+    if (now - lastShotAt < 180) return;
+    lastShotAt = now;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    message.textContent = "Shot sent to the shared ocean…";
+    try {
+      const result = await shotClient.fire({ x, y, amount: clampShotAmount(amountInput.value) });
+      if (Number.isSafeInteger(result.coins) && result.coins >= 0) {
+        balance.textContent = String(result.coins);
+      }
+      message.textContent = result.ok
+        ? (result.hit ? `🎯 Hit! +${result.reward} virtual coins` : "Shot fired — no fish hit.")
+        : (result.error === "insufficient_virtual_coins" ? "Not enough virtual coins." : "Shot was not accepted.");
+    } catch (error) {
+      message.textContent = error?.code === "telegram_auth_required"
+        ? "Please reopen the game inside Telegram."
+        : "Shot service is temporarily unavailable.";
+    }
+  };
+  canvas.addEventListener("pointerup", fireAt);
+  requestFrame(render);
+
+  return {
+    close() {
+      if (closed) return;
+      closed = true;
+      connection.close();
+      cancelFrame?.(frame);
+      globalThis.removeEventListener?.("resize", resize);
+      canvas.removeEventListener("pointerup", fireAt);
+      amountInput.removeEventListener("input", updateAmount);
+    },
+  };
+}
