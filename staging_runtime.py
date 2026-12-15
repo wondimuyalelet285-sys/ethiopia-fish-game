@@ -24,14 +24,18 @@ def create_staging_runtime_app(
     env: dict[str, str],
     world_id: str = "ethiopia-public-ocean",
     tick_interval: float = 0.25,
-    run_world_tick: bool = True,
-    run_outbox_worker: bool = True,
+    run_world_tick: bool = False,
+    run_outbox_worker: bool = False,
 ):
     """Wire already-created staging adapters and own their startup/shutdown.
 
-    The pool must be unopened and bounded. Redis and PostgreSQL credentials are
-    never read here; adapter construction and Telegram token injection remain
-    the launcher's responsibility.
+    The pool must be unopened and bounded. Background workers are disabled by
+    default: run the authoritative world tick in exactly one dedicated process
+    (or add distributed leader election first), otherwise multiple web replicas
+    would advance the same world multiple times. The outbox worker is also an
+    explicit opt-in and may be run as a separately managed worker process.
+    Redis and PostgreSQL credentials are never read here; adapter construction
+    and Telegram token injection remain the launcher's responsibility.
     """
     if pool is None or not callable(getattr(pool, "open", None)) or not callable(getattr(pool, "close", None)):
         raise ValueError("an unopened staging PostgreSQL pool is required")
