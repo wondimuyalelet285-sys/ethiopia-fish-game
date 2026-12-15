@@ -67,39 +67,29 @@ gateway distributes the authoritative world update to connected players.
 
 ## Browser integration example
 
+The staging-only `shot_command_client.js` helper validates shot values, asks
+Telegram for fresh `initData` on every shot, generates a unique command UUID,
+and sends only the fields in the request contract. It never sends a player ID
+or caches Telegram identity data.
+
 ```js
+import { createShotCommandClient } from "./shot_command_client.js";
+
 const tg = window.Telegram?.WebApp;
+const shotClient = createShotCommandClient({
+  endpoint: "https://SHOT_API_STAGING_HOST/api/shoot",
+  getInitData: () => tg?.initData ?? "",
+});
 
-async function fireShot({ x, y, amount }) {
-  const initData = tg?.initData ?? "";
-  if (!initData) throw new Error("Open the game from Telegram");
-
-  const response = await fetch("https://SHOT_API_STAGING_HOST/api/shoot", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Telegram-Init-Data": initData,
-    },
-    body: JSON.stringify({
-      command_id: crypto.randomUUID(),
-      x,
-      y,
-      amount,
-    }),
-  });
-
-  if (!response.ok) {
-    throw new Error(`Shot request failed: ${response.status}`);
-  }
-  return response.json();
-}
+// Call when the player taps the game field.
+const result = await shotClient.fire({ x: 0.42, y: 0.61, amount: 5 });
 ```
 
 Replace the placeholder host only with the operator-provisioned HTTPS staging
-API hostname. Never embed the bot token in browser code. Do not wire this
-example into the live `index.html` until the separate staging service,
-database role, Telegram auth, CORS, replay, and multiplayer event flow have
-passed their staging integration tests.
+API hostname. Never embed the bot token in browser code. Do not import this
+module into the live `index.html`; first test it with the separate staging
+service, database role, Telegram auth, CORS, replay protection, and multiplayer
+event flow.
 
 ## Deployment blockers
 
