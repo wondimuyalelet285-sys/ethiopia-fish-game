@@ -2,12 +2,15 @@ name: PostgreSQL and realtime prototype tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox, outbox-per-world-ordering]
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, postgres-transactional-outbox, outbox-per-world-ordering, postgres-outbox-worker]
   pull_request:
-    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth]
+    branches: [postgres-ledger-foundation, postgres-shot-service-prototype, postgres-world-tick-prototype, realtime-fanout-protocol, redis-world-broker-prototype, websocket-gateway-prototype, websocket-gateway-nonblocking-auth, outbox-per-world-ordering]
     paths:
       - "postgres_shot_service.py"
       - "postgres_outbox_dispatcher.py"
+      - "postgres_outbox_worker.py"
+      - "tests/test_postgres_outbox_worker.py"
+      - "docs/OUTBOX_WORKER.md"
       - "postgres_world_service.py"
       - "realtime_protocol.py"
       - "realtime_fanout.py"
