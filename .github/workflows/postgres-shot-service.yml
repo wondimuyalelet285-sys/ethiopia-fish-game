@@ -67,10 +67,11 @@ jobs:
           sudo apt-get install -y postgresql-client
           python -m pip install "psycopg[binary]==3.2.3" "redis==5.2.1" "fastapi==0.115.0" "httpx==0.27.2"
       - name: Apply isolated test schema
-        run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
+        run: |
+          psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
           psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/002_transactional_outbox.sql
-      - name: Run PostgreSQL transaction and concurrency tests
-        run: python -m unittest discover -s tests -p "test_postgres_*_service.py" -v
+      - name: Run PostgreSQL transaction, concurrency, and outbox tests
+        run: python -m unittest discover -s tests -p "test_postgres_*.py" -v
       - name: Run realtime protocol, fan-out, Redis, and gateway tests
         run: |
           python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
