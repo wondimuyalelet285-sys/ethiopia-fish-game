@@ -132,6 +132,9 @@ def install_world_websocket(
                 if reader_task.done():
                     await reader_task
                     break
+                if listener_task.done():
+                    await listener_task
+                    raise GatewayRejected("realtime broker subscription ended")
                 try:
                     raw_event = await asyncio.wait_for(queue.get(), timeout=1)
                 except asyncio.TimeoutError:
