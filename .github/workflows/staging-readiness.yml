@@ -12,6 +12,8 @@ on:
       - "docs/STAGING_RUNTIME.md"
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
+      - "shot_command_client.js"
+      - "tests/shot_command_client.test.mjs"
       - "realtime_gateway.py"
       - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
@@ -168,6 +170,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_shot_command_runtime.py" -v
       - name: Run realtime browser client regression tests
         run: node --experimental-default-type=module --test tests/realtime_client.test.mjs
+      - name: Run shot command browser client tests
+        run: node --experimental-default-type=module --test tests/shot_command_client.test.mjs
       - name: Verify staging safety gates are documented
         run: |
           python - <<'PY'
