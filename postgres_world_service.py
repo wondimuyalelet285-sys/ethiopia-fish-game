@@ -55,8 +55,6 @@ class PostgresWorldService:
                 if row is None:
                     raise LookupError("shared world is not initialized")
                 sequence = int(row[0])
-                # Fish move deterministically from their persisted velocities;
-                # clients can apply dt locally without a huge per-fish payload.
                 cur.execute(
                     """
                     INSERT INTO world_event_outbox
@@ -94,7 +92,7 @@ class PostgresWorldService:
                     raise LookupError("shared world is not initialized")
                 cur.execute(
                     """
-                    SELECT fish_id, x, y, vx, vy, radius, reward
+                    SELECT fish_id, entity_type, x, y, vx, vy, radius, reward
                     FROM world_fish
                     WHERE world_id = %s
                     ORDER BY fish_id
@@ -104,12 +102,13 @@ class PostgresWorldService:
                 fish = [
                     {
                         "fish_id": str(row[0]),
-                        "x": float(row[1]),
-                        "y": float(row[2]),
-                        "vx": float(row[3]),
-                        "vy": float(row[4]),
-                        "radius": float(row[5]),
-                        "reward": int(row[6]),
+                        "kind": str(row[1]),
+                        "x": float(row[2]),
+                        "y": float(row[3]),
+                        "vx": float(row[4]),
+                        "vy": float(row[5]),
+                        "radius": float(row[6]),
+                        "reward": int(row[7]),
                     }
                     for row in cur.fetchall()
                 ]
