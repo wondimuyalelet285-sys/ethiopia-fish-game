@@ -1,4 +1,5 @@
 """Real Redis -> authenticated WebSocket gateway -> client integration test."""
+import asyncio
 import os
 import unittest
 import uuid
@@ -9,6 +10,7 @@ from fastapi.testclient import TestClient
 from realtime_gateway import install_world_websocket
 from realtime_protocol import encode_world_event
 from redis import Redis
+from redis.asyncio import Redis as AsyncRedis
 from redis_world_broker import RedisWorldBroker
 
 REDIS_URL = os.getenv("TEST_REDIS_URL")
@@ -20,11 +22,8 @@ class RedisWebSocketGatewayIntegrationTests(unittest.TestCase):
         self.world = "ws-e2e-" + uuid.uuid4().hex
         self.redis = Redis.from_url(REDIS_URL, decode_responses=False)
         self.redis.ping()
-        self.broker = RedisWorldBroker(
-            __import__("redis.asyncio", fromlist=["Redis"]).Redis.from_url(
-                REDIS_URL, decode_responses=False
-            )
-        )
+        self.async_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+        self.broker = RedisWorldBroker(self.async_redis)
         self.app = FastAPI()
         install_world_websocket(
             self.app,
@@ -43,8 +42,8 @@ class RedisWebSocketGatewayIntegrationTests(unittest.TestCase):
 
     def tearDown(self):
         self.redis.close()
-        # The async broker client is closed by the gateway's listener cleanup.
         self.client.close()
+        asyncio.run(self.async_redis.aclose())
 
     def test_real_redis_event_reaches_authenticated_websocket_client(self):
         with self.client.websocket_connect(
