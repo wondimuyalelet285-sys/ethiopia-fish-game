@@ -22,7 +22,7 @@ logger = logging.getLogger("ethiopia_fish_game.shot_runtime")
 
 
 class ShotCommandBody(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(extra="forbid", strict=True)
 
     command_id: str
     x: float = Field(ge=0, le=1, allow_inf_nan=False)
@@ -31,10 +31,10 @@ class ShotCommandBody(BaseModel):
 
     @field_validator("x", "y", mode="before")
     @classmethod
-    def reject_boolean_coordinates(cls, value):
-        if isinstance(value, bool):
-            raise ValueError("coordinates must be numeric")
-        return value
+    def validate_numeric_coordinates(cls, value):
+        if type(value) not in (int, float):
+            raise ValueError("coordinates must be JSON numbers")
+        return float(value)
 
 
 def create_shot_command_app(
