@@ -6,6 +6,7 @@ import {
   clampShotAmount,
   entityAppearance,
   shotResultMessage,
+  projectilePoint,
 } from "../staging_fish_arcade.js";
 
 test("normalizes authoritative fish snapshots", () => {
@@ -72,4 +73,15 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
   assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
+});
+
+test("animates a cosmetic projectile along the aimed path", () => {
+  assert.deepEqual(
+    projectilePoint({ x: 0.5, y: 1 }, { x: 0.25, y: 0.2 }, 0.5),
+    { x: 0.375, y: 0.6 },
+  );
+  assert.throws(
+    () => projectilePoint({ x: 0, y: 0 }, { x: 1, y: 1 }, 1.1),
+    /invalid_projectile/,
+  );
 });
