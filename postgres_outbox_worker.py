@@ -50,14 +50,14 @@ class PostgresOutboxWorker:
 
     async def run(self, stop_event: asyncio.Event) -> None:
         """Poll until stop_event is set; safe to cancel during cooperative wait."""
-        delay = self.poll_interval
+        error_delay = self.error_backoff
         while not stop_event.is_set():
             try:
                 result = await self.dispatcher.dispatch_once()
                 if not isinstance(result, dict):
                     raise TypeError("dispatcher returned an invalid result")
                 # A successful database/broker round resets infrastructure backoff.
-                delay = self.poll_interval
+                error_delay = self.error_backoff
                 if result.get("claimed", 0) == 0:
                     if await self._wait_or_stop(stop_event, self.poll_interval):
                         break
@@ -66,6 +66,6 @@ class PostgresOutboxWorker:
             except Exception as exc:
                 # Do not log exception text: it may contain credentials or URLs.
                 logger.error("Outbox dispatch cycle failed: %s", type(exc).__name__)
-                if await self._wait_or_stop(stop_event, delay):
+                if await self._wait_or_stop(stop_event, error_delay):
                     break
-                delay = min(self.max_error_backoff, max(self.error_backoff, delay * 2))
+                error_delay = min(self.max_error_backoff, error_delay * 2)
