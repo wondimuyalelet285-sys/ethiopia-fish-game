@@ -3,7 +3,7 @@ from unittest.mock import Mock
 
 from redis.exceptions import ResponseError
 
-from tests.redis_acl_smoke import CHANNEL, must_be_denied, subscribe_and_confirm
+from redis_acl_smoke import CHANNEL, must_be_denied, subscribe_and_confirm
 
 
 class RedisAclSmokeUnitTests(unittest.TestCase):
