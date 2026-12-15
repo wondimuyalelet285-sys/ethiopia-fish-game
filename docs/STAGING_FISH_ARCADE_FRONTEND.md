@@ -7,7 +7,7 @@ replace or import into the live `index.html`. Its module:
 
 - Opens the authenticated shared-world WebSocket using fresh Telegram
   `initData` for each connection/reconnect.
-- Renders only fish from the authoritative PostgreSQL snapshot.
+- Renders only entities from the authoritative PostgreSQL snapshot. The staging renderer recognizes fish, golden_fish, shark, scorpion, and bomb; unknown types are rejected.
 - Applies the ordered movement and shot-resolution events from the realtime
   protocol; a sequence gap is handled by the realtime client's resnapshot flow.
 - Sends shots through the separate HTTPS shot-command API. The browser sends
@@ -29,12 +29,18 @@ HTML or JavaScript. Do not configure these values with the live Render host.
 
 ## Current prototype boundaries
 
-The current PostgreSQL `world_fish` schema contains fish position, velocity,
-radius, and virtual-coin reward only. It does not yet define distinct shark,
-scorpion, bomb, cannon, weapon, or boss entities. This first frontend milestone
-renders authoritative fish and the shared shot flow; those additional arcade
-entities require explicit server-side world schema, collision, reward, and
-event rules before they can be added safely.
+Migration 005 adds an authoritative `entity_type` to `world_fish` with
+the allowed values `fish`, `golden_fish`, `shark`, `scorpion`, and `bomb`.
+World snapshots and shot results now carry this server-defined type, and the
+staging renderer displays the matching visual. Existing rows default to
+ordinary fish. Database constraints reject coin rewards for hazards
+(`shark`, `scorpion`, and `bomb`).
+
+Hazard collision consequences (damage, life loss, temporary weapon disable,
+etc.), cannon upgrades, bosses, spawn schedules, and golden-fish reward tuning
+are not implemented yet. A hazard hit currently consumes the entity and charges
+the normal shot cost without awarding coins. These rules need explicit design
+and server-side tests before they are activated.
 
 The page currently has no real staging hostname, credentials, database, Redis,
 or deployed gateway/API. It is not a playable public URL until those are
