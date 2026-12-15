@@ -13,6 +13,9 @@ on:
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
       - "shot_command_client.js"
+      - "staging_fish_arcade.js"
+      - "staging-fish-arcade.html"
+      - "tests/staging_fish_arcade.test.mjs"
       - "tests/shot_command_client.test.mjs"
       - "realtime_gateway.py"
       - "tests/test_realtime_gateway.py"
@@ -50,6 +53,9 @@ on:
       - "requirements-staging.txt"
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
+      - "staging_fish_arcade.js"
+      - "staging-fish-arcade.html"
+      - "tests/staging_fish_arcade.test.mjs"
       - "realtime_gateway.py"
       - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
@@ -172,6 +178,8 @@ jobs:
         run: node --experimental-default-type=module --test tests/realtime_client.test.mjs
       - name: Run shot command browser client tests
         run: node --experimental-default-type=module --test tests/shot_command_client.test.mjs
+      - name: Run staging fish arcade renderer tests
+        run: node --experimental-default-type=module --test tests/staging_fish_arcade.test.mjs
       - name: Verify staging safety gates are documented
         run: |
           python - <<'PY'
