@@ -6,23 +6,24 @@ application. It refuses to start unless the full staging preflight passes.
 ## Role-specific secret/environment settings
 
 Configure secrets only in the isolated staging provider's secret manager.
-Each service must receive exactly one database credential, matching its role:
+Each service must receive exactly one PostgreSQL credential and one Redis ACL
+credential, matching its role:
 
-| Process | Required PostgreSQL setting |
-| --- | --- |
-| Web gateway | `WEB_DATABASE_URL` |
-| Authoritative world tick | `WORLD_TICK_DATABASE_URL` |
-| Transactional outbox publisher | `OUTBOX_WORKER_DATABASE_URL` |
+| Process | PostgreSQL setting | Redis ACL setting |
+| --- | --- | --- |
+| Web gateway | `WEB_DATABASE_URL` | `WEB_REDIS_URL` |
+| Authoritative world tick | `WORLD_TICK_DATABASE_URL` | `WORLD_TICK_REDIS_URL` |
+| Transactional outbox publisher | `OUTBOX_WORKER_DATABASE_URL` | `OUTBOX_WORKER_REDIS_URL` |
 
-Each URL must use PostgreSQL with `sslmode=require` or stronger. Do not set
-the generic `DATABASE_URL`. The launcher rejects it, and rejects database
-credentials belonging to other roles. This prevents accidentally injecting a
-shared or over-privileged credential into every process.
+Every database URL must use PostgreSQL with `sslmode=require` or stronger.
+Every Redis URL must use `rediss://username:password@host:port/db` with a
+dedicated, non-default Redis ACL username and password. Do not set generic
+`DATABASE_URL` or `REDIS_URL`; the launcher rejects them. It also rejects
+credentials belonging to another process role.
 
 Every process also needs:
 
 - `FISH_GAME_ENV=staging`
-- `REDIS_URL`: dedicated TLS Redis URL beginning with `rediss://`
 - `TELEGRAM_BOT_TOKEN`: staging bot token; never expose it to the browser
 - `STAGING_PUBLIC_ORIGIN`: exact HTTPS staging frontend origin
 - `ALLOWED_ORIGINS`: exactly the same single origin
@@ -31,10 +32,45 @@ Every process also needs:
 Do not paste secret values into GitHub, issues, chat, source code, or logs.
 The launcher prints only the selected role and non-secret preflight checks.
 
+## Redis ACL policy
+
+The broker uses Redis Pub/Sub only. All ACL users must start from a deny-all
+baseline, have no key permissions, and be restricted to the channel pattern
+`&ethiopia-fish:world:*`. Use separate users and the minimum command sets:
+
+- Web gateway: `+ping +client|setinfo +subscribe +unsubscribe`
+- World tick: `+ping +client|setinfo` (the world tick writes state and events
+  to PostgreSQL; it does not publish directly to Redis)
+- Outbox worker: `+ping +client|setinfo +publish`
+
+The Web gateway must not publish; the Outbox worker must not subscribe; the
+World Tick must neither publish nor subscribe. Deny all key reads and writes.
+Do not grant broad categories such as `+@all`, `+@pubsub`, or key access.
+Redis versions differ in support for `CLIENT SETINFO`; verify the exact
+server version and redis-py 5.2.1 behavior in an isolated integration test.
+If the client requires another command, add only that exact subcommand after
+review. Never share the default ACL user or a credential between roles.
+
+Example ACL setup (replace the placeholder passwords in the provider's
+secret manager; do not put real passwords in shell history):
+
+```text
+ACL SETUSER web_user reset on >WEB_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo +subscribe +unsubscribe
+ACL SETUSER tick_user reset on >TICK_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo
+ACL SETUSER outbox_user reset on >OUTBOX_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo +publish
+```
+
+These commands are a policy template, not an executed configuration. Test
+allowed and denied operations with each user: Web subscribe succeeds/publish
+fails; Tick ping succeeds/subscribe and publish fail; Outbox publish succeeds/
+subscribe fails; key GET/SET fail for all. Also verify the channel pattern
+restricts publish/subscribe to the intended world namespace. Do not deploy
+until these tests pass on the actual staging Redis service.
+
 ## Run exactly one role per service
 
 Install `requirements-staging.txt`, then configure three separately managed
-staging processes. Give each process only its matching PostgreSQL credential:
+staging processes:
 
 - Web gateway: `python staging_launcher.py --role web`
 - Authoritative world tick: `python staging_launcher.py --role world-tick`
@@ -64,20 +100,17 @@ or superusers. Keep the migration owner separate, verify effective grants,
 and test that each role is denied access outside its intended table/operation
 set before starting any staging process.
 
-Redis currently uses one TLS URL across roles. Redis ACL separation by role
-is a remaining hardening task; do not treat the PostgreSQL separation as proof
-that Redis permissions are least-privilege.
-
 ## What this does not do
 
 The launcher does not provision cloud resources, apply SQL migrations, create
-database roles, seed the shared world, or deploy itself. Before first startup,
-an operator must review and apply migrations 001 and 002 to the dedicated
-staging database, create least-privilege database roles, seed the initial
-world row and fish, and verify backup/restore. Use staging-only bot token and
-infrastructure. Do not point it at the live Render service or production data.
+database roles or Redis ACL users, seed the shared world, or deploy itself.
+Before first startup, an operator must review and apply migrations 001 and 002
+to the dedicated staging database, create least-privilege database roles and
+Redis ACL users, seed the initial world row and fish, and verify backup/restore.
+Use staging-only bot token and infrastructure. Do not point it at the live
+Render service or production data.
 
-This launcher is not deployed. The app is not connected to `index.html` or the live Mini App. No deposits,
-withdrawals, cash-value rewards, or real-money game behavior is enabled.
-A successful CI run is not a deployment or a load test. The 100,000-player
-capacity target remains unproven.
+This launcher is not deployed. The app is not connected to `index.html` or
+the live Mini App. No deposits, withdrawals, cash-value rewards, or real-money
+game behavior is enabled. A successful CI run is not a deployment or a load
+test. The 100,000-player capacity target remains unproven.
