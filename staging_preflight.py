@@ -1,13 +1,19 @@
-"""Fail-closed environment validation for an isolated staging deployment.
+"""Fail-closed environment validation for isolated staging processes.
 
 This module never prints environment values or opens network connections.
 """
 from __future__ import annotations
 
+import argparse
 import os
 from urllib.parse import urlparse, parse_qs
 
 LIVE_HOST = "ethiopia-fish-game.onrender.com"
+ROLE_DATABASE_SETTINGS = {
+    "web": "WEB_DATABASE_URL",
+    "world-tick": "WORLD_TICK_DATABASE_URL",
+    "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
+}
 
 
 class PreflightError(ValueError):
@@ -23,11 +29,26 @@ def _parse_url(value: str, setting: str):
         raise PreflightError(f"{setting} is not a valid URL") from None
 
 
-def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]:
+def validate_staging_environment(
+    env: dict[str, str] | None = None, *, role: str | None = None
+) -> list[str]:
     values = os.environ if env is None else env
+    if role not in ROLE_DATABASE_SETTINGS:
+        raise PreflightError("An explicit role is required: web, world-tick, or outbox-worker")
+
+    database_setting = ROLE_DATABASE_SETTINGS[role]
+    other_database_settings = [
+        setting for name, setting in ROLE_DATABASE_SETTINGS.items()
+        if name != role and values.get(setting, "").strip()
+    ]
+    if values.get("DATABASE_URL", "").strip():
+        raise PreflightError("Shared DATABASE_URL is forbidden; use the role-specific database setting")
+    if other_database_settings:
+        raise PreflightError("This process must not receive another role's database credential")
+
     required = (
         "FISH_GAME_ENV",
-        "DATABASE_URL",
+        database_setting,
         "REDIS_URL",
         "TELEGRAM_BOT_TOKEN",
         "STAGING_PUBLIC_ORIGIN",
@@ -61,12 +82,12 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
     if allowed != [origin_value]:
         raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
 
-    database = _parse_url(values["DATABASE_URL"], "DATABASE_URL")
+    database = _parse_url(values[database_setting], database_setting)
     if database.scheme not in ("postgres", "postgresql") or not database.hostname:
-        raise PreflightError("DATABASE_URL must be a PostgreSQL connection URL")
+        raise PreflightError(f"{database_setting} must be a PostgreSQL connection URL")
     ssl_modes = parse_qs(database.query).get("sslmode", [])
     if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
-        raise PreflightError("DATABASE_URL must require TLS and contain exactly one sslmode=require or stronger")
+        raise PreflightError(f"{database_setting} must require TLS and contain exactly one secure sslmode")
 
     redis = _parse_url(values["REDIS_URL"], "REDIS_URL")
     if redis.scheme != "rediss" or not redis.hostname:
@@ -74,6 +95,7 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
 
     return [
         "Environment is explicitly staging.",
+        f"Database credential is scoped to the {role} role.",
         "Staging origin is HTTPS and separate from the live host.",
         "Allowed WebSocket origin matches the staging origin exactly.",
         "PostgreSQL and Redis connection URLs require TLS.",
@@ -82,8 +104,11 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
 
 
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Validate one isolated staging process")
+    parser.add_argument("--role", required=True, choices=tuple(ROLE_DATABASE_SETTINGS))
+    args = parser.parse_args()
     try:
-        checks = validate_staging_environment()
+        checks = validate_staging_environment(role=args.role)
     except PreflightError as exc:
         print(f"STAGING PREFLIGHT FAILED: {exc}")
         return 1
