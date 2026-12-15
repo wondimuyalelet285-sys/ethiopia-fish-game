@@ -1,0 +1,30 @@
+name: Load-test harness validation
+
+on:
+  push:
+    branches: [staging-websocket-load-test]
+    paths:
+      - "tests/load/**"
+      - ".github/workflows/load-test-harness.yml"
+  pull_request:
+    paths:
+      - "tests/load/**"
+      - ".github/workflows/load-test-harness.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  validate-k6-script:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install k6
+        uses: grafana/setup-k6-action@v1
+      - name: Validate script syntax and initialization
+        env:
+          WS_URL: wss://staging.example/ws/world
+          ORIGIN: https://staging.example
+          INIT_DATA_FILE: tests/load/init-data.example.json
+          TARGET_VUS: "1"
+        run: k6 inspect tests/load/websocket_connections.js
