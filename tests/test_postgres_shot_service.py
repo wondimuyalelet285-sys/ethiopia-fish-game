@@ -31,6 +31,7 @@ class PostgresShotServiceTests(unittest.TestCase):
 
     def tearDown(self):
         with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM shot_commands WHERE player_id = ANY(%s)", (self.players,))
             cur.execute("DELETE FROM coin_ledger WHERE user_id = ANY(%s)", (self.players,))
             cur.execute("DELETE FROM coin_accounts WHERE user_id = ANY(%s)", (self.players,))
@@ -61,6 +62,14 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertEqual(cur.fetchone()[0], 107)
             cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
             self.assertEqual(cur.fetchone()[0], 2)
+            cur.execute(
+                "SELECT event_type, payload FROM world_event_outbox WHERE world_id=%s",
+                (self.world,),
+            )
+            event_type, payload = cur.fetchone()
+            self.assertEqual(event_type, "shot_resolved")
+            self.assertTrue(payload["hit"])
+            self.assertNotIn("coins", payload)
 
     def test_miss_still_charges_once_and_retry_does_not_charge_again(self):
         command = str(uuid.uuid4())
