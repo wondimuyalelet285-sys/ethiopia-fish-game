@@ -48,8 +48,8 @@ class PostgresOutboxDispatcher:
                           AND available_at <= NOW()
                           AND (lease_until IS NULL OR lease_until < NOW())
                         ORDER BY outbox_id
-                        FOR UPDATE SKIP LOCKED
                         LIMIT %s
+                        FOR UPDATE SKIP LOCKED
                     )
                     UPDATE world_event_outbox AS outbox
                     SET lease_until = NOW() + (%s * INTERVAL '1 second'),
