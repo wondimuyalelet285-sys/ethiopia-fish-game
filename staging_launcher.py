@@ -63,11 +63,6 @@ def create_app(
             run_outbox_worker=(role == "outbox-worker"),
         )
     except Exception:
-        close_redis = getattr(getattr(broker, "redis", None), "aclose", None)
-        if callable(close_redis):
-            # Construction is synchronous; do not create an event loop here.
-            # The normal runtime lifespan owns async resource shutdown.
-            pass
         close_pool = getattr(pool, "close", None)
         if callable(close_pool):
             close_pool()
