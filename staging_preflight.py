@@ -66,7 +66,7 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
         raise PreflightError("DATABASE_URL must be a PostgreSQL connection URL")
     ssl_modes = parse_qs(database.query).get("sslmode", [])
     if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
-        raise PreflightError("DATABASE_URL must contain exactly one TLS sslmode=require or stronger")
+        raise PreflightError("DATABASE_URL must require TLS and contain exactly one sslmode=require or stronger")
 
     redis = _parse_url(values["REDIS_URL"], "REDIS_URL")
     if redis.scheme != "rediss" or not redis.hostname:
