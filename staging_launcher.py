@@ -63,6 +63,7 @@ def create_app(
             env=values,
             run_world_tick=(role == "world-tick"),
             run_outbox_worker=(role == "outbox-worker"),
+            enable_gateway=(role == "web"),
         )
     except Exception:
         close_pool = getattr(pool, "close", None)
