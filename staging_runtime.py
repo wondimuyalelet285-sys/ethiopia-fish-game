@@ -1,0 +1,111 @@
+"""Isolated staging runtime lifecycle for the shared fish world.
+
+This module is deliberately opt-in: callers construct staging-only adapters and
+inject Telegram verification. It is not imported by the live application.
+"""
+from __future__ import annotations
+
+import asyncio
+from contextlib import asynccontextmanager
+from typing import Any, Callable
+
+from postgres_outbox_dispatcher import PostgresOutboxDispatcher
+from postgres_outbox_worker import PostgresOutboxWorker
+from postgres_world_service import PostgresWorldService
+from staging_app import create_staging_app
+
+
+def create_staging_runtime_app(
+    *,
+    pool: Any,
+    broker: Any,
+    verify_init_data: Callable[[str], dict[str, Any]],
+    allowed_origins: tuple[str, ...],
+    env: dict[str, str],
+    world_id: str = "ethiopia-public-ocean",
+    tick_interval: float = 0.25,
+    run_world_tick: bool = True,
+    run_outbox_worker: bool = True,
+):
+    """Wire already-created staging adapters and own their startup/shutdown.
+
+    The pool must be unopened and bounded. Redis and PostgreSQL credentials are
+    never read here; adapter construction and Telegram token injection remain
+    the launcher's responsibility.
+    """
+    if pool is None or not callable(getattr(pool, "open", None)) or not callable(getattr(pool, "close", None)):
+        raise ValueError("an unopened staging PostgreSQL pool is required")
+    redis_client = getattr(broker, "redis", None)
+    if redis_client is None or not callable(getattr(redis_client, "ping", None)):
+        raise ValueError("a staging Redis broker with a ping-capable client is required")
+    if isinstance(tick_interval, bool) or not isinstance(tick_interval, (int, float)) or not 0.05 <= tick_interval <= 1:
+        raise ValueError("tick_interval must be between 0.05 and 1 second")
+
+    repository = None
+    world = PostgresWorldService(lambda: pool.connection(), world_id=world_id)
+    dispatcher = PostgresOutboxDispatcher(
+        lambda: pool.connection(),
+        broker.publish,
+    )
+    worker = PostgresOutboxWorker(dispatcher)
+    app = create_staging_app(
+        broker=broker,
+        snapshot_loader=lambda: repository.load_snapshot(),
+        verify_init_data=verify_init_data,
+        player_is_banned=lambda user_id: repository.player_is_banned(user_id),
+        allowed_origins=allowed_origins,
+        env=env,
+        world_id=world_id,
+    )
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        nonlocal repository
+        opened = False
+        try:
+            await asyncio.to_thread(pool.open, wait=True)
+            opened = True
+            await asyncio.wait_for(redis_client.ping(), timeout=5)
+            from staging_adapters import PostgresStagingRepository
+            repository = PostgresStagingRepository(pool, world_id=world_id)
+
+            stop = asyncio.Event()
+            tasks = []
+            if run_outbox_worker:
+                tasks.append(asyncio.create_task(worker.run(stop), name="staging-outbox-worker"))
+
+            async def tick_loop():
+                while not stop.is_set():
+                    started = asyncio.get_running_loop().time()
+                    await asyncio.to_thread(world.tick, float(tick_interval))
+                    delay = max(0.0, float(tick_interval) - (asyncio.get_running_loop().time() - started))
+                    try:
+                        await asyncio.wait_for(stop.wait(), timeout=delay)
+                    except asyncio.TimeoutError:
+                        pass
+
+            if run_world_tick:
+                tasks.append(asyncio.create_task(tick_loop(), name="staging-world-tick"))
+            app.state.staging_repository = repository
+            app.state.staging_world_service = world
+            app.state.staging_outbox_worker = worker
+            yield
+        finally:
+            if "stop" in locals():
+                stop.set()
+                if tasks:
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+            close_redis = getattr(redis_client, "aclose", None) or getattr(redis_client, "close", None)
+            try:
+                if close_redis is not None:
+                    result = close_redis()
+                    if hasattr(result, "__await__"):
+                        await result
+            finally:
+                if opened:
+                    await asyncio.to_thread(pool.close)
+
+    app.router.lifespan_context = lifespan
+    return app
