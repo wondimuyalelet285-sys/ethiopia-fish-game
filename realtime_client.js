@@ -136,8 +136,9 @@ export function connectFishWorld({
     });
     ws.addEventListener("close", (event) => {
       if (socket !== ws) return;
-      const authRejected = event.code === 1008;
-      scheduleReconnect(authRejected ? "authorization_rejected" : "socket_closed", !authRejected);
+      // Policy closes can also signal transient recovery; retries are bounded
+      // and each attempt obtains fresh Telegram initData.
+      scheduleReconnect(event.code === 1008 ? "policy_closed" : "socket_closed");
     });
   };
 
