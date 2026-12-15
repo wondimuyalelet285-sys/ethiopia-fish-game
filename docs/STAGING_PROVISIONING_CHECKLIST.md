@@ -28,9 +28,10 @@ production changes, a merge, or a Render deployment.
 ## 2. Prepare PostgreSQL
 
 - [ ] Take and verify a fresh backup of the empty staging database.
-- [ ] Apply migrations 001, 002, and 003 to staging only, using a migration-owner
+- [ ] Apply migrations 001, 002, 003, and 004 to staging only, using a migration-owner
       credential that is not used by any runtime process.
-- [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, and outbox.
+- [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, and outbox only.
+- [ ] Do not create a login for `fish_shot_runtime` yet; the shot-command endpoint is not wired into the staging launcher.
 - [ ] Grant each login role membership in exactly one matching group role:
       `fish_web_runtime`, `fish_world_tick_runtime`, or `fish_outbox_runtime`.
 - [ ] Do not make runtime roles schema owners or superusers; do not give them
