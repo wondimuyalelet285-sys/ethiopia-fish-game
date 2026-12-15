@@ -1,0 +1,174 @@
+"""Authenticated WebSocket gateway prototype for the shared fish world.
+
+Not installed into the live FastAPI app. Dependencies are injected explicitly.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+from typing import Any, Callable, Iterable
+
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+
+from realtime_protocol import decode_world_event, encode_world_event
+
+logger = logging.getLogger("ethiopia_fish_game.realtime")
+AUTH_TIMEOUT_SECONDS = 5
+SEND_TIMEOUT_SECONDS = 5
+MAX_AUTH_MESSAGE_BYTES = 8192
+MAX_CONNECTIONS_PER_PROCESS = 2000
+
+
+class GatewayRejected(ValueError):
+    """Raised when the realtime connection cannot be authorized."""
+
+
+def parse_auth_message(raw: str) -> str:
+    if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_AUTH_MESSAGE_BYTES:
+        raise GatewayRejected("authentication message is too large")
+    try:
+        payload = json.loads(raw)
+    except (ValueError, TypeError) as exc:
+        raise GatewayRejected("invalid authentication message") from exc
+    if not isinstance(payload, dict) or set(payload) != {"type", "init_data"}:
+        raise GatewayRejected("invalid authentication message")
+    if payload["type"] != "auth" or not isinstance(payload["init_data"], str):
+        raise GatewayRejected("Telegram authentication is required")
+    if not payload["init_data"] or len(payload["init_data"]) > MAX_AUTH_MESSAGE_BYTES:
+        raise GatewayRejected("Telegram authentication is required")
+    return payload["init_data"]
+
+
+def install_world_websocket(
+    app: FastAPI,
+    *,
+    broker: Any,
+    snapshot_loader: Callable[[], dict[str, Any]],
+    verify_init_data: Callable[[str], dict[str, Any]],
+    player_is_banned: Callable[[int], bool],
+    world_id: str = "ethiopia-public-ocean",
+    allowed_origins: Iterable[str],
+    max_connections: int = MAX_CONNECTIONS_PER_PROCESS,
+) -> None:
+    """Register /ws/world using injected auth, snapshot, and broker services."""
+    origins = frozenset(allowed_origins)
+    if not origins or any(not isinstance(item, str) or not item.startswith("https://") for item in origins):
+        raise ValueError("allowed_origins must contain explicit HTTPS origins")
+    if type(max_connections) is not int or not 1 <= max_connections <= 100_000:
+        raise ValueError("invalid max_connections")
+    slots = asyncio.Semaphore(max_connections)
+
+    async def send_snapshot(websocket: WebSocket) -> int:
+        snapshot = await asyncio.to_thread(snapshot_loader)
+        if not isinstance(snapshot, dict) or snapshot.get("world_id") != world_id:
+            raise GatewayRejected("shared-world snapshot unavailable")
+        sequence = snapshot.get("sequence")
+        if type(sequence) is not int or sequence < 0:
+            raise GatewayRejected("invalid shared-world snapshot")
+        raw = encode_world_event(world_id, sequence, "snapshot", {
+            "fish": snapshot.get("fish", []),
+        })
+        await asyncio.wait_for(websocket.send_text(raw.decode("utf-8")), SEND_TIMEOUT_SECONDS)
+        return sequence
+
+    @app.websocket("/ws/world")
+    async def world_socket(websocket: WebSocket) -> None:
+        if websocket.headers.get("origin", "") not in origins:
+            await websocket.close(code=1008)
+            return
+        try:
+            await asyncio.wait_for(slots.acquire(), timeout=1)
+        except asyncio.TimeoutError:
+            await websocket.close(code=1013)
+            return
+
+        listener_task = None
+        reader_task = None
+        accepted = False
+        try:
+            await websocket.accept()
+            accepted = True
+            raw_auth = await asyncio.wait_for(websocket.receive_text(), AUTH_TIMEOUT_SECONDS)
+            init_data = parse_auth_message(raw_auth)
+            # The injected verifier must validate Telegram HMAC and auth_date.
+            user = verify_init_data(init_data)
+            user_id = user.get("id") if isinstance(user, dict) else None
+            if type(user_id) is not int or user_id <= 0 or player_is_banned(user_id):
+                raise GatewayRejected("player is not authorized")
+
+            ready = asyncio.Event()
+            queue: asyncio.Queue[bytes] = asyncio.Queue(maxsize=128)
+
+            async def collect_events() -> None:
+                async for event in broker.listen(world_id, ready=ready):
+                    try:
+                        queue.put_nowait(event)
+                    except asyncio.QueueFull as exc:
+                        raise GatewayRejected("realtime client fell behind") from exc
+
+            listener_task = asyncio.create_task(collect_events())
+            await asyncio.wait_for(ready.wait(), timeout=5)
+            last_sequence = await send_snapshot(websocket)
+
+            async def read_client() -> None:
+                while True:
+                    message = await websocket.receive_text()
+                    if len(message.encode("utf-8")) > 256:
+                        raise GatewayRejected("client message too large")
+                    try:
+                        data = json.loads(message)
+                    except ValueError as exc:
+                        raise GatewayRejected("invalid client message") from exc
+                    if data != {"type": "ping"}:
+                        raise GatewayRejected("unsupported client message")
+                    await asyncio.wait_for(
+                        websocket.send_text(json.dumps({"type": "pong"})),
+                        SEND_TIMEOUT_SECONDS,
+                    )
+
+            reader_task = asyncio.create_task(read_client())
+            while True:
+                if reader_task.done():
+                    await reader_task
+                    break
+                try:
+                    raw_event = await asyncio.wait_for(queue.get(), timeout=1)
+                except asyncio.TimeoutError:
+                    continue
+                event = decode_world_event(raw_event)
+                sequence = event["sequence"]
+                if sequence <= last_sequence:
+                    continue
+                if sequence != last_sequence + 1:
+                    # Pub/Sub may lose messages; recover from authoritative state.
+                    last_sequence = await send_snapshot(websocket)
+                    continue
+                await asyncio.wait_for(
+                    websocket.send_text(raw_event.decode("utf-8")),
+                    SEND_TIMEOUT_SECONDS,
+                )
+                last_sequence = sequence
+
+        except (GatewayRejected, asyncio.TimeoutError, WebSocketDisconnect, RuntimeError, ValueError):
+            if accepted:
+                try:
+                    await websocket.close(code=1008)
+                except RuntimeError:
+                    pass
+        except Exception:
+            logger.exception("Realtime websocket failed")
+            if accepted:
+                try:
+                    await websocket.close(code=1011)
+                except RuntimeError:
+                    pass
+        finally:
+            for task in (reader_task, listener_task):
+                if task is not None:
+                    task.cancel()
+            for task in (reader_task, listener_task):
+                if task is not None:
+                    await asyncio.gather(task, return_exceptions=True)
+            slots.release()
+
