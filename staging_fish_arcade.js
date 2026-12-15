@@ -85,6 +85,7 @@ export function startStagingFishArcade({
   let width = 0;
   let height = 0;
   let frame = 0;
+  let frameHandle = null;
   let closed = false;
   let lastShotAt = 0;
 
@@ -139,7 +140,7 @@ export function startStagingFishArcade({
     ctx.textAlign = "center";
     ctx.fillText("🔱", width / 2, height - 28);
     frame += 1;
-    requestFrame(render);
+    frameHandle = requestFrame(render);
   };
 
   const shotClient = createShotCommandClient({
@@ -212,17 +213,24 @@ export function startStagingFishArcade({
         : "Shot service is temporarily unavailable.";
     }
   };
+  const fireButton = root.querySelector("#fire-button");
+  const fireFromButton = () => {
+    const rect = canvas.getBoundingClientRect();
+    fireAt({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
+  };
   canvas.addEventListener("pointerup", fireAt);
-  requestFrame(render);
+  fireButton?.addEventListener("click", fireFromButton);
+  frameHandle = requestFrame(render);
 
   return {
     close() {
       if (closed) return;
       closed = true;
       connection.close();
-      cancelFrame?.(frame);
+      if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
       canvas.removeEventListener("pointerup", fireAt);
+      fireButton?.removeEventListener("click", fireFromButton);
       amountInput.removeEventListener("input", updateAmount);
     },
   };
