@@ -40,12 +40,13 @@ Use a consistent lock order (command, account, fish) in every code path to reduc
 
 ## Database role and privilege gate
 
-**Deployment blocker:** the current staging launcher accepts one `DATABASE_URL`
-and passes the same database credential to the web, world-tick, and outbox
-process roles. That is not least-privilege isolation. Do not deploy this
-launcher against a shared staging database until it supports distinct
-role-specific credentials and preflight verifies the selected role. Do not
-solve this by granting every process owner or superuser access.
+**Deployment blocker:** the staging launcher now requires separate
+`WEB_DATABASE_URL`, `WORLD_TICK_DATABASE_URL`, and
+`OUTBOX_WORKER_DATABASE_URL` credentials, and rejects shared `DATABASE_URL`
+settings or credentials belonging to another role. This validates configuration
+separation only; it does not prove that the PostgreSQL users have the table
+privileges below. Create and verify least-privilege roles on the actual staging
+database before deployment. Never grant every process owner or superuser access.
 
 Create database roles separately from the migration owner, then grant only the
 permissions required by each process. The following is the intended minimum
@@ -67,7 +68,7 @@ The future shot-command role is not currently wired into the staging launcher.
 
 ## Next implementation steps
 
-1. Add migration tooling and schema integration tests against a real PostgreSQL test service.
+1. CI now applies the draft migrations to an ephemeral PostgreSQL service and runs schema-backed integration tests. Before staging deployment, add a reviewed role/grant provisioning script and verify positive and negative permissions using the actual role credentials.
 2. Implement transaction-safe ledger operations and idempotent shot command handling.
 3. Add a one-time, reconciled import of existing players and virtual balances.
 4. Integrate authenticated game commands only after those tests pass.
