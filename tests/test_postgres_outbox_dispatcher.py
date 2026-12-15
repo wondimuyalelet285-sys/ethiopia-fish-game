@@ -1,4 +1,5 @@
 """Integration tests for durable PostgreSQL outbox delivery."""
+import asyncio
 import os
 import unittest
 import uuid
@@ -53,6 +54,20 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertIsNotNone(published_at)
         self.assertEqual(attempts, 1)
         self.assertIsNone(lease_until)
+
+    async def test_concurrent_dispatchers_do_not_claim_same_row(self):
+        received = []
+
+        async def publish(raw):
+            await asyncio.sleep(0.05)
+            received.append(decode_world_event(raw))
+
+        first, second = await asyncio.gather(
+            PostgresOutboxDispatcher(self.connect, publish).dispatch_once(),
+            PostgresOutboxDispatcher(self.connect, publish).dispatch_once(),
+        )
+        self.assertEqual(first["published"] + second["published"], 1)
+        self.assertEqual(len(received), 1)
 
     async def test_failed_publish_is_retried_without_losing_event(self):
         async def fail_publish(raw):
