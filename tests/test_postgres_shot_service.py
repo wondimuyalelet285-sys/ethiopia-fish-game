@@ -43,9 +43,9 @@ class PostgresShotServiceTests(unittest.TestCase):
         fish_id = uuid.uuid4()
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward)
-                   VALUES (%s,%s,0.5,0.5,0,0,0.08,%s)""",
-                (self.world, fish_id, reward),
+                """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward,entity_type)
+                   VALUES (%s,%s,0.5,0.5,0,0,0.08,%s,%s)""",
+                (self.world, fish_id, reward, entity_type),
             )
         return fish_id
 
