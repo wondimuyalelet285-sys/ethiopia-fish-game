@@ -62,6 +62,7 @@ export default function () {
   const initData = initDataRows[__VU - 1];
   let openedAt = 0;
   let gotSnapshot = false;
+  let pingStarted = false;
   let lastSequence = -1;
 
   const response = ws.connect(
@@ -89,7 +90,10 @@ export default function () {
             lastSequence = message.sequence;
             snapshotReceived.add(true);
             snapshotLatency.add(Date.now() - openedAt);
-            socket.setInterval(() => socket.send(JSON.stringify({ type: 'ping' })), 20000);
+            if (!pingStarted) {
+              pingStarted = true;
+              socket.setInterval(() => socket.send(JSON.stringify({ type: 'ping' })), 20000);
+            }
             return;
           }
           if (!gotSnapshot) return;
