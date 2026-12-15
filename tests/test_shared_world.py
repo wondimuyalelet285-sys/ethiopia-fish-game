@@ -1,4 +1,5 @@
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from shared_world import Fish, SharedWorld
 
@@ -39,6 +40,16 @@ class SharedWorldTests(unittest.TestCase):
         second = self.world.fire(101, "retry-me", 10, 10, 2)
         self.assertEqual(first, second)
         self.assertEqual(second.balance, 23)
+
+    def test_two_players_cannot_claim_same_fish_concurrently(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(self.world.fire, 101, "parallel-a", 10, 10, 2)
+            second = pool.submit(self.world.fire, 202, "parallel-b", 10, 10, 2)
+            results = [first.result(), second.result()]
+
+        self.assertEqual(sum(result.hit for result in results), 1)
+        self.assertEqual(sum(result.reward for result in results), 5)
+        self.assertEqual(self.world.snapshot()["fish"], [])
 
     def test_insufficient_balance_does_not_debit(self):
         self.world.set_balance(303, 0)
