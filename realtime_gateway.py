@@ -8,6 +8,7 @@ import asyncio
 import json
 import logging
 from typing import Any, Callable, Iterable
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
@@ -18,6 +19,7 @@ AUTH_TIMEOUT_SECONDS = 5
 SEND_TIMEOUT_SECONDS = 5
 MAX_AUTH_MESSAGE_BYTES = 8192
 MAX_CONNECTIONS_PER_PROCESS = 2000
+MAX_CONNECTIONS_HARD_LIMIT = 10_000
 
 
 class GatewayRejected(ValueError):
@@ -53,10 +55,29 @@ def install_world_websocket(
 ) -> None:
     """Register /ws/world using injected auth, snapshot, and broker services."""
     origins = frozenset(allowed_origins)
-    if not origins or any(not isinstance(item, str) or not item.startswith("https://") for item in origins):
+    if not origins:
         raise ValueError("allowed_origins must contain explicit HTTPS origins")
-    if type(max_connections) is not int or not 1 <= max_connections <= 100_000:
-        raise ValueError("invalid max_connections")
+    for item in origins:
+        if not isinstance(item, str) or not item or item != item.strip():
+            raise ValueError("allowed_origins must contain valid bare HTTPS origins")
+        try:
+            parsed = urlsplit(item)
+            # Accessing .port also validates malformed port values.
+            _ = parsed.port
+        except ValueError:
+            raise ValueError("allowed_origins must contain valid bare HTTPS origins") from None
+        if (
+            parsed.scheme != "https"
+            or not parsed.hostname
+            or parsed.username is not None
+            or parsed.password is not None
+            or parsed.path not in ("", "/")
+            or parsed.query
+            or parsed.fragment
+        ):
+            raise ValueError("allowed_origins must contain valid bare HTTPS origins")
+    if type(max_connections) is not int or not 1 <= max_connections <= MAX_CONNECTIONS_HARD_LIMIT:
+        raise ValueError("max_connections exceeds the per-process safety limit")
     slots = asyncio.Semaphore(max_connections)
 
     async def send_snapshot(websocket: WebSocket) -> int:
