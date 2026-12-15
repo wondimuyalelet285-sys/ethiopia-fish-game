@@ -44,6 +44,9 @@ on:
       - "staging_telegram_auth.py"
       - "staging_adapters.py"
       - "staging_runtime.py"
+      - "staging_launcher.py"
+      - "docs/STAGING_LAUNCHER.md"
+      - "tests/test_staging_launcher.py"
       - "tests/test_staging_preflight.py"
       - "tests/test_staging_app.py"
       - "tests/test_staging_telegram_auth.py"
@@ -109,6 +112,11 @@ jobs:
           for phrase in ("staging-only", "lifespan", "outbox worker", "world tick", "not deployed"):
               if phrase.casefold() not in runtime_doc.casefold():
                   raise SystemExit(f"Missing runtime safety documentation: {phrase}")
+
+          launcher_doc = Path("docs/STAGING_LAUNCHER.md").read_text(encoding="utf-8")
+          for phrase in ("--role web", "--role world-tick", "--role outbox-worker", "private", "not deployed"):
+              if phrase.casefold() not in launcher_doc.casefold():
+                  raise SystemExit(f"Missing launcher safety documentation: {phrase}")
 
           requirements = Path("requirements-staging.txt").read_text(encoding="utf-8")
           for pin in ("psycopg[binary]==3.2.3", "psycopg-pool==3.2.3", "redis==5.2.1"):
