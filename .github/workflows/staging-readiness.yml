@@ -13,9 +13,6 @@ on:
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
       - "tests/realtime_client.test.mjs"
-      - "docs/REALTIME_CLIENT_INTEGRATION.md"
-      - "realtime_client.js"
-      - "tests/realtime_client.test.mjs"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
       - "staging_app.py"
@@ -31,6 +28,9 @@ on:
     branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
     paths:
       - "requirements-staging.txt"
+      - "docs/REALTIME_CLIENT_INTEGRATION.md"
+      - "realtime_client.js"
+      - "tests/realtime_client.test.mjs"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_APP_FACTORY.md"
       - "docs/STAGING_TELEGRAM_AUTH.md"
