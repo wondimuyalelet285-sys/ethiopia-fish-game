@@ -114,3 +114,23 @@ This launcher is not deployed. The app is not connected to `index.html` or
 the live Mini App. No deposits, withdrawals, cash-value rewards, or real-money
 game behavior is enabled. A successful CI run is not a deployment or a load
 test. The 100,000-player capacity target remains unproven.
+
+
+## Redis ACL smoke test
+
+After creating the three ACL users on the isolated staging Redis service, run
+the manual integration check from a controlled operator environment that can
+reach that staging endpoint:
+
+```sh
+RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py
+```
+
+For this one-off check only, provide all three `WEB_REDIS_URL`,
+`WORLD_TICK_REDIS_URL`, and `OUTBOX_WORKER_REDIS_URL` values to the test
+process through the operator's secret manager. Do not use this combined
+environment for any deployed application role: the launcher deliberately
+rejects credentials belonging to other roles. The smoke test verifies PING,
+each role's allowed/denied Pub/Sub operations, and denied key GET/SET. It
+prints pass/fail labels only and never prints credential values. It requires
+a dedicated staging Redis database and must never be pointed at production.
