@@ -16,10 +16,9 @@ def valid_env():
 
 class StagingPreflightTests(unittest.TestCase):
     def test_accepts_isolated_tls_staging_configuration(self):
-        checks = validate_staging_environment(valid_env())
-        self.assertEqual(len(checks), 5)
+        self.assertEqual(len(validate_staging_environment(valid_env())), 5)
 
-    def test_rejects_missing_required_secret_without_echoing_value(self):
+    def test_rejects_missing_required_secret(self):
         env = valid_env()
         del env["TELEGRAM_BOT_TOKEN"]
         with self.assertRaisesRegex(PreflightError, "TELEGRAM_BOT_TOKEN"):
@@ -54,6 +53,12 @@ class StagingPreflightTests(unittest.TestCase):
         env = valid_env()
         env["DATABASE_URL"] = "postgresql://staging:secret@db.example.test/game"
         with self.assertRaisesRegex(PreflightError, "require TLS"):
+            validate_staging_environment(env)
+
+    def test_rejects_duplicate_sslmode_even_if_one_value_is_secure(self):
+        env = valid_env()
+        env["DATABASE_URL"] += "&sslmode=disable"
+        with self.assertRaisesRegex(PreflightError, "exactly one TLS sslmode"):
             validate_staging_environment(env)
 
     def test_rejects_non_origin_url(self):
