@@ -48,7 +48,7 @@ staging database, create least-privilege database roles, seed the initial
 world row and fish, and verify backup/restore. Use staging-only bot token and
 infrastructure. Do not point it at the live Render service or production data.
 
-The app is not connected to `index.html` or the live Mini App. No deposits,
+This launcher is not deployed. The app is not connected to `index.html` or the live Mini App. No deposits,
 withdrawals, cash-value rewards, or real-money game behavior is enabled.
 A successful CI run is not a deployment or a load test. The 100,000-player
 capacity target remains unproven.
