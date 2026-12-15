@@ -15,7 +15,7 @@ class FakeCursor:
         self.rows = list(rows)
         self.executed = []
 
-    def execute(self, query, params):
+    def execute(self, query, params=None):
         self.executed.append((query, params))
 
     def fetchone(self):
