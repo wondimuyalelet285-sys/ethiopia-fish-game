@@ -23,7 +23,7 @@ The future application service must perform the following in one PostgreSQL tran
 2. Lock the player's coin account with `SELECT ... FOR UPDATE`.
 3. Reject the command if the account is missing or has insufficient balance.
 4. Resolve the hit against authoritative fish state and lock the selected fish row. A fish may be consumed by only one successful shot.
-5. Insert the negative `shot_cost` ledger row and, if applicable, the positive `fish_reward` row. The partial unique index prevents duplicate posting of either reason for the same command.
+5. Insert the negative `shot_cost` ledger row and, if applicable, the positive `fish_reward` row. The partial unique index prevents duplicate posting of either reason for the same command. Record each row's `balance_after` using the balance after that individual ledger movement.
 6. Update the cached account balance and store the final response JSON in `shot_commands`.
 7. Commit. On any exception, roll back all effects.
 
@@ -32,7 +32,7 @@ Use a consistent lock order (command, account, fish) in every code path to reduc
 ## Important design notes
 
 - The account balance is a cache; ledger entries are the audit trail. Reconciliation must periodically verify that the account balance equals the opening grant plus all ledger deltas.
-- Application database roles should not be granted UPDATE or DELETE on posted ledger rows.
+- The migration revokes UPDATE, DELETE, and TRUNCATE on the ledger from PUBLIC. Create a dedicated least-privilege application role and explicitly grant only the required SELECT/INSERT privileges; keep schema ownership separate from the runtime role.
 - Do not expire idempotency records until the replay protection retention policy is explicitly designed. For financial-like virtual balances, durable records are preferred.
 - Add retention/partitioning only after measuring write volume and defining audit requirements.
 - The schema is a foundation, not a 100,000-player capacity claim. Redis, realtime gateways, simulation partitioning, operational monitoring, and load/failure testing remain separate work.
