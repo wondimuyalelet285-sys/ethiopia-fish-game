@@ -44,8 +44,10 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual(result["moved_fish"], 2)
         self.assertEqual(result["sequence"], 1)
         state = self.service.snapshot()
-        positions = {(round(f["x"], 6), round(f["y"], 6)) for f in state["fish"]}
-        self.assertEqual(positions, {(0.1, 0.9), (0.1, 0.9)} if False else {(0.1, 0.9), (0.1, 0.9)})
+        self.assertEqual(len(state["fish"]), 2)
+        for fish in state["fish"]:
+            self.assertAlmostEqual(fish["x"], 0.1, places=6)
+            self.assertAlmostEqual(fish["y"], 0.9, places=6)
 
     def test_empty_world_tick_advances_sequence(self):
         result = self.service.tick(0.1)
