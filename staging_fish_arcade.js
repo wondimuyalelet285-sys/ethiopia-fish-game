@@ -59,6 +59,18 @@ export function entityAppearance(kind) {
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
 }
 
+export function projectilePoint(origin, target, progress) {
+  if (!origin || !target ||
+      ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
+      progress < 0 || progress > 1) {
+    throw new TypeError("invalid_projectile");
+  }
+  return {
+    x: origin.x + (target.x - origin.x) * progress,
+    y: origin.y + (target.y - origin.y) * progress,
+  };
+}
+
 export function shotResultMessage(result) {
   if (!result || typeof result !== "object") return "Shot result unavailable.";
   if (!result.ok) {
@@ -116,6 +128,8 @@ export function startStagingFishArcade({
   let frameHandle = null;
   let closed = false;
   let lastShotAt = 0;
+  let aim = { x: 0.5, y: 0.5 };
+  const projectiles = [];
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
@@ -166,9 +180,44 @@ export function startStagingFishArcade({
         ctx.fillText(`+${item.reward}`, x, y + 30);
       }
     }
-    ctx.font = "42px system-ui";
-    ctx.textAlign = "center";
-    ctx.fillText("🔱", width / 2, height - 28);
+    const cannon = { x: width / 2, y: height - 28 };
+    const target = { x: aim.x * width, y: aim.y * height };
+    const cannonAngle = Math.atan2(target.y - cannon.y, target.x - cannon.x);
+    ctx.save();
+    ctx.translate(cannon.x, cannon.y);
+    ctx.rotate(cannonAngle);
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#ffd166";
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(27, 0);
+    ctx.stroke();
+    ctx.fillStyle = "#f4fbff";
+    ctx.beginPath();
+    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
+    const now = Date.now();
+    for (let i = projectiles.length - 1; i >= 0; i -= 1) {
+      const shot = projectiles[i];
+      const progress = Math.min(1, (now - shot.createdAt) / 180);
+      if (progress >= 1) {
+        projectiles.splice(i, 1);
+        continue;
+      }
+      const point = projectilePoint(cannon, { x: shot.x * width, y: shot.y * height }, progress);
+      ctx.save();
+      ctx.globalAlpha = 1 - progress;
+      ctx.shadowColor = "#fff0a8";
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = "#fff0a8";
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     frame += 1;
     frameHandle = requestFrame(render);
   };
@@ -228,6 +277,8 @@ export function startStagingFishArcade({
     const rect = canvas.getBoundingClientRect();
     const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
     const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
+    aim = { x, y };
+    projectiles.push({ x, y, createdAt: now });
     message.textContent = "Shot sent to the shared ocean…";
     try {
       const result = await shotClient.fire({ x, y, amount: clampShotAmount(amountInput.value) });
