@@ -4,7 +4,7 @@ on:
   push:
     branches: [postgres-shot-service-prototype]
   pull_request:
-    branches: [main]
+    branches: [postgres-ledger-foundation]
     paths:
       - "postgres_shot_service.py"
       - "migrations/postgres/**"
