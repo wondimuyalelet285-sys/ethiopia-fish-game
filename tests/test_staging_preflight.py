@@ -58,7 +58,7 @@ class StagingPreflightTests(unittest.TestCase):
     def test_rejects_duplicate_sslmode_even_if_one_value_is_secure(self):
         env = valid_env()
         env["DATABASE_URL"] += "&sslmode=disable"
-        with self.assertRaisesRegex(PreflightError, "exactly one TLS sslmode"):
+        with self.assertRaisesRegex(PreflightError, "exactly one sslmode"):
             validate_staging_environment(env)
 
     def test_rejects_non_origin_url(self):
