@@ -1,6 +1,5 @@
 import unittest
 from contextlib import contextmanager
-from unittest.mock import patch
 
 from staging_adapters import (
     PostgresStagingRepository,
@@ -58,14 +57,20 @@ class StagingAdapterTests(unittest.TestCase):
         for mode in ("require", "verify-ca", "verify-full"):
             _validate_postgres_url(f"postgresql://user:pass@db.example.test/game?sslmode={mode}")
 
-    def test_redis_requires_tls(self):
-        for url in ("redis://cache.example.test:6379/0", "rediss:///0",
-                    "rediss://ethiopia-fish-game.onrender.com:6379/0"):
+    def test_redis_requires_tls_and_dedicated_acl_identity(self):
+        for url in (
+            "redis://cache.example.test:6379/0",
+            "rediss:///0",
+            "rediss://ethiopia-fish-game.onrender.com:6379/0",
+            "rediss://:secret@cache.example.test:6379/0",
+            "rediss://default:secret@cache.example.test:6379/0",
+            "rediss://web@cache.example.test:6379/0",
+        ):
             with self.subTest(url=url), self.assertRaises(StagingAdapterConfigurationError):
                 _validate_redis_url(url)
 
-    def test_redis_accepts_rediss(self):
-        _validate_redis_url("rediss://cache.example.test:6379/0")
+    def test_redis_accepts_tls_and_named_acl_identity(self):
+        _validate_redis_url("rediss://web_user:secret@cache.example.test:6379/0")
 
     def test_ban_lookup_fails_closed_for_missing_player(self):
         cursor = FakeCursor([None])
