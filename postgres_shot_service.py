@@ -73,7 +73,13 @@ class PostgresShotService:
                     return prior[0] if isinstance(prior[0], dict) else json.loads(prior[0])
 
                 cur.execute(
-                    "SELECT balance FROM coin_accounts WHERE user_id=%s FOR UPDATE",
+                    """
+                    SELECT a.balance, p.banned
+                    FROM coin_accounts AS a
+                    JOIN players AS p ON p.user_id = a.user_id
+                    WHERE a.user_id=%s
+                    FOR UPDATE OF a, p
+                    """,
                     (player_id,),
                 )
                 account = cur.fetchone()
@@ -83,6 +89,15 @@ class PostgresShotService:
                     return result
 
                 balance = int(account[0])
+                if account[1]:
+                    result = {
+                        "ok": False,
+                        "error": "player_banned",
+                        "charged": 0,
+                        "coins": balance,
+                    }
+                    self._save_result(cur, player_id, command_uuid, result)
+                    return result
                 if balance < amount:
                     result = {
                         "ok": False,
