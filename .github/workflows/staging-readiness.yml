@@ -25,6 +25,8 @@ on:
       - "docs/POSTGRES_MIGRATION_FOUNDATION.md"
       - "tests/test_staging_launcher.py"
       - "staging_launcher.py"
+      - "shot_command_runtime.py"
+      - "tests/test_shot_command_runtime.py"
       - "tests/test_staging_preflight.py"
       - "tests/test_staging_app.py"
       - "tests/test_staging_telegram_auth.py"
@@ -58,6 +60,8 @@ on:
       - "staging_adapters.py"
       - "staging_runtime.py"
       - "staging_launcher.py"
+      - "shot_command_runtime.py"
+      - "tests/test_shot_command_runtime.py"
       - "docs/STAGING_LAUNCHER.md"
       - "tests/test_staging_launcher.py"
       - "tests/test_staging_preflight.py"
@@ -120,7 +124,7 @@ jobs:
           node-version: "20"
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py
+          python -m compileall -q tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py shot_command_runtime.py
       - name: Run staging environment preflight tests
         run: python -m unittest discover -s tests -p "test_staging_preflight.py" -v
       - name: Run staging app factory isolation tests
@@ -158,6 +162,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_redis_acl_smoke.py" -v
       - name: Run isolated staging launcher tests
         run: python -m unittest discover -s tests -p "test_staging_launcher.py" -v
+      - name: Run Telegram-authenticated shot command API tests
+        run: python -m unittest discover -s tests -p "test_shot_command_runtime.py" -v
       - name: Run realtime browser client regression tests
         run: node --experimental-default-type=module --test tests/realtime_client.test.mjs
       - name: Verify staging safety gates are documented
