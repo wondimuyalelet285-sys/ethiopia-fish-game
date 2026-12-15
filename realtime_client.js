@@ -22,6 +22,11 @@ export function connectFishWorld({
   if (typeof getInitData !== "function" || typeof WebSocketImpl !== "function") {
     throw new TypeError("getInitData and WebSocket implementation are required");
   }
+  if (!Number.isInteger(maxRetries) || maxRetries < 0 ||
+      !Number.isFinite(baseDelayMs) || baseDelayMs < 1 ||
+      !Number.isFinite(maxDelayMs) || maxDelayMs < baseDelayMs) {
+    throw new TypeError("Invalid reconnect limits");
+  }
 
   let socket = null;
   let stopped = false;
@@ -46,7 +51,8 @@ export function connectFishWorld({
       return;
     }
     const ceiling = Math.min(maxDelayMs, baseDelayMs * (2 ** retryCount));
-    const delay = Math.floor(ceiling * (0.5 + Math.max(0, Math.min(1, random())) * 0.5));
+    const jitter = 0.5 + Math.max(0, Math.min(1, random())) * 0.5;
+    const delay = Math.floor(ceiling * jitter);
     retryCount += 1;
     onStatus({ state: "reconnecting", reason, retrying: true, attempt: retryCount, delayMs: delay });
     retryTimer = setTimeout(open, delay);
@@ -99,23 +105,25 @@ export function connectFishWorld({
         return;
       }
       if (event.type === "pong") return;
-      if (!Number.isSafeInteger(event.sequence) || event.sequence < 0) {
-        ws.close(1002, "invalid event sequence");
+      const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "shot_resolved"]);
+      if (event.v !== 1 || !allowedTypes.has(event.type) ||
+          typeof event.world_id !== "string" || !event.world_id ||
+          !Number.isSafeInteger(event.sequence) || event.sequence < 0 ||
+          !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) {
+        ws.close(1002, "invalid world event");
         return;
       }
       if (event.type === "snapshot") {
-        if (!event.world_id || event.sequence < lastSequence) return;
+        if (event.sequence < lastSequence) return;
         lastSequence = event.sequence;
         retryCount = 0;
         onSnapshot(event);
-        onStatus({ state: "connected", sequence: lastSequence });
+        onStatus({ state: "connected", worldId: event.world_id, sequence: lastSequence });
         return;
       }
-      if (event.type !== "event") return;
       if (event.sequence <= lastSequence) return; // duplicate or stale event
       if (event.sequence !== lastSequence + 1) {
-        // Gateway sends an authoritative snapshot on reconnect. Reconnect now
-        // rather than applying an incomplete event stream.
+        // Reconnect to obtain an authoritative snapshot instead of guessing.
         ws.close(1012, "world sequence gap; resnapshot required");
         return;
       }
