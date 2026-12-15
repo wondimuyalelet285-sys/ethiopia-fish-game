@@ -62,14 +62,20 @@ class SharedWorld:
 
     def add_fish(self, fish: Fish) -> None:
         values = (fish.x, fish.y, fish.vx, fish.vy, fish.radius)
-        if not fish.entity_id or not all(isfinite(v) for v in values):
+        if not isinstance(fish.entity_id, str) or not fish.entity_id or not all(isfinite(v) for v in values):
             raise ValueError("fish requires an ID and finite coordinates")
         if fish.radius <= 0 or type(fish.reward) is not int or fish.reward < 0:
             raise ValueError("fish radius and reward are invalid")
+        # Store an owned copy: callers must not be able to mutate live world
+        # state after insertion without going through the simulation lock.
+        owned_fish = Fish(
+            entity_id=fish.entity_id, x=fish.x, y=fish.y,
+            vx=fish.vx, vy=fish.vy, radius=fish.radius, reward=fish.reward,
+        )
         with self._lock:
-            if fish.entity_id in self._fish:
+            if owned_fish.entity_id in self._fish:
                 raise ValueError("fish entity_id already exists")
-            self._fish[fish.entity_id] = fish
+            self._fish[owned_fish.entity_id] = owned_fish
             self._sequence += 1
 
     def tick(self, dt: float) -> int:
