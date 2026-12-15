@@ -128,3 +128,39 @@ test("rejects insecure URLs and invalid retry limits", () => {
     maxRetries: -1,
   }), /reconnect limits/);
 });
+
+test("rejects events that switch the authenticated world after snapshot", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(5, "snapshot", "world-a"));
+  socket.message(envelope(6, "fish_moved", "world-b"));
+  assert.equal(socket.closeCalls[0]?.code, 1002);
+  client.close();
+});
+
+test("delivers every supported event type in contiguous sequence", async () => {
+  resetSockets();
+  const types = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    onEvent: (event) => types.push(event.type),
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(1));
+  socket.message(envelope(2, "fish_moved"));
+  socket.message(envelope(3, "fish_removed"));
+  socket.message(envelope(4, "shot_resolved"));
+  assert.deepEqual(types, ["fish_moved", "fish_removed", "shot_resolved"]);
+  client.close();
+});
