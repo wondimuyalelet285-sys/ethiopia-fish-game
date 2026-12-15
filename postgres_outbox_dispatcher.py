@@ -1,0 +1,133 @@
+"""Async dispatcher for the PostgreSQL transactional world-event outbox.
+
+Delivery is at-least-once: a process can publish to Redis and crash before
+acknowledging the row. Consumers must deduplicate by (world_id, sequence).
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+from typing import Any, Callable
+
+from realtime_protocol import encode_world_event
+
+
+class OutboxDispatchError(RuntimeError):
+    """Raised when the outbox publisher contract is invalid."""
+
+
+class PostgresOutboxDispatcher:
+    def __init__(
+        self,
+        connect: Callable[[], Any],
+        publish: Callable[[bytes], Any],
+        *,
+        batch_size: int = 100,
+        lease_seconds: int = 30,
+    ):
+        if type(batch_size) is not int or not 1 <= batch_size <= 1000:
+            raise ValueError("batch_size must be between 1 and 1000")
+        if type(lease_seconds) is not int or not 5 <= lease_seconds <= 600:
+            raise ValueError("lease_seconds must be between 5 and 600")
+        self.connect = connect
+        self.publish = publish
+        self.batch_size = batch_size
+        self.lease_seconds = lease_seconds
+
+    def _claim(self) -> list[dict[str, Any]]:
+        # SKIP LOCKED allows multiple dispatcher workers to claim disjoint rows.
+        # The lease survives process crashes and makes rows eligible again.
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    WITH candidates AS (
+                        SELECT outbox_id
+                        FROM world_event_outbox
+                        WHERE published_at IS NULL
+                          AND available_at <= NOW()
+                          AND (lease_until IS NULL OR lease_until < NOW())
+                        ORDER BY outbox_id
+                        FOR UPDATE SKIP LOCKED
+                        LIMIT %s
+                    )
+                    UPDATE world_event_outbox AS outbox
+                    SET lease_until = NOW() + (%s * INTERVAL '1 second'),
+                        attempts = attempts + 1
+                    FROM candidates
+                    WHERE outbox.outbox_id = candidates.outbox_id
+                    RETURNING outbox.outbox_id, outbox.event_id, outbox.world_id,
+                              outbox.sequence, outbox.event_type, outbox.payload,
+                              outbox.attempts
+                    """,
+                    (self.batch_size, self.lease_seconds),
+                )
+                rows = cur.fetchall()
+                return [
+                    {
+                        "outbox_id": int(row[0]),
+                        "event_id": str(row[1]),
+                        "world_id": row[2],
+                        "sequence": int(row[3]),
+                        "event_type": row[4],
+                        "payload": row[5] if isinstance(row[5], dict) else json.loads(row[5]),
+                        "attempts": int(row[6]),
+                    }
+                    for row in rows
+                ]
+
+    def _ack(self, outbox_id: int) -> None:
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE world_event_outbox
+                    SET published_at = NOW(), lease_until = NULL, last_error = NULL
+                    WHERE outbox_id = %s AND published_at IS NULL
+                    """,
+                    (outbox_id,),
+                )
+
+    def _retry(self, outbox_id: int, attempts: int, error: Exception) -> None:
+        delay = min(300, 2 ** min(attempts, 8))
+        # Store the exception class, not arbitrary exception text that might
+        # contain credentials, hostnames, or connection details.
+        error_name = type(error).__name__[:100]
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE world_event_outbox
+                    SET lease_until = NULL,
+                        available_at = NOW() + (%s * INTERVAL '1 second'),
+                        last_error = %s
+                    WHERE outbox_id = %s AND published_at IS NULL
+                    """,
+                    (delay, error_name, outbox_id),
+                )
+
+    async def dispatch_once(self) -> dict[str, int]:
+        """Claim a batch, publish events, and acknowledge or schedule retries."""
+        rows = await asyncio.to_thread(self._claim)
+        published = failed = 0
+        for row in rows:
+            try:
+                raw = encode_world_event(
+                    row["world_id"],
+                    row["sequence"],
+                    row["event_type"],
+                    row["payload"],
+                )
+                result = self.publish(raw)
+                if hasattr(result, "__await__"):
+                    await result
+                else:
+                    raise OutboxDispatchError("publish callback must be asynchronous")
+                await asyncio.to_thread(self._ack, row["outbox_id"])
+                published += 1
+            except Exception as exc:
+                await asyncio.to_thread(
+                    self._retry, row["outbox_id"], row["attempts"], exc
+                )
+                failed += 1
+        return {"claimed": len(rows), "published": published, "failed": failed}
