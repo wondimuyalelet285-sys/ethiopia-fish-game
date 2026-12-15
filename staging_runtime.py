@@ -75,10 +75,25 @@ def create_staging_runtime_app(
                 tasks.append(asyncio.create_task(worker.run(stop), name="staging-outbox-worker"))
 
             async def tick_loop():
+                error_delay = float(tick_interval)
                 while not stop.is_set():
                     started = asyncio.get_running_loop().time()
-                    await asyncio.to_thread(world.tick, float(tick_interval))
-                    delay = max(0.0, float(tick_interval) - (asyncio.get_running_loop().time() - started))
+                    try:
+                        await asyncio.to_thread(world.tick, float(tick_interval))
+                        error_delay = float(tick_interval)
+                        delay = max(0.0, float(tick_interval) - (asyncio.get_running_loop().time() - started))
+                    except asyncio.CancelledError:
+                        raise
+                    except Exception as exc:
+                        # Avoid logging exception text because database errors can
+                        # contain connection details. Back off instead of silently
+                        # killing the authoritative world loop.
+                        import logging
+                        logging.getLogger("ethiopia_fish_game.staging").error(
+                            "World tick failed: %s", type(exc).__name__
+                        )
+                        delay = error_delay
+                        error_delay = min(5.0, error_delay * 2)
                     try:
                         await asyncio.wait_for(stop.wait(), timeout=delay)
                     except asyncio.TimeoutError:
@@ -92,10 +107,11 @@ def create_staging_runtime_app(
             yield
         finally:
             if "stop" in locals():
+                # Let in-flight to_thread database operations finish before the
+                # pool is closed. Both DB pool and Redis socket operations have
+                # bounded timeouts in the staging adapters.
                 stop.set()
                 if tasks:
-                    for task in tasks:
-                        task.cancel()
                     await asyncio.gather(*tasks, return_exceptions=True)
             close_redis = getattr(redis_client, "aclose", None) or getattr(redis_client, "close", None)
             try:
