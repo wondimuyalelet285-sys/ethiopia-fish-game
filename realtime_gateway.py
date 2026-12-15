@@ -92,9 +92,21 @@ def install_world_websocket(
             raw_auth = await asyncio.wait_for(websocket.receive_text(), AUTH_TIMEOUT_SECONDS)
             init_data = parse_auth_message(raw_auth)
             # The injected verifier must validate Telegram HMAC and auth_date.
-            user = verify_init_data(init_data)
+            try:
+                user = await asyncio.wait_for(
+                    asyncio.to_thread(verify_init_data, init_data), AUTH_TIMEOUT_SECONDS
+                )
+            except Exception as exc:
+                # Invalid/expired Telegram initData is an authorization failure.
+                raise GatewayRejected("Telegram authentication failed") from exc
             user_id = user.get("id") if isinstance(user, dict) else None
-            if type(user_id) is not int or user_id <= 0 or player_is_banned(user_id):
+            if type(user_id) is not int or user_id <= 0:
+                raise GatewayRejected("player is not authorized")
+            # Ban lookups may touch PostgreSQL; never block the event loop.
+            banned = await asyncio.wait_for(
+                asyncio.to_thread(player_is_banned, user_id), AUTH_TIMEOUT_SECONDS
+            )
+            if banned:
                 raise GatewayRejected("player is not authorized")
 
             ready = asyncio.Event()

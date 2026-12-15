@@ -1,3 +1,4 @@
+import threading
 import unittest
 
 from fastapi import FastAPI
@@ -43,7 +44,7 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
-    def make_client(self, *, banned=False):
+    def make_client(self, *, banned=False, verifier=None, ban_lookup=None):
         app = FastAPI()
         install_world_websocket(
             app,
@@ -53,8 +54,8 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
                 "sequence": 7,
                 "fish": [{"id": "fish-1"}],
             },
-            verify_init_data=lambda value: {"id": 12345},
-            player_is_banned=lambda user_id: banned,
+            verify_init_data=verifier or (lambda value: {"id": 12345}),
+            player_is_banned=ban_lookup or (lambda user_id: banned),
             allowed_origins={"https://game.example"},
             max_connections=2,
         )
@@ -80,6 +81,39 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(snapshot["payload"]["fish"], [{"id": "fish-1"}])
             websocket.send_text('{"type":"ping"}')
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
+
+
+    def test_auth_and_ban_lookups_run_off_event_loop(self):
+        worker_threads = []
+
+        def verifier(value):
+            worker_threads.append(threading.current_thread().name)
+            return {"id": 12345}
+
+        def ban_lookup(user_id):
+            worker_threads.append(threading.current_thread().name)
+            return False
+
+        with self.make_client(verifier=verifier, ban_lookup=ban_lookup).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            self.assertEqual(websocket.receive_json()["type"], "snapshot")
+
+        self.assertEqual(len(worker_threads), 2)
+        self.assertTrue(all(name.startswith("asyncio_") for name in worker_threads))
+
+    def test_rejects_invalid_telegram_signature(self):
+        def invalid_verifier(value):
+            raise ValueError("invalid signature")
+
+        with self.make_client(verifier=invalid_verifier).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"invalid-signed-data"}')
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
 
     def test_rejects_banned_user(self):
         with self.make_client(banned=True).websocket_connect(
