@@ -14,6 +14,16 @@ class PreflightError(ValueError):
     pass
 
 
+def _parse_url(value: str, setting: str):
+    try:
+        parsed = urlparse(value.strip())
+        # Accessing hostname can itself raise ValueError for malformed IPv6.
+        _ = parsed.hostname
+        return parsed
+    except ValueError:
+        raise PreflightError(f"{setting} is not a valid URL") from None
+
+
 def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]:
     values = os.environ if env is None else env
     required = (
@@ -31,7 +41,8 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
     if values["FISH_GAME_ENV"].strip().lower() != "staging":
         raise PreflightError("FISH_GAME_ENV must be exactly 'staging'")
 
-    origin = urlparse(values["STAGING_PUBLIC_ORIGIN"].strip())
+    origin_value = values["STAGING_PUBLIC_ORIGIN"].strip()
+    origin = _parse_url(origin_value, "STAGING_PUBLIC_ORIGIN")
     if (
         origin.scheme != "https"
         or not origin.hostname
@@ -48,22 +59,19 @@ def validate_staging_environment(env: dict[str, str] | None = None) -> list[str]
         raise PreflightError("Staging origin must not point to the live Render host")
 
     allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
-    if allowed != [values["STAGING_PUBLIC_ORIGIN"].strip()]:
+    if allowed != [origin_value]:
         raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
 
-    database = urlparse(values["DATABASE_URL"].strip())
+    database = _parse_url(values["DATABASE_URL"], "DATABASE_URL")
     if database.scheme not in ("postgres", "postgresql") or not database.hostname:
         raise PreflightError("DATABASE_URL must be a PostgreSQL connection URL")
     ssl_modes = parse_qs(database.query).get("sslmode", [])
     if not ssl_modes or ssl_modes[-1].lower() not in ("require", "verify-ca", "verify-full"):
         raise PreflightError("DATABASE_URL must require TLS using sslmode=require or stronger")
 
-    redis = urlparse(values["REDIS_URL"].strip())
+    redis = _parse_url(values["REDIS_URL"], "REDIS_URL")
     if redis.scheme != "rediss" or not redis.hostname:
         raise PreflightError("REDIS_URL must use rediss:// with TLS")
-
-    if not values["TELEGRAM_BOT_TOKEN"].strip():
-        raise PreflightError("TELEGRAM_BOT_TOKEN is required")
 
     return [
         "Environment is explicitly staging.",
