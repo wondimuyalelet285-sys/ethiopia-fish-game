@@ -13,6 +13,7 @@ ROLE_DATABASE_SETTINGS = {
     "web": "WEB_DATABASE_URL",
     "world-tick": "WORLD_TICK_DATABASE_URL",
     "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
+    "shot-command": "SHOT_COMMAND_DATABASE_URL",
 }
 ROLE_REDIS_SETTINGS = {
     "web": "WEB_REDIS_URL",
@@ -39,10 +40,10 @@ def validate_staging_environment(
 ) -> list[str]:
     values = os.environ if env is None else env
     if role not in ROLE_DATABASE_SETTINGS:
-        raise PreflightError("An explicit role is required: web, world-tick, or outbox-worker")
+        raise PreflightError("An explicit role is required: web, world-tick, outbox-worker, or shot-command")
 
     database_setting = ROLE_DATABASE_SETTINGS[role]
-    redis_setting = ROLE_REDIS_SETTINGS[role]
+    redis_setting = ROLE_REDIS_SETTINGS.get(role)
     other_settings = [
         setting
         for mapping in (ROLE_DATABASE_SETTINGS, ROLE_REDIS_SETTINGS)
@@ -55,14 +56,15 @@ def validate_staging_environment(
     if other_settings:
         raise PreflightError("This process must not receive another role's database or Redis credential")
 
-    required = (
+    required = [
         "FISH_GAME_ENV",
         database_setting,
-        redis_setting,
         "TELEGRAM_BOT_TOKEN",
         "STAGING_PUBLIC_ORIGIN",
         "ALLOWED_ORIGINS",
-    )
+    ]
+    if redis_setting is not None:
+        required.append(redis_setting)
     missing = [key for key in required if not values.get(key, "").strip()]
     if missing:
         raise PreflightError("Missing required staging settings: " + ", ".join(missing))
@@ -97,18 +99,19 @@ def validate_staging_environment(
     if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
         raise PreflightError(f"{database_setting} must require TLS and contain exactly one secure sslmode")
 
-    redis = _parse_url(values[redis_setting], redis_setting)
-    if redis.scheme != "rediss" or not redis.hostname:
-        raise PreflightError(f"{redis_setting} must use rediss:// with TLS")
-    if not redis.username or redis.username.lower() == "default" or not redis.password:
-        raise PreflightError(f"{redis_setting} must use a dedicated Redis ACL username and password")
+    if redis_setting is not None:
+        redis = _parse_url(values[redis_setting], redis_setting)
+        if redis.scheme != "rediss" or not redis.hostname:
+            raise PreflightError(f"{redis_setting} must use rediss:// with TLS")
+        if not redis.username or redis.username.lower() == "default" or not redis.password:
+            raise PreflightError(f"{redis_setting} must use a dedicated Redis ACL username and password")
 
     return [
         "Environment is explicitly staging.",
-        f"PostgreSQL and Redis credentials are scoped to the {role} role.",
+        f"PostgreSQL credential is scoped to the {role} role.",
         "Staging origin is HTTPS and separate from the live host.",
         "Allowed WebSocket origin matches the staging origin exactly.",
-        "PostgreSQL and Redis connection URLs require TLS.",
+        "PostgreSQL connection URL requires TLS.",
         "Required Telegram secret is present (value not displayed).",
     ]
 
