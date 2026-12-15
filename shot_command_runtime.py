@@ -14,7 +14,7 @@ from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StrictInt, field_validator
 
 from postgres_shot_service import PostgresShotService, ShotRejected
 
@@ -22,12 +22,12 @@ logger = logging.getLogger("ethiopia_fish_game.shot_runtime")
 
 
 class ShotCommandBody(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True)
+    model_config = ConfigDict(extra="forbid")
 
     command_id: str
     x: float = Field(ge=0, le=1, allow_inf_nan=False)
     y: float = Field(ge=0, le=1, allow_inf_nan=False)
-    amount: int = Field(ge=1, le=50)
+    amount: StrictInt = Field(ge=1, le=50)
 
     @field_validator("x", "y", mode="before")
     @classmethod
