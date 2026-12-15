@@ -6,7 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 
-from postgres_shot_service import PostgresShotService, ShotRejected
+from postgres_shot_service import PostgresShotService, ShotConflict, ShotRejected
 
 
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
@@ -61,6 +61,21 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertEqual(cur.fetchone()[0], 107)
             cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
             self.assertEqual(cur.fetchone()[0], 2)
+
+    def test_reusing_command_id_with_different_payload_is_rejected(self):
+        command = str(uuid.uuid4())
+        first = self.service.fire(self.players[0], command, 0.2, 0.3, 4)
+        self.assertTrue(first["ok"])
+        with self.assertRaises(ShotConflict):
+            self.service.fire(self.players[0], command, 0.2, 0.3, 5)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 96)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
 
     def test_miss_still_charges_once_and_retry_does_not_charge_again(self):
         command = str(uuid.uuid4())
