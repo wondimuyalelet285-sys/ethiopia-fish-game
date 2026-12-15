@@ -2,11 +2,13 @@ name: PostgreSQL shot service tests
 
 on:
   push:
-    branches: [postgres-shot-service-prototype]
+    branches: [postgres-shot-service-prototype, postgres-world-tick-prototype]
   pull_request:
     branches: [postgres-ledger-foundation]
     paths:
       - "postgres_shot_service.py"
+      - "postgres_world_service.py"
+      - "tests/test_postgres_world_service.py"
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
       - ".github/workflows/postgres-shot-service.yml"
@@ -46,4 +48,4 @@ jobs:
       - name: Apply isolated test schema
         run: psql "$TEST_DATABASE_URL" -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
       - name: Run PostgreSQL transaction and concurrency tests
-        run: python -m unittest discover -s tests -p "test_postgres_shot_service.py" -v
+        run: python -m unittest discover -s tests -p "test_postgres_*_service.py" -v
