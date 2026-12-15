@@ -12,6 +12,8 @@ on:
       - "docs/STAGING_RUNTIME.md"
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
+      - "realtime_gateway.py"
+      - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
@@ -36,6 +38,8 @@ on:
       - "requirements-staging.txt"
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "realtime_client.js"
+      - "realtime_gateway.py"
+      - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_APP_FACTORY.md"
@@ -90,6 +94,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_staging_adapters.py" -v
       - name: Run isolated staging runtime tests
         run: python -m unittest discover -s tests -p "test_staging_runtime.py" -v
+      - name: Run authenticated realtime gateway tests
+        run: python -m unittest discover -s tests -p "test_realtime_gateway.py" -v
       - name: Run Redis ACL smoke-probe unit tests
         run: python -m unittest discover -s tests -p "test_redis_acl_smoke.py" -v
       - name: Run isolated staging launcher tests
