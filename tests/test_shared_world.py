@@ -1,0 +1,60 @@
+import unittest
+
+from shared_world import Fish, SharedWorld
+
+
+class SharedWorldTests(unittest.TestCase):
+    def setUp(self):
+        self.world = SharedWorld()
+        self.world.set_balance(101, 20)
+        self.world.set_balance(202, 20)
+        self.world.add_fish(Fish("fish-1", 10, 10, 1, 0, 3, 5))
+
+    def test_players_see_same_world(self):
+        first = self.world.snapshot()
+        self.assertEqual(first["world_id"], "ethiopia-public-ocean")
+        self.assertEqual(first["fish"][0]["entity_id"], "fish-1")
+        self.assertEqual(self.world.snapshot()["sequence"], first["sequence"])
+
+    def test_tick_moves_shared_fish_and_advances_sequence(self):
+        before = self.world.snapshot()["sequence"]
+        self.world.tick(0.5)
+        state = self.world.snapshot()
+        self.assertEqual(state["fish"][0]["x"], 10.5)
+        self.assertEqual(state["sequence"], before + 1)
+
+    def test_server_resolves_hit_and_consumes_fish_once(self):
+        result = self.world.fire(101, "shot-a", 10, 10, 2)
+        self.assertTrue(result.hit)
+        self.assertEqual(result.entity_id, "fish-1")
+        self.assertEqual(result.balance, 23)
+        self.assertEqual(self.world.snapshot()["fish"], [])
+
+        other = self.world.fire(202, "shot-b", 10, 10, 2)
+        self.assertFalse(other.hit)
+        self.assertEqual(other.reward, 0)
+
+    def test_duplicate_shot_is_idempotent(self):
+        first = self.world.fire(101, "retry-me", 10, 10, 2)
+        second = self.world.fire(101, "retry-me", 10, 10, 2)
+        self.assertEqual(first, second)
+        self.assertEqual(second.balance, 23)
+
+    def test_insufficient_balance_does_not_debit(self):
+        self.world.set_balance(303, 0)
+        result = self.world.fire(303, "no-coins", 10, 10, 1)
+        self.assertFalse(result.accepted)
+        self.assertEqual(result.balance, 0)
+        self.assertEqual(self.world.snapshot()["fish"][0]["entity_id"], "fish-1")
+
+    def test_rejects_invalid_amount(self):
+        with self.assertRaises(ValueError):
+            self.world.fire(101, "bad-amount", 10, 10, 51)
+
+    def test_fish_cannot_be_added_twice(self):
+        with self.assertRaises(ValueError):
+            self.world.add_fish(Fish("fish-1", 0, 0, 0, 0, 2, 1))
+
+
+if __name__ == "__main__":
+    unittest.main()
