@@ -14,6 +14,11 @@ ROLE_DATABASE_SETTINGS = {
     "world-tick": "WORLD_TICK_DATABASE_URL",
     "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
 }
+ROLE_REDIS_SETTINGS = {
+    "web": "WEB_REDIS_URL",
+    "world-tick": "WORLD_TICK_REDIS_URL",
+    "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
+}
 
 
 class PreflightError(ValueError):
@@ -37,19 +42,23 @@ def validate_staging_environment(
         raise PreflightError("An explicit role is required: web, world-tick, or outbox-worker")
 
     database_setting = ROLE_DATABASE_SETTINGS[role]
-    other_database_settings = [
-        setting for name, setting in ROLE_DATABASE_SETTINGS.items()
+    redis_setting = ROLE_REDIS_SETTINGS[role]
+    other_settings = [
+        setting
+        for mapping in (ROLE_DATABASE_SETTINGS, ROLE_REDIS_SETTINGS)
+        for name, setting in mapping.items()
         if name != role and values.get(setting, "").strip()
     ]
-    if values.get("DATABASE_URL", "").strip():
-        raise PreflightError("Shared DATABASE_URL is forbidden; use the role-specific database setting")
-    if other_database_settings:
-        raise PreflightError("This process must not receive another role's database credential")
+    forbidden_shared = ("DATABASE_URL", "REDIS_URL")
+    if any(values.get(setting, "").strip() for setting in forbidden_shared):
+        raise PreflightError("Shared DATABASE_URL/REDIS_URL is forbidden; use role-specific settings")
+    if other_settings:
+        raise PreflightError("This process must not receive another role's database or Redis credential")
 
     required = (
         "FISH_GAME_ENV",
         database_setting,
-        "REDIS_URL",
+        redis_setting,
         "TELEGRAM_BOT_TOKEN",
         "STAGING_PUBLIC_ORIGIN",
         "ALLOWED_ORIGINS",
@@ -74,7 +83,6 @@ def validate_staging_environment(
         or origin.fragment
     ):
         raise PreflightError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
-
     if origin.hostname.lower() == LIVE_HOST:
         raise PreflightError("Staging origin must not point to the live Render host")
 
@@ -89,13 +97,15 @@ def validate_staging_environment(
     if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
         raise PreflightError(f"{database_setting} must require TLS and contain exactly one secure sslmode")
 
-    redis = _parse_url(values["REDIS_URL"], "REDIS_URL")
+    redis = _parse_url(values[redis_setting], redis_setting)
     if redis.scheme != "rediss" or not redis.hostname:
-        raise PreflightError("REDIS_URL must use rediss:// with TLS")
+        raise PreflightError(f"{redis_setting} must use rediss:// with TLS")
+    if not redis.username or redis.username.lower() == "default" or not redis.password:
+        raise PreflightError(f"{redis_setting} must use a dedicated Redis ACL username and password")
 
     return [
         "Environment is explicitly staging.",
-        f"Database credential is scoped to the {role} role.",
+        f"PostgreSQL and Redis credentials are scoped to the {role} role.",
         "Staging origin is HTTPS and separate from the live host.",
         "Allowed WebSocket origin matches the staging origin exactly.",
         "PostgreSQL and Redis connection URLs require TLS.",
