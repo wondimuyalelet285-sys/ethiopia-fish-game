@@ -1,0 +1,95 @@
+"""Tests for the injected Redis shared-world broker adapter."""
+import asyncio
+import unittest
+
+from realtime_protocol import encode_world_event
+from redis_world_broker import RedisBrokerError, RedisWorldBroker
+
+
+class FakePubSub:
+    def __init__(self, messages):
+        self.messages = messages
+        self.subscribed = []
+        self.unsubscribed = []
+        self.closed = False
+
+    async def subscribe(self, channel):
+        self.subscribed.append(channel)
+
+    async def unsubscribe(self, channel):
+        self.unsubscribed.append(channel)
+
+    async def listen(self):
+        for message in self.messages:
+            yield message
+
+    async def aclose(self):
+        self.closed = True
+
+
+class FakeRedis:
+    def __init__(self, messages=()):
+        self.messages = list(messages)
+        self.published = []
+        self.pubsub_instance = None
+
+    async def publish(self, channel, payload):
+        self.published.append((channel, payload))
+        return 2
+
+    def pubsub(self):
+        self.pubsub_instance = FakePubSub(self.messages)
+        return self.pubsub_instance
+
+
+class RedisWorldBrokerTests(unittest.TestCase):
+    def test_publish_validates_event_and_routes_by_world(self):
+        async def run():
+            redis = FakeRedis()
+            broker = RedisWorldBroker(redis)
+            raw = encode_world_event("ethiopia-public-ocean", 8, "fish_moved", {"x": 0.2})
+            self.assertEqual(await broker.publish(raw), 2)
+            self.assertEqual(
+                redis.published,
+                [("ethiopia-fish:world:ethiopia-public-ocean", raw)],
+            )
+        asyncio.run(run())
+
+    def test_publish_rejects_invalid_world_before_redis(self):
+        async def run():
+            redis = FakeRedis()
+            broker = RedisWorldBroker(redis)
+            raw = encode_world_event("bad world id", 1, "snapshot", {})
+            with self.assertRaises(RedisBrokerError):
+                await broker.publish(raw)
+            self.assertEqual(redis.published, [])
+        asyncio.run(run())
+
+    def test_listen_filters_control_messages_and_closes_subscription(self):
+        async def run():
+            raw = encode_world_event("ocean", 4, "fish_moved", {"x": 0.4})
+            redis = FakeRedis([
+                {"type": "subscribe", "data": 1},
+                {"type": "message", "data": raw},
+            ])
+            broker = RedisWorldBroker(redis)
+            received = [item async for item in broker.listen("ocean")]
+            self.assertEqual(received, [raw])
+            self.assertEqual(redis.pubsub_instance.subscribed, ["ethiopia-fish:world:ocean"])
+            self.assertEqual(redis.pubsub_instance.unsubscribed, ["ethiopia-fish:world:ocean"])
+            self.assertTrue(redis.pubsub_instance.closed)
+        asyncio.run(run())
+
+    def test_listen_rejects_cross_world_message_and_still_closes(self):
+        async def run():
+            raw = encode_world_event("other", 4, "fish_moved", {"x": 0.4})
+            redis = FakeRedis([{"type": "message", "data": raw}])
+            broker = RedisWorldBroker(redis)
+            with self.assertRaises(RedisBrokerError):
+                _ = [item async for item in broker.listen("ocean")]
+            self.assertTrue(redis.pubsub_instance.closed)
+        asyncio.run(run())
+
+
+if __name__ == "__main__":
+    unittest.main()
