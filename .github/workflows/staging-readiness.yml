@@ -2,28 +2,34 @@ name: Staging readiness validation
 
 on:
   push:
-    branches: [staging-readiness-ci, staging-preflight-guard, staging-app-factory]
+    branches: [staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_PREFLIGHT.md"
       - "docs/STAGING_APP_FACTORY.md"
+      - "docs/STAGING_TELEGRAM_AUTH.md"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
       - "staging_app.py"
+      - "staging_telegram_auth.py"
       - "tests/test_staging_preflight.py"
       - "tests/test_staging_app.py"
+      - "tests/test_staging_telegram_auth.py"
   pull_request:
-    branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard]
+    branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory]
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_APP_FACTORY.md"
+      - "docs/STAGING_TELEGRAM_AUTH.md"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
       - "staging_app.py"
+      - "staging_telegram_auth.py"
       - "tests/test_staging_preflight.py"
       - "tests/test_staging_app.py"
+      - "tests/test_staging_telegram_auth.py"
 
 permissions:
   contents: read
@@ -42,11 +48,13 @@ jobs:
         run: python -m pip install -r requirements-staging.txt
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py
+          python -m compileall -q main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py
       - name: Run staging environment preflight tests
         run: python -m unittest discover -s tests -p "test_staging_preflight.py" -v
       - name: Run staging app factory isolation tests
         run: python -m unittest discover -s tests -p "test_staging_app.py" -v
+      - name: Run Telegram initData verifier tests
+        run: python -m unittest discover -s tests -p "test_staging_telegram_auth.py" -v
       - name: Verify staging safety gates are documented
         run: |
           python - <<'PY'
@@ -72,3 +80,4 @@ jobs:
                   raise SystemExit(f"Missing pinned staging dependency: {pin}")
           print("Staging safety documentation and pinned dependencies verified.")
           PY
+          
