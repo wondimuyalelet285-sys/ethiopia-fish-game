@@ -8,12 +8,13 @@ export function normalizeFishList(value) {
   return value.map((fish) => {
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
         typeof fish.fish_id !== "string" || !fish.fish_id ||
+        (fish.kind !== undefined && !entityKinds.has(fish.kind)) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
         fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
         fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0) {
       throw new TypeError("invalid_world_fish");
     }
-    return { ...fish };
+    return { ...fish, kind: fish.kind ?? "fish" };
   });
 }
 
@@ -44,7 +45,19 @@ export function clampShotAmount(value) {
   return Math.max(1, Math.min(50, amount));
 }
 
-const fishEmoji = (reward) => reward >= 50 ? "🐡" : reward >= 10 ? "🐠" : "🐟";
+const entityKinds = new Set(["fish", "golden_fish", "shark", "scorpion", "bomb"]);
+const entityEmoji = Object.freeze({
+  fish: "🐟",
+  golden_fish: "🐡",
+  shark: "🦈",
+  scorpion: "🦂",
+  bomb: "💣",
+});
+
+export function entityAppearance(kind) {
+  if (!entityKinds.has(kind)) throw new TypeError("invalid_entity_type");
+  return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
+}
 
 export function startStagingFishArcade({
   root = document,
@@ -129,12 +142,14 @@ export function startStagingFishArcade({
       ctx.textBaseline = "middle";
       ctx.shadowColor = "rgba(0,0,0,.35)";
       ctx.shadowBlur = 8;
-      ctx.fillText(fishEmoji(item.reward), 0, 0);
+      ctx.fillText(entityAppearance(item.kind).emoji, 0, 0);
       ctx.restore();
       ctx.font = "12px system-ui";
       ctx.textAlign = "center";
       ctx.fillStyle = "#fff4c7";
-      ctx.fillText(`+${item.reward}`, x, y + 30);
+      if (!entityAppearance(item.kind).isHazard) {
+        ctx.fillText(`+${item.reward}`, x, y + 30);
+      }
     }
     ctx.font = "42px system-ui";
     ctx.textAlign = "center";
