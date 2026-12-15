@@ -62,6 +62,20 @@ class PostgresShotServiceTests(unittest.TestCase):
             cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s", (self.players[0], command))
             self.assertEqual(cur.fetchone()[0], 2)
 
+
+    def test_banned_player_cannot_fire_or_spend_coins(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE players SET banned=TRUE WHERE user_id=%s", (self.players[0],))
+        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "player_banned")
+        self.assertEqual(result["coins"], 100)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 100)
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 0)
+
     def test_insufficient_balance_is_recorded_without_mutation(self):
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("UPDATE coin_accounts SET balance=2 WHERE user_id=%s", (self.players[0],))
