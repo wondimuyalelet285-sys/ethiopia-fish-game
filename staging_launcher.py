@@ -13,12 +13,16 @@ from staging_adapters import (
     create_staging_postgres_pool,
     create_staging_redis_broker,
 )
-from staging_preflight import PreflightError, validate_staging_environment
+from staging_preflight import (
+    PreflightError,
+    ROLE_DATABASE_SETTINGS,
+    validate_staging_environment,
+)
 from staging_runtime import create_staging_runtime_app
 from staging_telegram_auth import verify_telegram_init_data
 
 
-PROCESS_ROLES = ("web", "world-tick", "outbox-worker")
+PROCESS_ROLES = tuple(ROLE_DATABASE_SETTINGS)
 
 
 def create_app(
@@ -28,14 +32,14 @@ def create_app(
     pool_factory: Any = create_staging_postgres_pool,
     broker_factory: Any = create_staging_redis_broker,
 ):
-    """Construct the isolated staging app for one explicitly assigned role."""
+    """Construct the isolated staging app with only this role's DB credential."""
     values = os.environ if env is None else env
     if role not in PROCESS_ROLES:
         raise ValueError("role must be web, world-tick, or outbox-worker")
 
     # Fail closed before constructing any infrastructure clients.
-    validate_staging_environment(values)
-    database_url = values["DATABASE_URL"]
+    validate_staging_environment(values, role=role)
+    database_url = values[ROLE_DATABASE_SETTINGS[role]]
     redis_url = values["REDIS_URL"]
     bot_token = values["TELEGRAM_BOT_TOKEN"]
     origin = values["STAGING_PUBLIC_ORIGIN"].strip()
@@ -44,8 +48,6 @@ def create_app(
     try:
         broker = broker_factory(redis_url)
     except Exception:
-        # Pool construction is unopened; still close its local resources if
-        # the adapter exposes close(), without ever opening a connection.
         close = getattr(pool, "close", None)
         if callable(close):
             close()
@@ -80,12 +82,11 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        checks = validate_staging_environment()
+        checks = validate_staging_environment(role=args.role)
     except PreflightError as exc:
         print(f"STAGING LAUNCH BLOCKED: {exc}")
         return 2
 
-    # Do not print URLs, tokens, credentials, or any environment values.
     print(f"Starting isolated staging role: {args.role}")
     for check in checks:
         print(f"- {check}")
