@@ -23,6 +23,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
 
     def tearDown(self):
         with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
 
@@ -43,6 +44,15 @@ class PostgresWorldServiceTests(unittest.TestCase):
         result = self.service.tick(1.0)
         self.assertEqual(result["moved_fish"], 2)
         self.assertEqual(result["sequence"], 1)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT event_type, payload FROM world_event_outbox WHERE world_id=%s",
+                (self.world,),
+            )
+            event_type, payload = cur.fetchone()
+            self.assertEqual(event_type, "fish_moved")
+            self.assertEqual(payload["dt"], 1.0)
+            self.assertEqual(payload["moved_fish"], 2)
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 2)
         for fish in state["fish"]:

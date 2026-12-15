@@ -1,0 +1,113 @@
+"""Integration tests for durable PostgreSQL outbox delivery."""
+import asyncio
+import os
+import unittest
+import uuid
+
+import psycopg
+
+from postgres_outbox_dispatcher import PostgresOutboxDispatcher
+from realtime_protocol import decode_world_event
+
+DATABASE_URL = os.getenv("TEST_DATABASE_URL")
+
+
+@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
+class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        self.world = "outbox-test-" + str(uuid.uuid4())
+        self.event_id = str(uuid.uuid4())
+        self.connect = lambda: psycopg.connect(DATABASE_URL)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("INSERT INTO game_worlds(world_id) VALUES (%s)", (self.world,))
+            cur.execute(
+                """INSERT INTO world_event_outbox
+                   (event_id, world_id, sequence, event_type, payload)
+                   VALUES (%s, %s, 1, 'shot_resolved', %s::jsonb)""",
+                (self.event_id, self.world, '{"hit":true,"amount":3,"reward":8,"fish_id":null}'),
+            )
+
+    def tearDown(self):
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
+            cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
+
+    async def test_dispatch_publishes_versioned_event_and_acknowledges(self):
+        received = []
+
+        async def publish(raw):
+            received.append(decode_world_event(raw))
+
+        dispatcher = PostgresOutboxDispatcher(self.connect, publish)
+        result = await dispatcher.dispatch_once()
+        self.assertEqual(result, {"claimed": 1, "published": 1, "failed": 0})
+        self.assertEqual(received[0]["world_id"], self.world)
+        self.assertEqual(received[0]["sequence"], 1)
+        self.assertEqual(received[0]["type"], "shot_resolved")
+        self.assertTrue(received[0]["payload"]["hit"])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT published_at, attempts, lease_until FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            published_at, attempts, lease_until = cur.fetchone()
+        self.assertIsNotNone(published_at)
+        self.assertEqual(attempts, 1)
+        self.assertIsNone(lease_until)
+
+    async def test_concurrent_dispatchers_do_not_claim_same_row(self):
+        received = []
+
+        async def publish(raw):
+            await asyncio.sleep(0.05)
+            received.append(decode_world_event(raw))
+
+        first, second = await asyncio.gather(
+            PostgresOutboxDispatcher(self.connect, publish).dispatch_once(),
+            PostgresOutboxDispatcher(self.connect, publish).dispatch_once(),
+        )
+        self.assertEqual(first["published"] + second["published"], 1)
+        self.assertEqual(len(received), 1)
+
+    async def test_failed_publish_is_retried_without_losing_event(self):
+        async def fail_publish(raw):
+            raise ConnectionError("do not persist arbitrary exception text")
+
+        failed = PostgresOutboxDispatcher(self.connect, fail_publish)
+        result = await failed.dispatch_once()
+        self.assertEqual(result, {"claimed": 1, "published": 0, "failed": 1})
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT published_at, attempts, lease_until, last_error FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            published_at, attempts, lease_until, last_error = cur.fetchone()
+            cur.execute(
+                "UPDATE world_event_outbox SET available_at=NOW()-INTERVAL '1 second' WHERE event_id=%s",
+                (self.event_id,),
+            )
+        self.assertIsNone(published_at)
+        self.assertEqual(attempts, 1)
+        self.assertIsNone(lease_until)
+        self.assertEqual(last_error, "ConnectionError")
+
+        delivered = []
+
+        async def succeed(raw):
+            delivered.append(decode_world_event(raw))
+
+        retried = await PostgresOutboxDispatcher(self.connect, succeed).dispatch_once()
+        self.assertEqual(retried, {"claimed": 1, "published": 1, "failed": 0})
+        self.assertEqual(len(delivered), 1)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT published_at, attempts FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            published_at, attempts = cur.fetchone()
+        self.assertIsNotNone(published_at)
+        self.assertEqual(attempts, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

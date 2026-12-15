@@ -5,7 +5,9 @@ updates are committed atomically; snapshots use one repeatable-read view.
 """
 from __future__ import annotations
 
+import json
 import math
+import uuid
 from typing import Any, Callable
 
 
@@ -52,9 +54,28 @@ class PostgresWorldService:
                 row = cur.fetchone()
                 if row is None:
                     raise LookupError("shared world is not initialized")
+                sequence = int(row[0])
+                # Fish move deterministically from their persisted velocities;
+                # clients can apply dt locally without a huge per-fish payload.
+                cur.execute(
+                    """
+                    INSERT INTO world_event_outbox
+                        (event_id, world_id, sequence, event_type, payload)
+                    VALUES (%s, %s, %s, 'fish_moved', %s::jsonb)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        self.world_id,
+                        sequence,
+                        json.dumps(
+                            {"dt": float(dt), "moved_fish": int(moved)},
+                            separators=(",", ":"),
+                        ),
+                    ),
+                )
                 return {
                     "world_id": self.world_id,
-                    "sequence": int(row[0]),
+                    "sequence": sequence,
                     "moved_fish": moved,
                 }
 
