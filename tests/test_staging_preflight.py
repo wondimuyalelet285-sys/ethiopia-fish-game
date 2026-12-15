@@ -4,15 +4,20 @@ from staging_preflight import PreflightError, validate_staging_environment
 
 
 def valid_env(role="web"):
-    setting = {
+    db_setting = {
         "web": "WEB_DATABASE_URL",
         "world-tick": "WORLD_TICK_DATABASE_URL",
         "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
     }[role]
+    redis_setting = {
+        "web": "WEB_REDIS_URL",
+        "world-tick": "WORLD_TICK_REDIS_URL",
+        "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
+    }[role]
     return {
         "FISH_GAME_ENV": "staging",
-        setting: "postgresql://role_user:secret@db.example.test/game?sslmode=require",
-        "REDIS_URL": "rediss://:secret@redis.example.test:6379/0",
+        db_setting: "postgresql://role_user:secret@db.example.test/game?sslmode=require",
+        redis_setting: f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0",
         "TELEGRAM_BOT_TOKEN": "123456:secret",
         "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
         "ALLOWED_ORIGINS": "https://fish-staging.example.test",
@@ -20,7 +25,7 @@ def valid_env(role="web"):
 
 
 class StagingPreflightTests(unittest.TestCase):
-    def test_accepts_isolated_tls_configuration_for_each_role(self):
+    def test_accepts_role_scoped_tls_credentials(self):
         for role in ("web", "world-tick", "outbox-worker"):
             with self.subTest(role=role):
                 self.assertEqual(len(validate_staging_environment(valid_env(role), role=role)), 6)
@@ -35,17 +40,36 @@ class StagingPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightError, "WEB_DATABASE_URL"):
             validate_staging_environment(env, role="web")
 
-    def test_rejects_shared_database_url(self):
+    def test_rejects_missing_role_redis_secret(self):
         env = valid_env()
-        env["DATABASE_URL"] = env["WEB_DATABASE_URL"]
-        with self.assertRaisesRegex(PreflightError, "Shared DATABASE_URL is forbidden"):
+        del env["WEB_REDIS_URL"]
+        with self.assertRaisesRegex(PreflightError, "WEB_REDIS_URL"):
             validate_staging_environment(env, role="web")
 
-    def test_rejects_another_roles_database_credential(self):
-        env = valid_env()
-        env["WORLD_TICK_DATABASE_URL"] = "postgresql://tick:secret@db.example.test/game?sslmode=require"
-        with self.assertRaisesRegex(PreflightError, "another role"):
-            validate_staging_environment(env, role="web")
+    def test_rejects_shared_database_or_redis_urls(self):
+        for setting in ("DATABASE_URL", "REDIS_URL"):
+            env = valid_env()
+            env[setting] = "rediss://user:secret@redis.example.test:6379/0"
+            with self.subTest(setting=setting), self.assertRaisesRegex(PreflightError, "Shared"):
+                validate_staging_environment(env, role="web")
+
+    def test_rejects_another_roles_database_or_redis_credential(self):
+        for setting in ("WORLD_TICK_DATABASE_URL", "OUTBOX_WORKER_REDIS_URL"):
+            env = valid_env()
+            env[setting] = "credential-present"
+            with self.subTest(setting=setting), self.assertRaisesRegex(PreflightError, "another role"):
+                validate_staging_environment(env, role="web")
+
+    def test_rejects_default_or_missing_redis_acl_identity(self):
+        for url in (
+            "rediss://:secret@redis.example.test:6379/0",
+            "rediss://default:secret@redis.example.test:6379/0",
+            "rediss://user@redis.example.test:6379/0",
+        ):
+            env = valid_env()
+            env["WEB_REDIS_URL"] = url
+            with self.subTest(url=url), self.assertRaisesRegex(PreflightError, "ACL username and password"):
+                validate_staging_environment(env, role="web")
 
     def test_rejects_missing_required_secret(self):
         env = valid_env()
@@ -74,7 +98,7 @@ class StagingPreflightTests(unittest.TestCase):
 
     def test_rejects_plaintext_redis(self):
         env = valid_env()
-        env["REDIS_URL"] = "redis://redis.example.test:6379/0"
+        env["WEB_REDIS_URL"] = "redis://web:secret@redis.example.test:6379/0"
         with self.assertRaisesRegex(PreflightError, "rediss"):
             validate_staging_environment(env, role="web")
 
