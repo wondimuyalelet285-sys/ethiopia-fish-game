@@ -9,6 +9,8 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
+from fastapi import FastAPI
+
 from postgres_outbox_dispatcher import PostgresOutboxDispatcher
 from postgres_outbox_worker import PostgresOutboxWorker
 from postgres_world_service import PostgresWorldService
@@ -26,6 +28,7 @@ def create_staging_runtime_app(
     tick_interval: float = 0.25,
     run_world_tick: bool = False,
     run_outbox_worker: bool = False,
+    enable_gateway: bool = True,
 ):
     """Wire already-created staging adapters and own their startup/shutdown.
 
@@ -52,15 +55,22 @@ def create_staging_runtime_app(
         broker.publish,
     )
     worker = PostgresOutboxWorker(dispatcher)
-    app = create_staging_app(
-        broker=broker,
-        snapshot_loader=lambda: repository.load_snapshot(),
-        verify_init_data=verify_init_data,
-        player_is_banned=lambda user_id: repository.player_is_banned(user_id),
-        allowed_origins=allowed_origins,
-        env=env,
-        world_id=world_id,
-    )
+    if enable_gateway:
+        app = create_staging_app(
+            broker=broker,
+            snapshot_loader=lambda: repository.load_snapshot(),
+            verify_init_data=verify_init_data,
+            player_is_banned=lambda user_id: repository.player_is_banned(user_id),
+            allowed_origins=allowed_origins,
+            env=env,
+            world_id=world_id,
+        )
+    else:
+        # Worker-only processes must not expose the WebSocket gateway. Their
+        # database and Redis ACLs intentionally lack the web role permissions.
+        app = FastAPI(title="Ethiopia Fish Game — private staging worker")
+        app.state.fish_game_environment = "staging"
+        app.state.staging_process_role = "worker"
 
     @asynccontextmanager
     async def lifespan(_app):
