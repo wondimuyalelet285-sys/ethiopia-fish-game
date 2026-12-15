@@ -1,6 +1,6 @@
 """Effective privilege checks for the PostgreSQL staging group roles.
 
-Run after migrations 001, 002, and 003 against a disposable PostgreSQL DB.
+Run after migrations 001 through 004 against a disposable PostgreSQL DB.
 The CI connection is a superuser so it can SET ROLE without provisioning
 login credentials. Production operators must additionally test real logins.
 """
@@ -49,6 +49,25 @@ ROLES = {
             "world_fish": ("SELECT", "UPDATE"),
             "coin_ledger": ("SELECT", "INSERT", "UPDATE", "DELETE"),
             "world_event_outbox": ("INSERT", "DELETE"),
+        },
+    },
+    "fish_shot_runtime": {
+        "allow": {
+            "players": ("SELECT",),
+            "coin_accounts": ("SELECT", "UPDATE"),
+            "game_worlds": ("SELECT", "UPDATE"),
+            "world_fish": ("SELECT", "DELETE"),
+            "shot_commands": ("INSERT", "UPDATE"),
+            "coin_ledger": ("INSERT",),
+            "world_event_outbox": ("INSERT",),
+        },
+        "deny": {
+            "players": ("INSERT", "UPDATE", "DELETE"),
+            "coin_accounts": ("INSERT", "DELETE"),
+            "coin_ledger": ("UPDATE", "DELETE", "TRUNCATE"),
+            "world_fish": ("INSERT", "UPDATE"),
+            "shot_commands": ("SELECT", "DELETE"),
+            "world_event_outbox": ("SELECT", "UPDATE", "DELETE"),
         },
     },
 }
