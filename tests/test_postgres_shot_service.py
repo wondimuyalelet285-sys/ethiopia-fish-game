@@ -39,7 +39,7 @@ class PostgresShotServiceTests(unittest.TestCase):
             cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
 
-    def add_fish(self, reward=12):
+    def add_fish(self, reward=12, entity_type="fish"):
         fish_id = uuid.uuid4()
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
@@ -70,6 +70,24 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertEqual(event_type, "shot_resolved")
             self.assertTrue(payload["hit"])
             self.assertNotIn("coins", payload)
+
+
+    def test_hazard_hit_consumes_entity_without_awarding_virtual_coins(self):
+        self.add_fish(reward=0, entity_type="shark")
+        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3)
+        self.assertTrue(result["hit"])
+        self.assertEqual(result["entity_type"], "shark")
+        self.assertEqual(result["reward"], 0)
+        self.assertEqual(result["coins"], 97)
+
+    def test_database_rejects_coin_reward_for_hazards(self):
+        with self.assertRaises(psycopg.errors.CheckViolation):
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward,entity_type)
+                       VALUES (%s,%s,0.5,0.5,0,0,0.08,5,'bomb')""",
+                    (self.world, uuid.uuid4()),
+                )
 
     def test_miss_still_charges_once_and_retry_does_not_charge_again(self):
         command = str(uuid.uuid4())
