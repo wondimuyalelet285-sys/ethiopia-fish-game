@@ -11,11 +11,13 @@ on:
       - "realtime_protocol.py"
       - "realtime_fanout.py"
       - "redis_world_broker.py"
+      - "realtime_gateway.py"
       - "tests/test_postgres_world_service.py"
       - "tests/test_realtime_protocol.py"
       - "tests/test_realtime_fanout.py"
       - "tests/test_redis_world_broker.py"
       - "tests/test_redis_world_broker_integration.py"
+      - "tests/test_realtime_gateway.py"
       - "migrations/postgres/**"
       - "tests/test_postgres_shot_service.py"
       - ".github/workflows/postgres-shot-service.yml"
@@ -72,3 +74,4 @@ jobs:
           python -m unittest discover -s tests -p "test_realtime_fanout.py" -v
           python -m unittest discover -s tests -p "test_redis_world_broker.py" -v
           python -m unittest discover -s tests -p "test_redis_world_broker_integration.py" -v
+          python -m unittest discover -s tests -p "test_realtime_gateway.py" -v
