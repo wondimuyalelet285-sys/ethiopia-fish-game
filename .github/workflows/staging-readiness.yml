@@ -18,9 +18,12 @@ on:
     paths:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
+      - "docs/STAGING_APP_FACTORY.md"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
+      - "staging_app.py"
       - "tests/test_staging_preflight.py"
+      - "tests/test_staging_app.py"
 
 permissions:
   contents: read
