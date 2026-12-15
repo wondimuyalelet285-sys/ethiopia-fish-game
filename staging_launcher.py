@@ -21,6 +21,7 @@ from staging_preflight import (
 )
 from staging_runtime import create_staging_runtime_app
 from staging_telegram_auth import verify_telegram_init_data
+from shot_command_runtime import create_shot_command_app
 
 
 PROCESS_ROLES = tuple(ROLE_DATABASE_SETTINGS)
@@ -36,15 +37,29 @@ def create_app(
     """Construct the isolated staging app with only this role's credentials."""
     values = os.environ if env is None else env
     if role not in PROCESS_ROLES:
-        raise ValueError("role must be web, world-tick, or outbox-worker")
+        raise ValueError("role must be web, world-tick, outbox-worker, or shot-command")
 
     validate_staging_environment(values, role=role)
     database_url = values[ROLE_DATABASE_SETTINGS[role]]
-    redis_url = values[ROLE_REDIS_SETTINGS[role]]
     bot_token = values["TELEGRAM_BOT_TOKEN"]
     origin = values["STAGING_PUBLIC_ORIGIN"].strip()
 
     pool = pool_factory(database_url)
+    if role == "shot-command":
+        verifier = lambda init_data: verify_telegram_init_data(init_data, bot_token)
+        try:
+            return create_shot_command_app(
+                pool=pool,
+                verify_init_data=verifier,
+                allowed_origins=(origin,),
+            )
+        except Exception:
+            close_pool = getattr(pool, "close", None)
+            if callable(close_pool):
+                close_pool()
+            raise
+
+    redis_url = values[ROLE_REDIS_SETTINGS[role]]
     try:
         broker = broker_factory(redis_url)
     except Exception:
