@@ -46,7 +46,11 @@ def check_role(role, url):
                 pubsub.close()
             must_be_denied("web PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
         elif role == "world-tick":
-            must_be_denied("world-tick SUBSCRIBE", lambda: client.subscribe(CHANNEL))
+            pubsub = client.pubsub()
+            try:
+                must_be_denied("world-tick SUBSCRIBE", lambda: pubsub.subscribe(CHANNEL))
+            finally:
+                pubsub.close()
             must_be_denied("world-tick PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
         elif role == "outbox-worker":
             if client.publish(CHANNEL, b"probe") < 0:
