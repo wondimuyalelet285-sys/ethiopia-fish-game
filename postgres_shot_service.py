@@ -179,6 +179,29 @@ class PostgresShotService:
                     "sequence": int(seq[0]),
                     "fish_id": str(fish[0]) if fish else None,
                 }
+                # Persist the public world event in the same transaction as
+                # fish consumption, ledger updates, balance, and sequence.
+                cur.execute(
+                    """
+                    INSERT INTO world_event_outbox
+                        (event_id, world_id, sequence, event_type, payload)
+                    VALUES (%s, %s, %s, 'shot_resolved', %s::jsonb)
+                    """,
+                    (
+                        str(uuid.uuid4()),
+                        self.world_id,
+                        int(seq[0]),
+                        json.dumps(
+                            {
+                                "hit": hit,
+                                "amount": amount,
+                                "reward": reward,
+                                "fish_id": str(fish[0]) if fish else None,
+                            },
+                            separators=(",", ":"),
+                        ),
+                    ),
+                )
                 self._save_result(cur, player_id, command_uuid, result)
                 return result
 
