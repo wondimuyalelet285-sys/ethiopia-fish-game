@@ -114,7 +114,7 @@ jobs:
                   raise SystemExit(f"Missing runtime safety documentation: {phrase}")
 
           launcher_doc = Path("docs/STAGING_LAUNCHER.md").read_text(encoding="utf-8")
-          for phrase in ("--role web", "--role world-tick", "--role outbox-worker", "private", "not deployed"):
+          for phrase in ("--role web", "--role world-tick", "--role outbox-worker", "private", "not deployed", "Do not paste secret values"):
               if phrase.casefold() not in launcher_doc.casefold():
                   raise SystemExit(f"Missing launcher safety documentation: {phrase}")
 
