@@ -1,0 +1,5 @@
+# Optional dependencies for the isolated PostgreSQL/Redis staging prototype.
+# Install only in a dedicated staging environment, not the live Render demo.
+-r requirements.txt
+psycopg[binary]==3.2.3
+redis==5.2.1
