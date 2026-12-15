@@ -8,8 +8,9 @@ production changes, a merge, or a Render deployment.
 - [ ] Create a separate staging project/environment; do not reuse the live Render
       service, production database, production Redis, or production bot token.
 - [ ] Keep the current live virtual-coin demo unchanged.
-- [ ] Select a hosting setup that supports one public HTTPS web gateway and two
-      private worker processes. If private workers are unavailable, stop here.
+- [ ] Select a hosting setup that supports a public HTTPS WebSocket gateway, a
+      public HTTPS shot-command API, and two private worker processes. If the
+      provider cannot isolate the private workers, stop here.
 - [ ] Record the staging owner, region, provider, backup policy, and recovery
       contact before creating resources.
 - [ ] Do not put credentials in GitHub, chat, source files, screenshots, or logs.
