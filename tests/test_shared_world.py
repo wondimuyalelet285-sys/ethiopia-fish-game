@@ -17,6 +17,14 @@ class SharedWorldTests(unittest.TestCase):
         self.assertEqual(first["fish"][0]["entity_id"], "fish-1")
         self.assertEqual(self.world.snapshot()["sequence"], first["sequence"])
 
+    def test_added_fish_is_not_mutable_through_original_reference(self):
+        fish = Fish("protected-fish", 4, 5, 1, 0, 2, 7)
+        self.world.add_fish(fish)
+        fish.x = 999
+        state = self.world.snapshot()
+        protected = next(item for item in state["fish"] if item["entity_id"] == "protected-fish")
+        self.assertEqual(protected["x"], 4)
+
     def test_tick_moves_shared_fish_and_advances_sequence(self):
         before = self.world.snapshot()["sequence"]
         self.world.tick(0.5)
