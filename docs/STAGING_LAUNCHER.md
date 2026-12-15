@@ -14,10 +14,12 @@ credential, matching its role:
 | Web gateway | `WEB_DATABASE_URL` | `WEB_REDIS_URL` |
 | Authoritative world tick | `WORLD_TICK_DATABASE_URL` | `WORLD_TICK_REDIS_URL` |
 | Transactional outbox publisher | `OUTBOX_WORKER_DATABASE_URL` | `OUTBOX_WORKER_REDIS_URL` |
+| Shot command API | `SHOT_COMMAND_DATABASE_URL` | Not required |
 
 Every database URL must use PostgreSQL with `sslmode=require` or stronger.
 Every Redis URL must use `rediss://username:password@host:port/db` with a
-dedicated, non-default Redis ACL username and password. Do not set generic
+dedicated, non-default Redis ACL username and password. The shot-command API
+uses PostgreSQL only and must not receive any Redis credential. Do not set generic
 `DATABASE_URL` or `REDIS_URL`; the launcher rejects them. It also rejects
 credentials belonging to another process role.
 
@@ -75,11 +77,18 @@ staging processes:
 - Web gateway: `python staging_launcher.py --role web`
 - Authoritative world tick: `python staging_launcher.py --role world-tick`
 - Transactional outbox publisher: `python staging_launcher.py --role outbox-worker`
+- Shot command API: `python staging_launcher.py --role shot-command`
 
-Migration 004 also defines `fish_shot_runtime` for the future shot-command
-service. It is not yet wired into this launcher or a FastAPI command endpoint;
-do not provision a login credential or expose a shot endpoint until that
-integration is implemented and reviewed.
+Migration 004 defines `fish_shot_runtime` for the shot-command service. The
+isolated launcher now supports `python staging_launcher.py --role shot-command`
+using only `SHOT_COMMAND_DATABASE_URL` and the staging bot token. This process
+verifies Telegram Web App initData on every `POST /api/shoot`, derives the player
+ID only from the verified Telegram payload, enforces the exact staging Origin,
+and accepts only a command UUID, normalized coordinates, and a 1–50 virtual-coin
+shot amount. The service is staging-only and is not connected to the live app.
+The operator must provision a login role that is a member of
+`fish_shot_runtime`, apply migrations 001–004 in staging, and test the actual
+credential before startup.
 
 The standalone preflight command also requires an explicit role, for example
 `python staging_preflight.py --role web`.
@@ -87,8 +96,10 @@ The standalone preflight command also requires an explicit role, for example
 Only the world-tick process enables `run_world_tick`; only the outbox process
 enables `run_outbox_worker`. The web gateway enables neither. Do not run two
 world-tick processes: this prototype has no distributed leader election.
-The two worker services must be private/internal services with no public
-traffic. Only the web gateway should receive public HTTPS/WebSocket traffic.
+The world-tick and outbox services must be private/internal services with no
+public traffic. The shot-command API accepts public HTTPS POST traffic from the
+exact staging frontend origin only; it must be protected by TLS and provider
+request limits. Only the web gateway receives WebSocket traffic.
 If the hosting provider cannot isolate worker services, do not deploy this
 launcher there until an appropriate process supervisor/worker design exists.
 
@@ -109,9 +120,10 @@ set before starting any staging process.
 
 The launcher does not provision cloud resources, apply SQL migrations, create
 database roles or Redis ACL users, seed the shared world, or deploy itself.
-Before first startup, an operator must review and apply migrations 001, 002, 003,
-and 004 to the dedicated staging database, create least-privilege database roles and
-Redis ACL users, seed the initial world row and fish, and verify backup/restore.
+Before first startup, an operator must review and apply migrations 001–004 to
+the dedicated staging database, create least-privilege database login roles
+and Redis ACL users, make the shot-command login a member of
+`fish_shot_runtime`, seed the initial world row and fish, and verify backup/restore.
 Use staging-only bot token and infrastructure. Do not point it at the live
 Render service or production data.
 
