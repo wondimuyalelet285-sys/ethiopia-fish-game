@@ -62,6 +62,18 @@ class StagingPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightError, "bare HTTPS origin"):
             validate_staging_environment(env)
 
+    def test_rejects_malformed_origin_url_without_traceback(self):
+        env = valid_env()
+        env["STAGING_PUBLIC_ORIGIN"] = "https://[broken"
+        with self.assertRaisesRegex(PreflightError, "STAGING_PUBLIC_ORIGIN is not a valid URL"):
+            validate_staging_environment(env)
+
+    def test_rejects_malformed_database_url_without_traceback(self):
+        env = valid_env()
+        env["DATABASE_URL"] = "postgresql://[broken/db?sslmode=require"
+        with self.assertRaisesRegex(PreflightError, "DATABASE_URL is not a valid URL"):
+            validate_staging_environment(env)
+
 
 if __name__ == "__main__":
     unittest.main()
