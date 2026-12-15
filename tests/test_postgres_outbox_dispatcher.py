@@ -69,6 +69,46 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(first["published"] + second["published"], 1)
         self.assertEqual(len(received), 1)
 
+    async def test_later_sequence_waits_for_earlier_leased_event(self):
+        later_event_id = str(uuid.uuid4())
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """INSERT INTO world_event_outbox
+                   (event_id, world_id, sequence, event_type, payload)
+                   VALUES (%s, %s, 2, 'fish_moved', %s::jsonb)""",
+                (later_event_id, self.world, '{"dt":0.1,"moved_fish":1}'),
+            )
+            # Simulate another worker holding sequence 1. Sequence 2 must not
+            # bypass it, even though sequence 2 itself is available.
+            cur.execute(
+                """UPDATE world_event_outbox
+                   SET lease_until=NOW()+INTERVAL '20 seconds'
+                   WHERE event_id=%s""",
+                (self.event_id,),
+            )
+
+        received = []
+
+        async def publish(raw):
+            received.append(decode_world_event(raw))
+
+        dispatcher = PostgresOutboxDispatcher(self.connect, publish)
+        blocked = await dispatcher.dispatch_once()
+        self.assertEqual(blocked, {"claimed": 0, "published": 0, "failed": 0})
+        self.assertEqual(received, [])
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """UPDATE world_event_outbox
+                   SET published_at=NOW(), lease_until=NULL
+                   WHERE event_id=%s""",
+                (self.event_id,),
+            )
+
+        delivered = await dispatcher.dispatch_once()
+        self.assertEqual(delivered, {"claimed": 1, "published": 1, "failed": 0})
+        self.assertEqual([event["sequence"] for event in received], [2])
+
     async def test_failed_publish_is_retried_without_losing_event(self):
         async def fail_publish(raw):
             raise ConnectionError("do not persist arbitrary exception text")
