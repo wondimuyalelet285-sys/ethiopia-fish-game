@@ -8,25 +8,28 @@ def valid_env(role="web"):
         "web": "WEB_DATABASE_URL",
         "world-tick": "WORLD_TICK_DATABASE_URL",
         "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
+        "shot-command": "SHOT_COMMAND_DATABASE_URL",
     }[role]
     redis_setting = {
         "web": "WEB_REDIS_URL",
         "world-tick": "WORLD_TICK_REDIS_URL",
         "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
-    }[role]
-    return {
+    }.get(role)
+    env = {
         "FISH_GAME_ENV": "staging",
         db_setting: "postgresql://role_user:secret@db.example.test/game?sslmode=require",
-        redis_setting: f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0",
         "TELEGRAM_BOT_TOKEN": "123456:secret",
         "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
         "ALLOWED_ORIGINS": "https://fish-staging.example.test",
     }
+    if redis_setting:
+        env[redis_setting] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
+    return env
 
 
 class StagingPreflightTests(unittest.TestCase):
     def test_accepts_role_scoped_tls_credentials(self):
-        for role in ("web", "world-tick", "outbox-worker"):
+        for role in ("web", "world-tick", "outbox-worker", "shot-command"):
             with self.subTest(role=role):
                 self.assertEqual(len(validate_staging_environment(valid_env(role), role=role)), 6)
 
