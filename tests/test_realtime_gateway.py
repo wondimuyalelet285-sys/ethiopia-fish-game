@@ -61,11 +61,11 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
         return TestClient(app)
 
     def test_rejects_unlisted_origin_before_accept(self):
-        with self.make_client().websocket_connect(
-            "/ws/world", headers={"origin": "https://evil.example"}
-        ) as websocket:
-            with self.assertRaises(WebSocketDisconnect) as caught:
-                websocket.receive_text()
+        with self.assertRaises(WebSocketDisconnect) as caught:
+            with self.make_client().websocket_connect(
+                "/ws/world", headers={"origin": "https://evil.example"}
+            ):
+                self.fail("unlisted Origin must be rejected before accept")
         self.assertEqual(caught.exception.code, 1008)
 
     def test_authenticates_sends_snapshot_and_answers_ping(self):
