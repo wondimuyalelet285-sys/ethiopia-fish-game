@@ -64,7 +64,7 @@ The ledger must remain append-only for runtime roles: grant `SELECT` and
 ownership and migration privileges separate from all runtime credentials.
 Do not grant broad schema/table privileges to `PUBLIC`. Verify actual grants
 with PostgreSQL catalog queries and negative permission tests for every role.
-The future shot-command role is not currently wired into the staging launcher. Migration `003_runtime_roles.sql` creates non-login group roles and grants the Web, World Tick, and Outbox Worker permissions above. Provision separate login roles in the staging secret manager and grant each login role membership in exactly one matching group role; do not give login roles direct table grants. CI checks effective allow/deny privileges with `SET ROLE` against disposable PostgreSQL, but operators must repeat the checks using actual staging login credentials.
+The future shot-command role is not currently wired into the staging launcher. Migration `003_runtime_roles.sql` creates non-login group roles and grants the Web, World Tick, and Outbox Worker permissions above. Provision distinct login roles in the staging secret manager and grant each login role membership in exactly one matching group role; do not give login roles direct table grants. CI checks effective allow/deny privileges with `SET ROLE` against disposable PostgreSQL, but operators must repeat the checks using actual staging login credentials.
 
 ## Next implementation steps
 
