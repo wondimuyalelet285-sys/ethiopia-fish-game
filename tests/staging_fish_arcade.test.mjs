@@ -4,6 +4,7 @@ import {
   normalizeFishList,
   applyWorldEvent,
   clampShotAmount,
+  entityAppearance,
 } from "../staging_fish_arcade.js";
 
 test("normalizes authoritative fish snapshots", () => {
@@ -12,6 +13,26 @@ test("normalizes authoritative fish snapshots", () => {
   }]);
   assert.equal(fish.length, 1);
   assert.equal(fish[0].fish_id, "fish-1");
+  assert.equal(fish[0].kind, "fish");
+});
+
+test("accepts only server-defined arcade entity types", () => {
+  const entities = ["fish", "golden_fish", "shark", "scorpion", "bomb"];
+  for (const kind of entities) {
+    const [item] = normalizeFishList([{
+      fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 0,
+    }]);
+    assert.equal(item.kind, kind);
+    assert.ok(entityAppearance(kind).emoji);
+  }
+  assert.equal(entityAppearance("shark").isHazard, true);
+  assert.equal(entityAppearance("scorpion").isHazard, true);
+  assert.equal(entityAppearance("bomb").isHazard, true);
+  assert.equal(entityAppearance("golden_fish").isHazard, false);
+  assert.throws(() => entityAppearance("unknown"), /invalid_entity_type/);
+  assert.throws(() => normalizeFishList([{
+    fish_id: "bad", kind: "unknown", x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
+  }]), /invalid_world_fish/);
 });
 
 test("rejects malformed or oversized fish snapshots", () => {
