@@ -12,10 +12,14 @@ Redis broker, and authenticated WebSocket app under one FastAPI lifespan.
   the bot token or any environment variable.
 - Startup opens PostgreSQL, checks Redis with a bounded ping, then enables the
   repository and optional background workers.
-- The world tick is configurable from 50 ms to 1 second and writes its event
-  through the existing PostgreSQL outbox.
+- Both background workers are disabled by default. The launcher must opt in
+  explicitly after assigning worker roles.
+- Run the authoritative world tick in exactly one dedicated process. Starting
+  one tick loop per web replica would advance the shared world multiple times;
+  use distributed leader election/lease before allowing automatic failover.
 - The outbox worker publishes committed events to Redis and uses the existing
-  lease/retry behavior.
+  lease/retry behavior. It can be deployed as a separately managed worker; its
+  PostgreSQL claim/lease logic supports concurrent workers.
 - Shutdown requests cooperative stop, cancels and joins worker tasks, then
   closes Redis and PostgreSQL resources.
 
