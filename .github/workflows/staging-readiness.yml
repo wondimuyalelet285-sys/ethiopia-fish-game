@@ -7,6 +7,7 @@ on:
       - "requirements-staging.txt"
       - "docs/STAGING_DEPLOYMENT_READINESS.md"
       - "docs/STAGING_PREFLIGHT.md"
+      - "docs/STAGING_APP_FACTORY.md"
       - ".github/workflows/staging-readiness.yml"
       - "staging_preflight.py"
       - "staging_app.py"
