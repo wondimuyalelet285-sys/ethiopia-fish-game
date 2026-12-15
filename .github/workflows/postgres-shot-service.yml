@@ -11,6 +11,9 @@ on:
       - "tests/test_postgres_shot_service.py"
       - ".github/workflows/postgres-shot-service.yml"
 
+permissions:
+  contents: read
+
 jobs:
   integration-tests:
     runs-on: ubuntu-latest
