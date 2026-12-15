@@ -51,7 +51,7 @@
         <div class="range-head"><span>የተኩስ መጠን</span><strong id="shot-amount-label">1 virtual coin per shot</strong></div>
         <input id="shot-amount" type="range" min="1" max="50" step="1" value="1" aria-label="Shot amount in virtual coins">
       </div>
-      <button class="fire" type="button" onclick="document.querySelector('#ocean').dispatchEvent(new PointerEvent('pointerup',{clientX:innerWidth/2,clientY:innerHeight/2}))">🎯 FIRE</button>
+      <button id="fire-button" class="fire" type="button">🎯 FIRE</button>
     </section>
     <div id="game-message" class="message" role="status" aria-live="polite">The staging ocean will connect after its HTTPS services are configured.</div>
     <p class="notice">Staging prototype · Virtual coins only · No deposits or withdrawals · Coins have no cash value.</p>
