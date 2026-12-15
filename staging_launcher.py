@@ -46,7 +46,7 @@ def create_app(
 
     pool = pool_factory(database_url)
     if role == "shot-command":
-        verifier = lambda init_data: verify_telegram_init_data(init_data, bot_token)
+        verifier = lambda init_data: verify_telegram_init_data(init_data, bot_token, max_age_seconds=3600)
         try:
             return create_shot_command_app(
                 pool=pool,
@@ -93,7 +93,7 @@ def main() -> int:
         "--role",
         required=True,
         choices=PROCESS_ROLES,
-        help="web gateway, single authoritative world tick, or outbox worker",
+        help="web gateway, single authoritative world tick, outbox worker, or isolated shot command API",
     )
     args = parser.parse_args()
 
