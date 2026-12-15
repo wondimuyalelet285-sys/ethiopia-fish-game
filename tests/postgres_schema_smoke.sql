@@ -81,6 +81,54 @@ BEGIN
     EXCEPTION WHEN unique_violation THEN
         NULL;
     END;
+
+    -- A durable shot command key must be unique per player.
+    BEGIN
+        INSERT INTO shot_commands(player_id, command_id, world_id, amount, request_x, request_y)
+        VALUES (
+            900001,
+            '00000000-0000-4000-8000-000000000001',
+            'schema-test-world',
+            1,
+            0.5,
+            0.5
+        );
+        RAISE EXCEPTION 'duplicate shot command unexpectedly accepted';
+    EXCEPTION WHEN unique_violation THEN
+        NULL;
+    END;
+
+    -- Fish coordinates and rewards must remain within the declared domain.
+    BEGIN
+        INSERT INTO world_fish(world_id, fish_id, x, y, vx, vy, radius, reward)
+        VALUES (
+            'schema-test-world',
+            '00000000-0000-4000-8000-000000000010',
+            1.5,
+            0.5,
+            0,
+            0,
+            0.05,
+            10
+        );
+        RAISE EXCEPTION 'out-of-range fish coordinate unexpectedly accepted';
+    EXCEPTION WHEN check_violation THEN
+        NULL;
+    END;
+
+    -- PUBLIC must not be able to rewrite or truncate the audit ledger.
+    IF EXISTS (
+        SELECT 1
+        FROM pg_class AS c
+        CROSS JOIN LATERAL aclexplode(
+            COALESCE(c.relacl, acldefault('r', c.relowner))
+        ) AS acl
+        WHERE c.oid = 'coin_ledger'::regclass
+          AND acl.grantee = 0
+          AND acl.privilege_type IN ('UPDATE', 'DELETE', 'TRUNCATE')
+    ) THEN
+        RAISE EXCEPTION 'PUBLIC has a forbidden privilege on coin_ledger';
+    END IF;
 END $$;
 
 ROLLBACK;
