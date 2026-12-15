@@ -58,6 +58,20 @@ class StagingRuntimeTests(unittest.TestCase):
         self.assertTrue(callable(app.router.lifespan_context))
         self.assertIn("/ws/world", [route.path for route in app.routes])
 
+    def test_worker_runtime_does_not_expose_websocket_gateway(self):
+        app = create_staging_runtime_app(
+            pool=FakePool(),
+            broker=FakeBroker(),
+            verify_init_data=lambda value: {"id": 1},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+            run_world_tick=True,
+            enable_gateway=False,
+        )
+        self.assertEqual(app.state.fish_game_environment, "staging")
+        self.assertEqual(app.state.staging_process_role, "worker")
+        self.assertNotIn("/ws/world", [route.path for route in app.routes])
+
     def test_runtime_rejects_unbounded_or_invalid_pool_shape(self):
         with self.assertRaisesRegex(ValueError, "PostgreSQL pool"):
             create_staging_runtime_app(
