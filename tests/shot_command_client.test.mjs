@@ -1,0 +1,119 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+
+import {
+  createShotCommandClient,
+  ShotCommandClientError,
+} from "../shot_command_client.js";
+
+function response(status, body) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    async json() { return body; },
+  };
+}
+
+test("uses fresh Telegram initData for every shot and sends no player identity", async () => {
+  const requests = [];
+  let authCount = 0;
+  let commandCount = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => `fresh-init-${++authCount}`,
+    createCommandId: () => `command-${++commandCount}`,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return response(200, { ok: true, hit: false, coins: 95 });
+    },
+  });
+
+  await client.fire({ x: 0.2, y: 0.8, amount: 5 });
+  await client.fire({ x: 0.4, y: 0.6, amount: 10 });
+
+  assert.equal(requests.length, 2);
+  assert.equal(requests[0].options.headers["X-Telegram-Init-Data"], "fresh-init-1");
+  assert.equal(requests[1].options.headers["X-Telegram-Init-Data"], "fresh-init-2");
+  assert.equal(requests[0].options.credentials, "omit");
+  assert.equal(requests[0].options.cache, "no-store");
+  assert.equal(requests[0].options.redirect, "error");
+  assert.deepEqual(JSON.parse(requests[0].options.body), {
+    command_id: "command-1",
+    x: 0.2,
+    y: 0.8,
+    amount: 5,
+  });
+  assert.deepEqual(Object.keys(JSON.parse(requests[1].options.body)).sort(), [
+    "amount", "command_id", "x", "y",
+  ]);
+});
+
+test("requires Telegram initData before sending a shot", async () => {
+  let calls = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "",
+    createCommandId: () => "command-1",
+    fetchImpl: async () => { calls += 1; return response(200, {}); },
+  });
+
+  await assert.rejects(
+    client.fire({ x: 0.5, y: 0.5, amount: 1 }),
+    (error) => error instanceof ShotCommandClientError && error.code === "telegram_auth_required",
+  );
+  assert.equal(calls, 0);
+});
+
+test("rejects invalid coordinates and amounts before network access", async () => {
+  let calls = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-1",
+    fetchImpl: async () => { calls += 1; return response(200, {}); },
+  });
+
+  for (const shot of [
+    { x: -0.1, y: 0.5, amount: 1 },
+    { x: 0.5, y: 1.1, amount: 1 },
+    { x: true, y: 0.5, amount: 1 },
+    { x: 0.5, y: 0.5, amount: 0 },
+    { x: 0.5, y: 0.5, amount: 51 },
+    { x: 0.5, y: 0.5, amount: 1.5 },
+  ]) {
+    await assert.rejects(client.fire(shot), TypeError);
+  }
+  assert.equal(calls, 0);
+});
+
+test("requires an HTTPS /api/shoot endpoint", () => {
+  for (const endpoint of [
+    "http://fish-staging.example.test/api/shoot",
+    "https://user:pass@fish-staging.example.test/api/shoot",
+    "https://fish-staging.example.test/api/shoot?token=secret",
+    "https://fish-staging.example.test/other",
+  ]) {
+    assert.throws(() => createShotCommandClient({
+      endpoint,
+      getInitData: async () => "x",
+      fetchImpl: async () => response(200, {}),
+    }), TypeError);
+  }
+});
+
+test("maps server errors without retrying or leaking request data", async () => {
+  let calls = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-1",
+    fetchImpl: async () => { calls += 1; return response(403, { detail: "origin_not_allowed" }); },
+  });
+
+  await assert.rejects(
+    client.fire({ x: 0.5, y: 0.5, amount: 1 }),
+    (error) => error instanceof ShotCommandClientError &&
+      error.status === 403 && error.code === "origin_not_allowed",
+  );
+  assert.equal(calls, 1);
+});
