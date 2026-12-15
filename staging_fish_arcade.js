@@ -59,6 +59,21 @@ export function entityAppearance(kind) {
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
 }
 
+export function shotResultMessage(result) {
+  if (!result || typeof result !== "object") return "Shot result unavailable.";
+  if (!result.ok) {
+    return result.error === "insufficient_virtual_coins"
+      ? "Not enough virtual coins."
+      : "Shot was not accepted.";
+  }
+  if (!result.hit) return "Shot fired — no fish hit.";
+  if (result.entity_type === "shark") return "🦈 Shark cleared — no coins awarded.";
+  if (result.entity_type === "scorpion") return "🦂 Scorpion cleared — no coins awarded.";
+  if (result.entity_type === "bomb") return "💣 Bomb cleared — no coins awarded.";
+  if (result.entity_type === "golden_fish") return `🌟 Golden fish! +${result.reward} virtual coins`;
+  return `🎯 Hit! +${result.reward} virtual coins`;
+}
+
 export function startStagingFishArcade({
   root = document,
   telegram = globalThis.Telegram?.WebApp,
@@ -219,9 +234,7 @@ export function startStagingFishArcade({
       if (Number.isSafeInteger(result.coins) && result.coins >= 0) {
         balance.textContent = String(result.coins);
       }
-      message.textContent = result.ok
-        ? (result.hit ? `🎯 Hit! +${result.reward} virtual coins` : "Shot fired — no fish hit.")
-        : (result.error === "insufficient_virtual_coins" ? "Not enough virtual coins." : "Shot was not accepted.");
+      message.textContent = shotResultMessage(result);
     } catch (error) {
       message.textContent = error?.code === "telegram_auth_required"
         ? "Please reopen the game inside Telegram."
