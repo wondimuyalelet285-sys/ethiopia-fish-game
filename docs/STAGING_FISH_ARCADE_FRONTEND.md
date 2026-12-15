@@ -14,6 +14,7 @@ replace or import into the live `index.html`. Its module:
   normalized coordinates and a 1–50 virtual-coin amount, never a player ID,
   balance, hit result, or fish ID.
 - Displays the persisted server response rather than inventing a local reward.
+- Draws a rotating cannon aimed at the latest tap and a short-lived cosmetic projectile tracer. This animation is presentation-only; hit detection, rewards, and balance remain server-authoritative.
 
 ## Staging configuration
 
