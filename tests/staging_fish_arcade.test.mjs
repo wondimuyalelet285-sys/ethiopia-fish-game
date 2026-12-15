@@ -5,6 +5,7 @@ import {
   applyWorldEvent,
   clampShotAmount,
   entityAppearance,
+  shotResultMessage,
 } from "../staging_fish_arcade.js";
 
 test("normalizes authoritative fish snapshots", () => {
@@ -62,4 +63,13 @@ test("clamps the shot slider to the supported virtual coin range", () => {
   assert.equal(clampShotAmount("50"), 50);
   assert.equal(clampShotAmount("75"), 50);
   assert.throws(() => clampShotAmount("2.5"), /invalid_shot_amount/);
+});
+
+test("shows distinct feedback for golden fish and arcade hazards", () => {
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }), /Golden fish.*80/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 0 }), /Shark cleared.*no coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion cleared.*no coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
+  assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
+  assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
 });
