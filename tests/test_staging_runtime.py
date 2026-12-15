@@ -4,24 +4,37 @@ from staging_runtime import create_staging_runtime_app
 
 
 class FakeRedis:
+    def __init__(self, fail_ping=False):
+        self.fail_ping = fail_ping
+        self.closed = False
+
     async def ping(self):
+        if self.fail_ping:
+            raise RuntimeError("connection details must not leak")
         return True
+
+    async def aclose(self):
+        self.closed = True
 
 
 class FakeBroker:
-    def __init__(self):
-        self.redis = FakeRedis()
+    def __init__(self, fail_ping=False):
+        self.redis = FakeRedis(fail_ping=fail_ping)
 
     async def publish(self, payload):
         return 1
 
 
 class FakePool:
+    def __init__(self):
+        self.opened = False
+        self.closed = False
+
     def open(self, *, wait=False):
-        pass
+        self.opened = True
 
     def close(self):
-        pass
+        self.closed = True
 
     def connection(self):
         raise AssertionError("database must not be touched during app construction")
@@ -71,6 +84,44 @@ class StagingRuntimeTests(unittest.TestCase):
                 },
                 tick_interval=0.001,
             )
+
+
+class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
+    def _app(self, pool, broker):
+        return create_staging_runtime_app(
+            pool=pool,
+            broker=broker,
+            verify_init_data=lambda value: {"id": 1},
+            allowed_origins=("https://staging.example.test",),
+            env={
+                "FISH_GAME_ENV": "staging",
+                "STAGING_PUBLIC_ORIGIN": "https://staging.example.test",
+            },
+            run_world_tick=False,
+            run_outbox_worker=False,
+        )
+
+    async def test_lifespan_opens_and_closes_resources(self):
+        pool = FakePool()
+        broker = FakeBroker()
+        app = self._app(pool, broker)
+        async with app.router.lifespan_context(app):
+            self.assertTrue(pool.opened)
+            self.assertFalse(pool.closed)
+            self.assertIsNotNone(app.state.staging_repository)
+        self.assertTrue(pool.closed)
+        self.assertTrue(broker.redis.closed)
+
+    async def test_redis_startup_failure_closes_opened_pool(self):
+        pool = FakePool()
+        broker = FakeBroker(fail_ping=True)
+        app = self._app(pool, broker)
+        with self.assertRaisesRegex(RuntimeError, "connection details"):
+            async with app.router.lifespan_context(app):
+                self.fail("lifespan must not start after failed Redis ping")
+        self.assertTrue(pool.opened)
+        self.assertTrue(pool.closed)
+        self.assertTrue(broker.redis.closed)
 
 
 if __name__ == "__main__":
