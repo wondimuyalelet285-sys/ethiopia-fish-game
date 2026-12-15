@@ -16,6 +16,10 @@ class ShotRejected(ValueError):
     """Raised when a shot request is malformed."""
 
 
+class ShotConflict(ValueError):
+    """Raised when an idempotency key is reused with a different payload."""
+
+
 class PostgresShotService:
     def __init__(self, connect: Callable[[], Any], world_id: str = "ethiopia-public-ocean"):
         if not world_id:
@@ -64,13 +68,27 @@ class PostgresShotService:
                     # A concurrent duplicate waits on the unique key; after the
                     # first transaction commits, this reads its exact response.
                     cur.execute(
-                        "SELECT result FROM shot_commands WHERE player_id=%s AND command_id=%s",
+                        """
+                        SELECT world_id, amount, request_x, request_y, result
+                        FROM shot_commands
+                        WHERE player_id=%s AND command_id=%s
+                        """,
                         (player_id, command_uuid),
                     )
                     prior = cur.fetchone()
-                    if not prior or prior[0] is None:
+                    if not prior or prior[4] is None:
                         raise RuntimeError("Idempotency record has no completed result")
-                    return prior[0] if isinstance(prior[0], dict) else json.loads(prior[0])
+                    prior_world, prior_amount, prior_x, prior_y, prior_result = prior
+                    if (
+                        prior_world != self.world_id
+                        or int(prior_amount) != amount
+                        or float(prior_x) != x
+                        or float(prior_y) != y
+                    ):
+                        raise ShotConflict(
+                            "command_id was already used with a different shot request"
+                        )
+                    return prior_result if isinstance(prior_result, dict) else json.loads(prior_result)
 
                 cur.execute(
                     """
