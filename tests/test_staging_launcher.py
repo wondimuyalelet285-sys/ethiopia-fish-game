@@ -10,20 +10,23 @@ def valid_env(role="web"):
         "web": "WEB_DATABASE_URL",
         "world-tick": "WORLD_TICK_DATABASE_URL",
         "outbox-worker": "OUTBOX_WORKER_DATABASE_URL",
+        "shot-command": "SHOT_COMMAND_DATABASE_URL",
     }[role]
     redis = {
         "web": "WEB_REDIS_URL",
         "world-tick": "WORLD_TICK_REDIS_URL",
         "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
-    }[role]
-    return {
+    }.get(role)
+    env = {
         "FISH_GAME_ENV": "staging",
         db: f"postgresql://{role}:secret@db.example.test/game?sslmode=require",
-        redis: f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0",
         "TELEGRAM_BOT_TOKEN": "123456:secret",
         "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
         "ALLOWED_ORIGINS": "https://fish-staging.example.test",
     }
+    if redis:
+        env[redis] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
+    return env
 
 
 class FakeRedis:
@@ -43,7 +46,7 @@ class FakePool:
 
 class StagingLauncherTests(unittest.TestCase):
     def test_only_explicit_process_roles_are_supported(self):
-        self.assertEqual(PROCESS_ROLES, ("web", "world-tick", "outbox-worker"))
+        self.assertEqual(PROCESS_ROLES, ("web", "world-tick", "outbox-worker", "shot-command"))
         for role in ("", "production", "all", "web,world-tick"):
             with self.subTest(role=role), self.assertRaises(ValueError):
                 create_app(role, valid_env())
@@ -126,6 +129,20 @@ class StagingLauncherTests(unittest.TestCase):
         self.assertFalse(kwargs["run_world_tick"])
         self.assertTrue(kwargs["run_outbox_worker"])
         self.assertFalse(kwargs["enable_gateway"])
+
+    def test_shot_command_role_uses_only_its_database_and_does_not_create_redis(self):
+        env = valid_env("shot-command")
+        pool_urls, redis_urls = [], []
+        with patch("staging_launcher.create_shot_command_app", return_value="shot-app") as shot_app:
+            result = create_app(
+                "shot-command", env,
+                pool_factory=lambda url: (pool_urls.append(url) or FakePool()),
+                broker_factory=lambda url: redis_urls.append(url),
+            )
+        self.assertEqual(result, "shot-app")
+        self.assertEqual(pool_urls, [env["SHOT_COMMAND_DATABASE_URL"]])
+        self.assertEqual(redis_urls, [])
+        self.assertEqual(shot_app.call_args.kwargs["allowed_origins"], ("https://fish-staging.example.test",))
 
     def test_runtime_construction_failure_closes_unopened_pool(self):
         pool = FakePool()
