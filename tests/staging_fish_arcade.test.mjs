@@ -12,6 +12,7 @@ import {
   worldEventErrorMessage,
   balanceRetryDelay,
   createShotFeedbackEffect,
+  impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
   fishFacingAngle,
@@ -248,6 +249,19 @@ test("creates short-lived visual feedback from authoritative shot results", () =
   assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).impact, false);
   assert.throws(() => createShotFeedbackEffect({ ok: true, hit: true, reward: -1 }, 0.2, 0.3, 100), /invalid_shot_feedback/);
   assert.throws(() => createShotFeedbackEffect({ ok: true }, 1.1, 0.3, 100), /invalid_shot_feedback/);
+});
+
+test("creates deterministic radial arcade impact particles", () => {
+  const effect = { x: 0.4, y: 0.6, createdAt: 123 };
+  const first = impactParticlePosition(effect, 0, 0.5);
+  assert.deepEqual(first, impactParticlePosition(effect, 0, 0.5));
+  assert.notDeepEqual(first, impactParticlePosition(effect, 6, 0.5));
+  assert.deepEqual(impactParticlePosition(effect, 3, 0), {
+    x: effect.x + Math.cos((Math.PI * 2 * 3) / 12 + 0.026) * 10,
+    y: effect.y + Math.sin((Math.PI * 2 * 3) / 12 + 0.026) * 10,
+  });
+  assert.throws(() => impactParticlePosition(effect, 12, 0.5), /invalid_impact_particle/);
+  assert.throws(() => impactParticlePosition(effect, 0, 1.1), /invalid_impact_particle/);
 });
 
 test("animates a cosmetic projectile along the aimed path", () => {
