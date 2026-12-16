@@ -84,14 +84,14 @@ only. Do not deploy an application process with credentials for another role.
 
 Required outcomes:
 
-| Operation | Web | World tick | Outbox |
+| Operation | Web | Outbox |
 | --- | --- | --- | --- |
-| PING | Allow | Allow | Allow |
-| CLIENT SETINFO | Allow | Allow | Allow |
-| SUBSCRIBE to allowed world channel | Allow | Deny | Deny |
-| PUBLISH to allowed world channel | Deny | Deny | Allow |
-| GET / SET any key | Deny | Deny | Deny |
-| Subscribe/publish outside allowed channel pattern | Deny | Deny | Deny |
+| PING | Allow | Allow |
+| CLIENT SETINFO | Allow | Allow |
+| SUBSCRIBE to allowed world channel | Allow | Deny |
+| PUBLISH to allowed world channel | Deny | Allow |
+| GET / SET any key | Deny | Deny |
+| Subscribe/publish outside allowed channel pattern | Deny | Deny |
 
 Also verify wrong-password authentication fails and each URL authenticates as
 the intended username. Save only pass/fail results and non-secret server
