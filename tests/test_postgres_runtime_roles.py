@@ -214,11 +214,14 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                     cur.execute("RESET ROLE")
                 cur.execute(
                     """
-                    SELECT privilege_type
-                    FROM information_schema.schema_privileges
-                    WHERE grantee = 'PUBLIC'
-                      AND schema_name = 'public'
-                      AND privilege_type = 'CREATE'
+                    SELECT acl.privilege_type
+                    FROM pg_namespace AS namespace
+                    CROSS JOIN LATERAL aclexplode(
+                        COALESCE(namespace.nspacl, acldefault('n', namespace.nspowner))
+                    ) AS acl
+                    WHERE namespace.nspname = 'public'
+                      AND acl.grantee = 0
+                      AND acl.privilege_type = 'CREATE'
                     """
                 )
                 self.assertEqual(
