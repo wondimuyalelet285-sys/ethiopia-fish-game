@@ -113,8 +113,6 @@ class RedisWorldBroker:
             await asyncio.wait_for(state.ready.wait(), timeout=5)
             if state.error is not None:
                 raise state.error
-            if state.task is not None and state.task.done():
-                raise RedisBrokerError("Redis subscription ended")
             if ready is not None:
                 ready.set()
             while True:
