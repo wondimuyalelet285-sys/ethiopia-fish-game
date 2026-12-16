@@ -160,7 +160,8 @@ test("delivers every supported event type in contiguous sequence", async () => {
   socket.message(envelope(1));
   socket.message(envelope(2, "fish_moved"));
   socket.message(envelope(3, "fish_removed"));
-  socket.message(envelope(4, "shot_resolved"));
-  assert.deepEqual(types, ["fish_moved", "fish_removed", "shot_resolved"]);
+  socket.message(envelope(4, "fish_spawned"));
+  socket.message(envelope(5, "shot_resolved"));
+  assert.deepEqual(types, ["fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
   client.close();
 });
