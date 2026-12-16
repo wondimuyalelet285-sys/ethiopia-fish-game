@@ -11,15 +11,16 @@ multiplayer on the current virtual-coin demo.
 The module expects the versioned envelope emitted by `realtime_protocol.py`:
 
 - Initial and recovery messages use `type: "snapshot"`.
-- Incremental messages use `type: "fish_moved"`, `"fish_removed"`, or
-  `"shot_resolved"`.
+- Incremental messages use `type: "fish_moved"`, `"fish_removed"`,
+  `"fish_spawned"`, or `"shot_resolved"`.
 - Every world message includes `v: 1`, `world_id`, `sequence`, and an object
   `payload`.
 - Heartbeat replies use `{"type":"pong"}`.
 
 The client ignores duplicate/stale sequence numbers, applies only the next
 sequence, and closes on a gap so that the bounded reconnect flow obtains a new
-authoritative snapshot. Each reconnect calls `getInitData()` again; callers
+authoritative snapshot. The gateway also rejects any broker event whose
+`world_id` differs from the world assigned to that WebSocket connection. Each reconnect calls `getInitData()` again; callers
 must return the current Telegram Web App `initData`, not a cached value.
 
 ## Staging-only example
