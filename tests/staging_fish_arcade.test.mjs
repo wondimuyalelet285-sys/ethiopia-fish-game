@@ -62,6 +62,40 @@ test("removes fish only when a server event names the fish", () => {
   assert.equal(fish.size, 0);
 });
 
+test("applies authoritative batch fish removals and new spawns", () => {
+  const fish = new Map([["old-1", { fish_id: "old-1" }], ["old-2", { fish_id: "old-2" }]]);
+  applyWorldEvent(fish, {
+    type: "fish_removed",
+    payload: { fish_ids: ["old-1", "old-2"] },
+  });
+  assert.equal(fish.size, 0);
+  applyWorldEvent(fish, {
+    type: "fish_spawned",
+    payload: {
+      entities: [{
+        fish_id: "new-golden", kind: "golden_fish", x: 0.3, y: 0.4,
+        vx: 0.1, vy: 0, radius: 0.05, reward: 80,
+      }],
+    },
+  });
+  assert.equal(fish.size, 1);
+  assert.equal(fish.get("new-golden").kind, "golden_fish");
+  assert.equal(fish.get("new-golden").reward, 80);
+});
+
+test("rejects malformed spawn and batch removal events", () => {
+  const fish = new Map();
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_spawned", payload: { entities: [{ fish_id: "bad" }] },
+  }), /invalid_world_fish/);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_removed", payload: { fish_ids: ["valid", 42] },
+  }), /invalid_world_event/);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_spawned", payload: { entities: new Array(5001).fill({}) },
+  }), /invalid_world_fish/);
+});
+
 test("clamps the shot slider to the supported virtual coin range", () => {
   assert.equal(clampShotAmount("0"), 1);
   assert.equal(clampShotAmount("50"), 50);
