@@ -24,7 +24,11 @@ logger = logging.getLogger("ethiopia_fish_game.shot_runtime")
 class ShotCommandBody(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
 
-    command_id: str
+    command_id: str = Field(
+        min_length=36,
+        max_length=36,
+        pattern=r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
+    )
     x: float = Field(ge=0, le=1, allow_inf_nan=False)
     y: float = Field(ge=0, le=1, allow_inf_nan=False)
     amount: StrictInt = Field(ge=1, le=50)
