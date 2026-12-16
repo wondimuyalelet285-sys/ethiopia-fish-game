@@ -26,11 +26,32 @@ class GatewayRejected(ValueError):
     """Raised when the realtime connection cannot be authorized."""
 
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"non-standard JSON constant: {value}")
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    result: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
+def _strict_json_loads(raw: str) -> Any:
+    return json.loads(
+        raw,
+        parse_constant=_reject_json_constant,
+        object_pairs_hook=_reject_duplicate_keys,
+    )
+
+
 def parse_auth_message(raw: str) -> str:
     if not isinstance(raw, str) or len(raw.encode("utf-8")) > MAX_AUTH_MESSAGE_BYTES:
         raise GatewayRejected("authentication message is too large")
     try:
-        payload = json.loads(raw)
+        payload = _strict_json_loads(raw)
     except (ValueError, TypeError) as exc:
         raise GatewayRejected("invalid authentication message") from exc
     if not isinstance(payload, dict) or set(payload) != {"type", "init_data"}:
@@ -150,7 +171,7 @@ def install_world_websocket(
                     if len(message.encode("utf-8")) > 256:
                         raise GatewayRejected("client message too large")
                     try:
-                        data = json.loads(message)
+                        data = _strict_json_loads(message)
                     except ValueError as exc:
                         raise GatewayRejected("invalid client message") from exc
                     if data != {"type": "ping"}:
