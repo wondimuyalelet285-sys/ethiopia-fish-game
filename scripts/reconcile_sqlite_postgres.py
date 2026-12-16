@@ -54,33 +54,37 @@ def reconcile_player_streams(
     balance, ledger_count, opening_count, opening_delta, opening_balance_after,
     other_ledger_count.
     """
-    sentinel = object()
+    source_iter = iter(source_rows)
+    target_iter = iter(target_rows)
+    source = next(source_iter, None)
+    target = next(target_iter, None)
     compared = missing = extra = mismatched = 0
 
-    for source, target in itertools.zip_longest(
-        iter(source_rows), iter(target_rows), fillvalue=sentinel
-    ):
-        if source is sentinel:
-            extra += 1
-            continue
-        if target is sentinel:
+    while source is not None and target is not None:
+        source_id = source[0]
+        target_id = target[0]
+        if source_id < target_id:
             missing += 1
+            source = next(source_iter, None)
+            continue
+        if target_id < source_id:
+            extra += 1
+            target = next(target_iter, None)
             continue
 
         compared += 1
         (
-            source_id, source_username, source_balance,
+            _, source_username, source_balance,
             source_banned, source_created,
         ) = source
         (
-            target_id, target_username, target_banned, target_created,
+            _, target_username, target_banned, target_created,
             account_id, target_balance, ledger_count, opening_count,
             opening_delta, opening_balance_after, other_ledger_count,
         ) = target
 
         valid = (
-            source_id == target_id
-            and source_username == target_username
+            source_username == target_username
             and bool(source_banned) == target_banned
             and source_created == target_created
             and account_id == source_id
@@ -99,6 +103,15 @@ def reconcile_player_streams(
 
         if not valid:
             mismatched += 1
+        source = next(source_iter, None)
+        target = next(target_iter, None)
+
+    while source is not None:
+        missing += 1
+        source = next(source_iter, None)
+    while target is not None:
+        extra += 1
+        target = next(target_iter, None)
 
     ok = not (missing or extra or mismatched or orphan_account_count)
     return {
