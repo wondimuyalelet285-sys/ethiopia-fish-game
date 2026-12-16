@@ -211,10 +211,11 @@ export function isSafeStagingEndpoints(shotEndpoint, worldSocket) {
     const shot = new URL(shotEndpoint);
     const world = new URL(worldSocket);
     const productionHost = "ethiopia-fish-game.onrender.com";
+    const isProductionHost = (hostname) => hostname.toLowerCase().replace(/\\.$/, "") === productionHost;
     return shot.protocol === "https:" &&
       world.protocol === "wss:" &&
-      shot.hostname !== productionHost &&
-      world.hostname !== productionHost &&
+      !isProductionHost(shot.hostname) &&
+      !isProductionHost(world.hostname) &&
       !shot.username && !shot.password && !world.username && !world.password &&
       shot.pathname === "/api/shoot" && world.pathname === "/ws/world" &&
       !shot.search && !shot.hash && !world.search && !world.hash;
