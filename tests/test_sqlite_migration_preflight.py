@@ -53,6 +53,9 @@ class SQLiteMigrationPreflightTests(unittest.TestCase):
             (13, "bad", 10, 2, 1700000000),
             (14, "bad", 10, 0, 0),
             (15, "x" * 65, 10, 0, 1700000000),
+            (9_223_372_036_854_775_808, "too-large-id", 10, 0, 1700000000),
+            (16, "too-large-balance", 9_223_372_036_854_775_808, 0, 1700000000),
+            (17, "too-large-time", 10, 0, 9_223_372_036_854_775_807),
         ]
         for row in invalid_rows:
             with self.subTest(row=row[0]), tempfile.TemporaryDirectory() as tmp:
