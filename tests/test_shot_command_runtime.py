@@ -112,6 +112,51 @@ class ShotCommandRuntimeTests(unittest.TestCase):
                 self.assertEqual(first.result(timeout=3).status_code, 200)
         self.assertEqual(service.balance_calls, [777])
 
+    def test_shot_authentication_checks_are_bounded_until_worker_finishes(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow_verifier(_init_data):
+            started.set()
+            release.wait(3)
+            return {"id": 777}
+
+        service = FakeShotService(None)
+        app = create_shot_command_app(
+            pool=FakePool(),
+            verify_init_data=slow_verifier,
+            allowed_origins=("https://fish-staging.example.test",),
+            service_factory=lambda connect: service,
+            max_auth_checks=1,
+        )
+        with TestClient(app) as client:
+            headers = {
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            }
+            body = {
+                "command_id": str(uuid.uuid4()),
+                "x": 0.4,
+                "y": 0.6,
+                "amount": 5,
+            }
+            with ThreadPoolExecutor(max_workers=1) as executor:
+                first = executor.submit(client.post, "/api/shoot", json=body, headers=headers)
+                try:
+                    self.assertTrue(started.wait(2))
+                    second = client.post(
+                        "/api/shoot",
+                        json={**body, "command_id": str(uuid.uuid4())},
+                        headers=headers,
+                    )
+                    self.assertEqual(second.status_code, 429)
+                    self.assertEqual(second.json()["detail"], "authentication_service_busy")
+                finally:
+                    release.set()
+                self.assertEqual(first.result(timeout=3).status_code, 200)
+        self.assertEqual(len(service.calls), 1)
+        self.assertEqual(service.calls[0][0], 777)
+
     def test_authentication_check_limit_must_be_bounded(self):
         for value in (0, 129, True):
             with self.subTest(value=value), self.assertRaises(ValueError):
