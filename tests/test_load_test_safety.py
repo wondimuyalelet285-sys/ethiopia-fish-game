@@ -17,6 +17,8 @@ class LoadTestSafetyTests(unittest.TestCase):
     def test_explicitly_blocks_the_live_render_demo(self):
         self.assertIn("ethiopia-fish-game.onrender.com", self.script)
         self.assertIn("The live Render demo is forbidden", self.script)
+        self.assertIn("(?::\\\\d+)?", self.script)
+        self.assertIn("auth_failures: ['count==0']", self.script)
 
     def test_requires_enough_unique_init_data_rows(self):
         self.assertIn("new Set(rows).size !== rows.length", self.script)
