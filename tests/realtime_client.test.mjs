@@ -250,3 +250,71 @@ test("recovers when the transport rejects the initial auth send", async () => {
   assert.equal(FakeWebSocket.instances.length, 2);
   client.close();
 });
+
+test("reconnects when an open socket never supplies an authoritative snapshot", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    handshakeTimeoutMs: 1000,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+  });
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  await wait(1010);
+  assert.equal(first.closeCalls[0]?.code, 1012);
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  client.close();
+});
+
+test("closes and reconnects when a ping receives no pong", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    handshakeTimeoutMs: 2000,
+    pingIntervalMs: 1000,
+    pongTimeoutMs: 1100,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+  });
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  first.message(envelope(1));
+  await wait(2150);
+  assert.equal(first.closeCalls.some((call) => call.code === 1012 && call.reason === "heartbeat timeout"), true);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  client.close();
+});
+
+test("clears heartbeat timeout after receiving pong", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    handshakeTimeoutMs: 2000,
+    pingIntervalMs: 1000,
+    pongTimeoutMs: 1500,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(1));
+  await wait(1050);
+  socket.message({ type: "pong" });
+  await wait(550);
+  assert.equal(socket.closeCalls.length, 0);
+  client.close();
+});
