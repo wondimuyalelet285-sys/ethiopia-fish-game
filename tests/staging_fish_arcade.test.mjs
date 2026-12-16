@@ -18,6 +18,7 @@ import {
   fishTailSwing,
   fishVisualScale,
   fishFacingAngle,
+  fishDisplayPosition,
   fishRenderPositions,
 } from "../staging_fish_arcade.js";
 
@@ -311,6 +312,18 @@ test("assigns stable bounded cosmetic size variation to each fish", () => {
   assert.notEqual(first, fishVisualScale("fish-124"));
   assert.ok(first >= 0.88 && first <= 1.12);
   assert.throws(() => fishVisualScale(""), /invalid_fish_animation/);
+});
+
+test("smooths fish display between server ticks without mutating authoritative state", () => {
+  const fish = { x: 0.98, y: 0.2, vx: 0.2, vy: -0.1 };
+  const original = { ...fish };
+  assert.deepEqual(fishDisplayPosition(fish, 0), { x: 0.98, y: 0.2 });
+  const halfway = fishDisplayPosition(fish, 0.1);
+  assert.ok(Math.abs(halfway.x - 0.0) < 1e-9);
+  assert.ok(Math.abs(halfway.y - 0.19) < 1e-9);
+  assert.deepEqual(fish, original);
+  assert.throws(() => fishDisplayPosition(fish, 0.21), /invalid_fish_display_position/);
+  assert.throws(() => fishDisplayPosition({ ...fish, x: 2 }, 0.1), /invalid_fish_display_position/);
 });
 
 test("faces fish along server velocity and rejects a zero direction", () => {
