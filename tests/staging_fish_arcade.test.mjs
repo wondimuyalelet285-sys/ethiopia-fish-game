@@ -15,6 +15,7 @@ import {
   impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
+  fishTailSwing,
   fishVisualScale,
   fishFacingAngle,
   fishRenderPositions,
@@ -292,6 +293,16 @@ test("adds stable cosmetic swim motion without changing server coordinates", () 
   assert.notEqual(first, fishVisualOffset("fish-123", 40));
   assert.ok(Math.abs(first) <= 3.5);
   assert.throws(() => fishVisualOffset("", 1), /invalid_fish_animation/);
+});
+
+test("gives each fish a stable individual tail-swimming rhythm", () => {
+  const first = fishTailSwing("fish-123", 20, 40);
+  assert.equal(first, fishTailSwing("fish-123", 20, 40));
+  assert.notEqual(first, fishTailSwing("fish-123", 40, 40));
+  assert.notEqual(first, fishTailSwing("fish-124", 20, 40));
+  assert.ok(Math.abs(first) <= 40 * 0.16);
+  assert.throws(() => fishTailSwing("", 1, 40), /invalid_fish_animation/);
+  assert.throws(() => fishTailSwing("fish-123", 1, 0), /invalid_fish_animation/);
 });
 
 test("assigns stable bounded cosmetic size variation to each fish", () => {
