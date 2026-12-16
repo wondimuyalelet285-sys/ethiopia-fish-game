@@ -151,12 +151,25 @@ def create_shot_command_app(
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
             try:
-                await asyncio.to_thread(
+                result = await asyncio.to_thread(
                     service.ensure_player_account,
                     player_id,
                     user.get("username", "") if isinstance(user.get("username", ""), str) else "",
                 )
-                result = await asyncio.to_thread(service.get_balance, player_id)
+                if (
+                    not isinstance(result, dict)
+                    or type(result.get("coins")) is not int
+                    or result["coins"] < 0
+                    or type(result.get("banned")) is not bool
+                ):
+                    raise RuntimeError("account provisioning returned an invalid result")
+                # The provisioning transaction already read the authoritative
+                # balance. Reuse it instead of opening a second DB transaction.
+                result = {
+                    "ok": True,
+                    "coins": result["coins"],
+                    "banned": result["banned"],
+                }
             except ShotRejected:
                 raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
             except Exception as exc:
