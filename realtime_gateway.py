@@ -23,6 +23,7 @@ MAX_CONCURRENT_AUTH_CHECKS = 64
 AUTH_SLOT_TIMEOUT_SECONDS = 1
 MAX_CONNECTIONS_PER_PROCESS = 2000
 MAX_CONNECTIONS_HARD_LIMIT = 10_000
+MAX_WORLD_ENTITIES = 24
 
 
 class GatewayRejected(ValueError):
@@ -142,8 +143,11 @@ def install_world_websocket(
         sequence = snapshot.get("sequence")
         if type(sequence) is not int or sequence < minimum_sequence:
             raise GatewayRetryable("shared-world snapshot is stale")
+        fish = snapshot.get("fish")
+        if not isinstance(fish, list) or len(fish) > MAX_WORLD_ENTITIES:
+            raise GatewayRetryable("shared-world snapshot has an invalid population")
         raw = encode_world_event(world_id, sequence, "snapshot", {
-            "fish": snapshot.get("fish", []),
+            "fish": fish,
         })
         async with send_lock:
             await asyncio.wait_for(websocket.send_text(raw.decode("utf-8")), SEND_TIMEOUT_SECONDS)
