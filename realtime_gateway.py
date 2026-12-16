@@ -26,6 +26,10 @@ class GatewayRejected(ValueError):
     """Raised when the realtime connection cannot be authorized."""
 
 
+class GatewayRetryable(GatewayRejected):
+    """Raised when a temporary service condition should trigger client retry."""
+
+
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f"non-standard JSON constant: {value}")
 
@@ -104,10 +108,10 @@ def install_world_websocket(
     async def send_snapshot(websocket: WebSocket, *, minimum_sequence: int = 0) -> int:
         snapshot = await asyncio.to_thread(snapshot_loader)
         if not isinstance(snapshot, dict) or snapshot.get("world_id") != world_id:
-            raise GatewayRejected("shared-world snapshot unavailable")
+            raise GatewayRetryable("shared-world snapshot unavailable")
         sequence = snapshot.get("sequence")
         if type(sequence) is not int or sequence < minimum_sequence:
-            raise GatewayRejected("shared-world snapshot is stale")
+            raise GatewayRetryable("shared-world snapshot is stale")
         raw = encode_world_event(world_id, sequence, "snapshot", {
             "fish": snapshot.get("fish", []),
         })
@@ -159,7 +163,7 @@ def install_world_websocket(
                     try:
                         queue.put_nowait(event)
                     except asyncio.QueueFull as exc:
-                        raise GatewayRejected("realtime client fell behind") from exc
+                        raise GatewayRetryable("realtime client fell behind") from exc
 
             listener_task = asyncio.create_task(collect_events())
             await asyncio.wait_for(ready.wait(), timeout=5)
@@ -188,7 +192,7 @@ def install_world_websocket(
                     break
                 if listener_task.done():
                     await listener_task
-                    raise GatewayRejected("realtime broker subscription ended")
+                    raise GatewayRetryable("realtime broker subscription ended")
                 try:
                     raw_event = await asyncio.wait_for(queue.get(), timeout=1)
                 except asyncio.TimeoutError:
@@ -209,7 +213,19 @@ def install_world_websocket(
                 )
                 last_sequence = sequence
 
-        except (GatewayRejected, asyncio.TimeoutError, WebSocketDisconnect, RuntimeError, ValueError):
+        except GatewayRetryable:
+            if accepted:
+                try:
+                    await websocket.close(code=1013)
+                except RuntimeError:
+                    pass
+        except asyncio.TimeoutError:
+            if accepted:
+                try:
+                    await websocket.close(code=1013)
+                except RuntimeError:
+                    pass
+        except (GatewayRejected, WebSocketDisconnect, RuntimeError, ValueError):
             if accepted:
                 try:
                     await websocket.close(code=1008)
