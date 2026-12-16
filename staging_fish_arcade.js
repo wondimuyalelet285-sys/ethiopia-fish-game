@@ -135,6 +135,13 @@ export function projectilePoint(origin, target, progress) {
   };
 }
 
+export function balanceRetryDelay(attempt) {
+  if (!Number.isInteger(attempt) || attempt < 1 || attempt > 4) {
+    throw new TypeError("invalid_balance_retry_attempt");
+  }
+  return Math.min(8000, 1000 * (2 ** (attempt - 1)));
+}
+
 export function worldEventErrorMessage(accountRestricted) {
   return accountRestricted ? null : "A world update could not be applied.";
 }
@@ -376,25 +383,38 @@ export function startStagingFishArcade({
   // Do not accept shots until the authenticated account state is known.
   let balanceReady = false;
   let accountRestricted = false;
+  let balanceRetryTimer = null;
+  let balanceRetryAttempt = 0;
 
-  // Load the authenticated balance on entry; this read never mutates coins.
-  shotClient.getBalance().then((result) => {
-    if (closed) return;
-    balance.textContent = String(result.coins);
-    balanceReady = true;
-    accountRestricted = result.banned;
-    if (accountRestricted) {
-      message.textContent = "This player account is restricted. Shooting is disabled.";
-    } else {
-      message.textContent = "Balance loaded. Connecting to the shared ocean…";
-    }
-  }).catch((error) => {
-    if (!closed) {
+  // Load the authenticated balance on entry; retry transient failures without
+  // ever enabling shots before the server confirms the account state.
+  const loadBalance = async () => {
+    try {
+      const result = await shotClient.getBalance();
+      if (closed) return;
+      if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
+      balanceRetryTimer = null;
+      balanceRetryAttempt = 0;
+      balance.textContent = String(result.coins);
+      balanceReady = true;
+      accountRestricted = result.banned;
+      if (accountRestricted) {
+        message.textContent = "This player account is restricted. Shooting is disabled.";
+      } else {
+        message.textContent = "Balance loaded. Connecting to the shared ocean…";
+      }
+    } catch (error) {
+      if (closed) return;
       message.textContent = error?.code === "telegram_auth_required"
         ? "Please reopen the game inside Telegram."
-        : "Balance is temporarily unavailable.";
+        : "Balance is temporarily unavailable. Retrying…";
+      if (error?.code !== "telegram_auth_required" && balanceRetryAttempt < 4) {
+        balanceRetryAttempt += 1;
+        balanceRetryTimer = globalThis.setTimeout(loadBalance, balanceRetryDelay(balanceRetryAttempt));
+      }
     }
-  });
+  };
+  loadBalance();
 
   const setStatus = (value) => {
     status.textContent = ({
@@ -490,6 +510,8 @@ export function startStagingFishArcade({
     close() {
       if (closed) return;
       closed = true;
+      if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
+      balanceRetryTimer = null;
       connection.close();
       if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
