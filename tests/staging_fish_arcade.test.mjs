@@ -12,6 +12,7 @@ import {
   worldEventErrorMessage,
   balanceRetryDelay,
   createShotFeedbackEffect,
+  cannonRecoil,
   impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
@@ -356,6 +357,15 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
 
+
+test("animates a bounded spring-like cannon recoil after each shot", () => {
+  assert.equal(cannonRecoil(1000, 1000), 8);
+  assert.equal(cannonRecoil(1060, 1000), 2);
+  assert.equal(cannonRecoil(1120, 1000), 0);
+  assert.equal(cannonRecoil(1500, 1000), 0);
+  assert.throws(() => cannonRecoil(999, 1000), /invalid_cannon_recoil/);
+  assert.throws(() => cannonRecoil(-1, 0), /invalid_cannon_recoil/);
+});
 
 test("pauses animation frames when the game page is hidden or closed", () => {
   assert.equal(shouldRenderFrame(false, false), true);
