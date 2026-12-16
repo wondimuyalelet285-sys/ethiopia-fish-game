@@ -6,6 +6,7 @@ import {
   clampShotAmount,
   entityAppearance,
   shotResultMessage,
+  shotErrorMessage,
   worldEventErrorMessage,
   balanceRetryDelay,
   createShotFeedbackEffect,
@@ -159,6 +160,12 @@ test("clamps the shot slider to the supported virtual coin range", () => {
 test("keeps the account restriction notice above recoverable world-event errors", () => {
   assert.equal(worldEventErrorMessage(true), null);
   assert.match(worldEventErrorMessage(false), /world update could not be applied/);
+});
+
+test("shows a permanent account restriction when the shot API rejects a newly banned player", () => {
+  assert.match(shotErrorMessage({ code: "player_banned" }), /restricted.*disabled/);
+  assert.match(shotErrorMessage({ code: "telegram_auth_required" }), /reopen.*Telegram/);
+  assert.match(shotErrorMessage({ code: "shot_service_unreachable" }), /temporarily unavailable/);
 });
 
 test("shows distinct feedback for golden fish and arcade hazards", () => {
