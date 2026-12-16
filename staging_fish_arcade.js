@@ -939,9 +939,11 @@ export function startStagingFishArcade({
       try {
         applyWorldEvent(fish, event);
         if (event.type === "fish_moved") lastWorldMoveAt = Date.now();
+        return true;
       } catch {
         const errorMessage = worldEventErrorMessage(accountRestricted);
         if (errorMessage) message.textContent = errorMessage;
+        return false;
       }
     },
     onStatus: setStatus,
