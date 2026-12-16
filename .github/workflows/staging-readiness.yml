@@ -68,6 +68,8 @@ on:
       - "tests/test_postgres_outbox_dispatcher_unit.py"
       - "tests/test_postgres_outbox_redis_integration.py"
       - "tests/test_postgres_to_websocket_e2e.py"
+      - "tests/load/websocket_connections.js"
+      - "tests/test_load_test_safety.py"
       - "tests/test_postgres_runtime_roles.py"
   pull_request:
     branches: [staging-deployment-readiness, staging-readiness-ci, staging-preflight-guard, staging-app-factory, staging-telegram-auth, staging-db-redis-adapters, staging-world-worker-runtime]
@@ -210,6 +212,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_postgres_outbox_redis_integration.py" -v
       - name: Run PostgreSQL to Redis to WebSocket end-to-end tests
         run: python -m unittest discover -s tests -p "test_postgres_to_websocket_e2e.py" -v
+      - name: Run WebSocket load-harness safety regression tests
+        run: python -m unittest discover -s tests -p "test_load_test_safety.py" -v
       - name: Run isolated staging runtime tests
         run: python -m unittest discover -s tests -p "test_staging_runtime.py" -v
       - name: Run realtime event protocol tests
