@@ -120,6 +120,21 @@ on:
       - "scripts/import_sqlite_to_postgres.py"
       - "tests/test_sqlite_postgres_import.py"
       - "tests/test_sqlite_postgres_import_integration.py"
+      - "redis_world_broker.py"
+      - "tests/test_redis_world_broker.py"
+      - "tests/load/websocket_connections.js"
+      - "tests/test_load_test_safety.py"
+      - "tests/test_postgres_runtime_roles.py"
+      - "tests/test_postgres_outbox_dispatcher_unit.py"
+      - "tests/test_postgres_outbox_redis_integration.py"
+      - "tests/test_postgres_to_websocket_e2e.py"
+      - "tests/test_realtime_protocol.py"
+      - "tests/test_staging_runtime.py"
+      - "tests/test_staging_adapters.py"
+      - "tests/test_staging_launcher.py"
+      - "tests/test_shot_command_runtime.py"
+      - "tests/redis_acl_smoke.py"
+      - "tests/test_redis_acl_smoke.py"
 
 permissions:
   contents: read
