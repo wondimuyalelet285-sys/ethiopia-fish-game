@@ -8,11 +8,13 @@ from __future__ import annotations
 import argparse
 import json
 import sqlite3
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 
 REQUIRED_COLUMNS = {"user_id", "username", "coins", "banned", "created_at"}
+POSTGRES_BIGINT_MAX = 9_223_372_036_854_775_807
 
 
 class PreflightError(ValueError):
@@ -62,16 +64,22 @@ def inspect_sqlite_database(path: str | Path) -> dict[str, Any]:
             for row in rows:
                 count += 1
                 user_id, username, coins, banned, created_at = tuple(row)
-                if type(user_id) is not int or user_id <= 0:
+                if type(user_id) is not int or not 1 <= user_id <= POSTGRES_BIGINT_MAX:
                     raise PreflightError("players contains an invalid user_id")
                 if not isinstance(username, str) or len(username) > 64:
                     raise PreflightError("players contains an invalid username")
-                if type(coins) is not int or coins < 0:
+                if type(coins) is not int or not 0 <= coins <= POSTGRES_BIGINT_MAX:
                     raise PreflightError("players contains an invalid coin balance")
                 if type(banned) is not int or banned not in (0, 1):
                     raise PreflightError("players contains an invalid banned flag")
                 if type(created_at) is not int or created_at <= 0:
                     raise PreflightError("players contains an invalid created_at timestamp")
+                try:
+                    datetime.fromtimestamp(created_at, tz=timezone.utc)
+                except (OverflowError, OSError, ValueError) as exc:
+                    raise PreflightError(
+                        "players contains a created_at timestamp outside the supported UTC range"
+                    ) from exc
                 total_coins += coins
                 min_coins = coins if min_coins is None else min(min_coins, coins)
                 max_coins = coins if max_coins is None else max(max_coins, coins)
