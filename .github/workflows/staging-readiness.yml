@@ -23,6 +23,8 @@ on:
       - "tests/staging_fish_arcade.test.mjs"
       - "tests/shot_command_client.test.mjs"
       - "realtime_gateway.py"
+      - "redis_world_broker.py"
+      - "tests/test_redis_world_broker.py"
       - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
       - ".github/workflows/staging-readiness.yml"
@@ -176,6 +178,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
       - name: Run authenticated realtime gateway tests
         run: python -m unittest discover -s tests -p "test_realtime_gateway.py" -v
+      - name: Run Redis world broker multiplexing tests
+        run: python -m unittest discover -s tests -p "test_redis_world_broker.py" -v
       - name: Run Redis ACL smoke-probe unit tests
         run: python -m unittest discover -s tests -p "test_redis_acl_smoke.py" -v
       - name: Run isolated staging launcher tests
