@@ -30,7 +30,7 @@ ROLES = {
     "fish_world_tick_runtime": {
         "allow": {
             "game_worlds": ("SELECT", "UPDATE"),
-            "world_fish": ("SELECT", "UPDATE"),
+            "world_fish": ("SELECT", "INSERT", "UPDATE", "DELETE"),
             "world_event_outbox": ("INSERT",),
         },
         "deny": {
