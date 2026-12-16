@@ -57,6 +57,27 @@ class FakeRedis:
         return self.pubsub_instance
 
 
+class FailingPubSub(StreamingPubSub):
+    async def listen(self):
+        raise ConnectionError("simulated Redis disconnect")
+        yield b""
+
+
+class RecoveringRedis(StreamingRedis):
+    def __init__(self):
+        super().__init__()
+        self.calls = 0
+
+    def pubsub(self):
+        self.calls += 1
+        if self.calls == 1:
+            instance = FailingPubSub()
+            self.instances.append(instance)
+            self.pubsub_instance = instance
+            return instance
+        return super().pubsub()
+
+
 class StreamingRedis(FakeRedis):
     def __init__(self):
         super().__init__()
@@ -148,6 +169,30 @@ class RedisWorldBrokerTests(unittest.TestCase):
                 await asyncio.wait_for(first_task, 1)
             await listener.aclose()
             self.assertTrue(pubsub.closed)
+        asyncio.run(run())
+
+    def test_new_listener_recovers_after_previous_redis_subscription_fails(self):
+        async def run():
+            redis = RecoveringRedis()
+            broker = RedisWorldBroker(redis)
+
+            with self.assertRaises(RedisBrokerError):
+                _ = [item async for item in broker.listen("ocean")]
+
+            listener = broker.listen("ocean")
+            event_task = asyncio.create_task(anext(listener))
+            for _ in range(20):
+                if len(redis.instances) == 2 and redis.instances[1].subscribed:
+                    break
+                await asyncio.sleep(0)
+            raw = encode_world_event("ocean", 1, "fish_moved", {"x": 0.3})
+            await redis.instances[1].messages.put({"type": "message", "data": raw})
+            self.assertEqual(await asyncio.wait_for(event_task, 1), raw)
+            await listener.aclose()
+            self.assertEqual(redis.calls, 2)
+            self.assertTrue(redis.instances[0].closed)
+            self.assertTrue(redis.instances[1].closed)
+
         asyncio.run(run())
 
     def test_listen_rejects_cross_world_message_and_still_closes(self):
