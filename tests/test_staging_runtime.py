@@ -1,4 +1,6 @@
+import asyncio
 import unittest
+from unittest.mock import patch
 
 from staging_runtime import create_staging_runtime_app
 
@@ -134,6 +136,44 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
             async with app.router.lifespan_context(app):
                 self.fail("lifespan must not start after failed Redis ping")
         self.assertTrue(pool.opened)
+        self.assertTrue(pool.closed)
+        self.assertTrue(broker.redis.closed)
+
+
+class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
+
+    async def test_world_tick_recovers_after_transient_database_error(self):
+        pool = FakePool()
+        broker = FakeBroker()
+        app = create_staging_runtime_app(
+            pool=pool,
+            broker=broker,
+            verify_init_data=lambda value: {"id": 1},
+            allowed_origins=("https://staging.example.test",),
+            env={
+                "FISH_GAME_ENV": "staging",
+                "STAGING_PUBLIC_ORIGIN": "https://staging.example.test",
+            },
+            tick_interval=0.05,
+            run_world_tick=True,
+            enable_gateway=False,
+        )
+        calls = []
+
+        def flaky_tick(_service, dt):
+            calls.append(dt)
+            if len(calls) == 1:
+                raise ConnectionError("database endpoint must not be logged")
+            return {"sequence": len(calls)}
+
+        with patch("staging_runtime.PostgresWorldService.tick", new=flaky_tick):
+            async with app.router.lifespan_context(app):
+                for _ in range(50):
+                    if len(calls) >= 2:
+                        break
+                    await asyncio.sleep(0.01)
+                self.assertGreaterEqual(len(calls), 2)
+
         self.assertTrue(pool.closed)
         self.assertTrue(broker.redis.closed)
 
