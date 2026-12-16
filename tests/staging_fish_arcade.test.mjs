@@ -7,6 +7,7 @@ import {
   entityAppearance,
   shotResultMessage,
   projectilePoint,
+  fishVisualOffset,
 } from "../staging_fish_arcade.js";
 
 test("normalizes authoritative fish snapshots", () => {
@@ -84,4 +85,12 @@ test("animates a cosmetic projectile along the aimed path", () => {
     () => projectilePoint({ x: 0, y: 0 }, { x: 1, y: 1 }, 1.1),
     /invalid_projectile/,
   );
+});
+
+test("adds stable cosmetic swim motion without changing server coordinates", () => {
+  const first = fishVisualOffset("fish-123", 20);
+  assert.equal(first, fishVisualOffset("fish-123", 20));
+  assert.notEqual(first, fishVisualOffset("fish-123", 40));
+  assert.ok(Math.abs(first) <= 3.5);
+  assert.throws(() => fishVisualOffset("", 1), /invalid_fish_animation/);
 });
