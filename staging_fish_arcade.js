@@ -47,8 +47,14 @@ export function applyWorldEvent(fishMap, event) {
     }
   } else if (event.type === "fish_spawned") {
     const spawned = normalizeFishList(payload.entities);
+    const newIds = new Set();
+    for (const item of spawned) {
+      if (!fishMap.has(item.fish_id)) newIds.add(item.fish_id);
+    }
+    if (fishMap.size + newIds.size > 5000) {
+      throw new TypeError("world_population_limit_exceeded");
+    }
     for (const item of spawned) fishMap.set(item.fish_id, item);
-    if (fishMap.size > 5000) throw new TypeError("world_population_limit_exceeded");
   } else if (event.type === "shot_resolved") {
     if (typeof payload.fish_id === "string" && payload.fish_id) fishMap.delete(payload.fish_id);
   }
