@@ -166,11 +166,14 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
 test("creates short-lived visual feedback from authoritative shot results", () => {
   assert.deepEqual(
     createShotFeedbackEffect({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }, 0.4, 0.6, 100),
-    { label: "GOLDEN +80", tone: "gold", x: 0.4, y: 0.6, createdAt: 100 },
+    { label: "GOLDEN +80", tone: "gold", impact: true, x: 0.4, y: 0.6, createdAt: 100 },
   );
   assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).label, "MISS");
+  assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).impact, false);
   assert.equal(createShotFeedbackEffect({ ok: true, hit: true, entity_type: "bomb", reward: 0 }, 0.2, 0.3, 100).tone, "hazard");
+  assert.equal(createShotFeedbackEffect({ ok: true, hit: true, entity_type: "bomb", reward: 0 }, 0.2, 0.3, 100).impact, true);
   assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).tone, "warning");
+  assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).impact, false);
   assert.throws(() => createShotFeedbackEffect({ ok: true, hit: true, reward: -1 }, 0.2, 0.3, 100), /invalid_shot_feedback/);
   assert.throws(() => createShotFeedbackEffect({ ok: true }, 1.1, 0.3, 100), /invalid_shot_feedback/);
 });
