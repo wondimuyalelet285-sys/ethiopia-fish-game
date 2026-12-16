@@ -22,7 +22,7 @@ MAX_SPAWNS_PER_TICK = 2
 ENTITY_LIFETIME_SECONDS = 45
 SPAWN_INTERVAL_SECONDS = 2
 ENTITY_PROFILE = (
-    ("fish", 70, 1, 10, 0.035),
+    ("fish", 70, 1, 1000, 0.035),
     ("golden_fish", 10, 80, 80, 0.045),
     ("shark", 8, 0, 0, 0.060),
     ("scorpion", 6, 0, 0, 0.040),
