@@ -222,6 +222,46 @@ class PostgresShotServiceTests(unittest.TestCase):
             )
             self.assertEqual(cur.fetchone()[0], 2)
 
+    def test_concurrent_world_tick_and_shot_keep_ordered_events_without_deadlock(self):
+        from threading import Barrier
+        from postgres_world_service import PostgresWorldService
+
+        self.add_fish(reward=7)
+        world = PostgresWorldService(self.connect, self.world)
+        start = Barrier(2)
+
+        def run_tick():
+            start.wait(timeout=5)
+            return world.tick(0.1)
+
+        def run_shot():
+            start.wait(timeout=5)
+            return self.service.fire(
+                self.players[0], str(uuid.uuid4()), 0.5, 0.5, 2
+            )
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            tick_future = pool.submit(run_tick)
+            shot_future = pool.submit(run_shot)
+            tick_result = tick_future.result(timeout=15)
+            shot_result = shot_future.result(timeout=15)
+
+        self.assertEqual(tick_result["sequence"], 1 if tick_result["spawned_fish"] == 0 else 3)
+        self.assertTrue(shot_result["ok"])
+        self.assertTrue(shot_result["hit"])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT sequence, event_type FROM world_event_outbox
+                   WHERE world_id=%s ORDER BY sequence""",
+                (self.world,),
+            )
+            events = cur.fetchall()
+        sequences = [row[0] for row in events]
+        self.assertEqual(sequences, list(range(1, len(sequences) + 1)))
+        self.assertEqual(len(sequences), len(set(sequences)))
+        self.assertIn("fish_moved", [row[1] for row in events])
+        self.assertIn("shot_resolved", [row[1] for row in events])
+
     def test_two_players_cannot_consume_the_same_fish(self):
         self.add_fish(10)
 
