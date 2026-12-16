@@ -82,6 +82,19 @@ test("rejects malformed balance responses", async () => {
   );
 });
 
+test("surfaces an uninitialized player account as a stable API error", async () => {
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    fetchImpl: async () => response(404, { detail: "player_account_not_initialized" }),
+  });
+  await assert.rejects(
+    client.getBalance(),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "player_account_not_initialized" && error.status === 404,
+  );
+});
+
 test("requires Telegram initData before sending a shot", async () => {
   let calls = 0;
   const client = createShotCommandClient({
