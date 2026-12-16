@@ -46,7 +46,7 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             cur.execute(
                 """INSERT INTO world_fish
                    (world_id, fish_id, x, y, vx, vy, radius, reward)
-                   VALUES (%s, %s, 0.5, 0.5, 0, 0, 0.1, 5)""",
+                   VALUES (%s, %s, 0.5, 0.5, 0.1, 0, 0.1, 5)""",
                 (self.world, self.fish_id),
             )
 
@@ -141,9 +141,14 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             tick = PostgresWorldService(self.connect, world_id=self.world).tick(0.5)
             self.assertEqual(tick["sequence"], 1)
             self.assertEqual(tick["moved_fish"], 1)
+            moved_snapshot = PostgresWorldService(
+                self.connect, world_id=self.world
+            ).snapshot()
+            self.assertAlmostEqual(moved_snapshot["fish"][0]["x"], 0.55)
+            self.assertAlmostEqual(moved_snapshot["fish"][0]["y"], 0.5)
 
             shot = PostgresShotService(self.connect, world_id=self.world).fire(
-                self.player_id, self.command_id, 0.5, 0.5, 2
+                self.player_id, self.command_id, 0.55, 0.5, 2
             )
             self.assertTrue(shot["ok"])
             self.assertTrue(shot["hit"])
