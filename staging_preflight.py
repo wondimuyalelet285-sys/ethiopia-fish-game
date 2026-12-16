@@ -17,7 +17,6 @@ ROLE_DATABASE_SETTINGS = {
 }
 ROLE_REDIS_SETTINGS = {
     "web": "WEB_REDIS_URL",
-    "world-tick": "WORLD_TICK_REDIS_URL",
     "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
 }
 
