@@ -84,6 +84,14 @@ class PostgresShotServiceTests(unittest.TestCase):
         self.assertTrue(result["hit"])
         self.assertEqual(result["reward"], 12)
 
+    def test_hit_detection_wraps_across_both_world_edges_at_corner(self):
+        # The client draws wrapped copies on both axes; the authoritative
+        # server must therefore use toroidal distance at a diagonal corner.
+        self.add_fish(x=0.98, y=0.98, radius=0.05)
+        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.02, 0.02, 2)
+        self.assertTrue(result["hit"])
+        self.assertEqual(result["reward"], 12)
+
     def test_command_id_reuse_with_changed_payload_is_rejected(self):
         command = str(uuid.uuid4())
         original = self.service.fire(self.players[0], command, 0.25, 0.5, 3)
