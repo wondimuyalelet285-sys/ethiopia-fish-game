@@ -117,13 +117,6 @@ def main() -> int:
         print(f"STAGING LAUNCH BLOCKED: {exc}")
         return 2
 
-    print(f"Starting isolated staging role: {args.role}")
-    for check in checks:
-        print(f"- {check}")
-
-    import uvicorn
-
-    app = create_app(args.role)
     port_value = os.environ.get("PORT", "8000")
     try:
         port = int(port_value)
@@ -134,6 +127,13 @@ def main() -> int:
         print("STAGING LAUNCH BLOCKED: PORT is outside the valid range")
         return 2
 
+    print(f"Starting isolated staging role: {args.role}")
+    for check in checks:
+        print(f"- {check}")
+
+    import uvicorn
+
+    app = create_app(args.role)
     uvicorn.run(
         app,
         host="0.0.0.0",
