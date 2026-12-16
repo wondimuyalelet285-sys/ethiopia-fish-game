@@ -31,11 +31,12 @@ production changes, a merge, or a Render deployment.
 ## 2. Prepare PostgreSQL
 
 - [ ] Take and verify a fresh backup of the empty staging database.
-- [ ] Apply migrations 001 through 007 in numerical order to staging only, using
+- [ ] Apply migrations 001 through 008 in numerical order to staging only, using
       a migration-owner credential that is not used by any runtime process.
       Migrations 005 and 006 add arcade entity types/hazard reward constraints,
       world lifecycle event types, and world-tick table/sequence privileges;
-      migration 007 adds outbox lease-token fencing.
+      migration 007 adds outbox lease-token fencing; migration 008 grants the
+      shot-command role the minimum account-provisioning INSERT privileges.
 - [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, outbox, and shot command.
 - [ ] Grant each login role membership in exactly one matching group role:
       `fish_web_runtime`, `fish_world_tick_runtime`, `fish_outbox_runtime`, or
