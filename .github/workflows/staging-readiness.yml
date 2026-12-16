@@ -75,6 +75,8 @@ on:
       - "docs/STAGING_TELEGRAM_AUTH.md"
       - "docs/STAGING_RUNTIME.md"
       - ".github/workflows/staging-readiness.yml"
+      - "scripts/build_staging_frontend.py"
+      - "tests/test_staging_frontend_build.py"
       - "staging_preflight.py"
       - "staging_app.py"
       - "staging_telegram_auth.py"
