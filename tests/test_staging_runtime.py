@@ -2,6 +2,8 @@ import asyncio
 import unittest
 from unittest.mock import patch
 
+from fastapi.testclient import TestClient
+
 from staging_runtime import create_staging_runtime_app
 
 
@@ -30,6 +32,7 @@ class FakeBroker:
 class FakeCursor:
     def __init__(self, pool):
         self.pool = pool
+        self.query = ""
 
     def __enter__(self):
         return self
@@ -37,10 +40,12 @@ class FakeCursor:
     def __exit__(self, *_args):
         return None
 
-    def execute(self, _query, _params=None):
-        return None
+    def execute(self, query, _params=None):
+        self.query = query
 
     def fetchone(self):
+        if self.query.strip() == "SELECT 1":
+            return (1,)
         return (self.pool.tick_lock_acquired,)
 
 
@@ -104,6 +109,19 @@ class StagingRuntimeTests(unittest.TestCase):
         self.assertEqual(app.state.fish_game_environment, "staging")
         self.assertTrue(callable(app.router.lifespan_context))
         self.assertIn("/ws/world", [route.path for route in app.routes])
+
+    def test_health_and_dependency_readiness_endpoints(self):
+        app = create_staging_runtime_app(
+            pool=FakePool(), broker=FakeBroker(),
+            verify_init_data=lambda value: {"id": 1},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+        )
+        with TestClient(app) as client:
+            self.assertEqual(client.get("/healthz").status_code, 200)
+            response = client.get("/readyz")
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json()["role"], "web")
 
     def test_worker_runtime_does_not_expose_websocket_gateway(self):
         app = create_staging_runtime_app(
