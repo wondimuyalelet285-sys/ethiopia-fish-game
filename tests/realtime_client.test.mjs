@@ -245,7 +245,7 @@ test("recovers when the transport rejects the initial auth send", async () => {
   const first = FakeWebSocket.instances[0];
   first.throwOnSend = true;
   first.open();
-  assert.equal(first.closeCalls.length, 0);
+  assert.equal(first.closeCalls[0]?.code, 1012);
   await wait(10);
   assert.equal(FakeWebSocket.instances.length, 2);
   client.close();
