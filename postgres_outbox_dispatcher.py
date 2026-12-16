@@ -7,7 +7,6 @@ from __future__ import annotations
 
 import asyncio
 import json
-import uuid
 from typing import Any, Callable
 
 from realtime_protocol import encode_world_event
