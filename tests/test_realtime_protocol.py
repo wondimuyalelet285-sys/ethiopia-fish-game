@@ -54,6 +54,19 @@ class RealtimeProtocolTests(unittest.TestCase):
                 '{"v":1,"world_id":"w","sequence":1,"type":[],"payload":{}}'
             )
 
+    def test_rejects_non_standard_json_constants(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(InvalidWorldEvent):
+                decode_world_event(
+                    '{"v":1,"world_id":"w","sequence":1,"type":"snapshot","payload":{"x":' + value + '}}'
+                )
+
+    def test_rejects_duplicate_json_keys(self):
+        with self.assertRaises(InvalidWorldEvent):
+            decode_world_event(
+                '{"v":1,"world_id":"w","sequence":1,"type":"snapshot","payload":{},"sequence":2}'
+            )
+
     def test_rejects_oversized_event(self):
         with self.assertRaises(InvalidWorldEvent):
             decode_world_event(b" " * (MAX_EVENT_BYTES + 1))
