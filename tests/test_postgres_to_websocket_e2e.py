@@ -90,6 +90,7 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             verify_init_data=lambda value: {
                 "id": {
                     "valid-test-init-data-player-1": self.player_id,
+                    "valid-test-init-data-player-1-reconnect": self.player_id,
                     "valid-test-init-data-player-2": self.observer_id,
                 }[value]
             },
@@ -210,6 +211,32 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                     (self.world,),
                 )
                 self.assertEqual([row[0] is not None for row in cur.fetchall()], [True, True])
+
+        # A disconnected player must recover from the authoritative snapshot,
+        # resume at the latest world sequence, and retain the same private
+        # account balance without replaying the previous shot transaction.
+        with self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as reconnected:
+            reconnected.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-1-reconnect"}'
+            )
+            resumed = reconnected.receive_json()
+            self.assertEqual(resumed["type"], "snapshot")
+            self.assertEqual(resumed["world_id"], self.world)
+            self.assertEqual(resumed["sequence"], 2)
+            self.assertEqual(resumed["payload"]["fish"][0]["fish_id"], self.fish_id)
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT balance FROM coin_accounts WHERE user_id=%s",
+                    (self.player_id,),
+                )
+                self.assertEqual(cur.fetchone()[0], 103)
+                cur.execute(
+                    "SELECT COUNT(*) FROM shot_commands WHERE player_id=%s",
+                    (self.player_id,),
+                )
+                self.assertEqual(cur.fetchone()[0], 1)
 
 
 if __name__ == "__main__":
