@@ -72,6 +72,17 @@ class PostgresShotService:
         # psycopg connection context commits on success and rolls back on error.
         with self.connect() as conn:
             with conn.cursor() as cur:
+                # Lock the player row before inserting shot_commands. The
+                # command's foreign key takes a KEY SHARE lock on players;
+                # acquiring FOR UPDATE only afterwards can deadlock when two
+                # distinct commands for the same player race to upgrade locks.
+                cur.execute(
+                    "SELECT user_id FROM players WHERE user_id=%s FOR UPDATE",
+                    (player_id,),
+                )
+                if cur.fetchone() is None:
+                    raise ShotRejected("player account does not exist")
+
                 cur.execute(
                     """
                     INSERT INTO shot_commands
