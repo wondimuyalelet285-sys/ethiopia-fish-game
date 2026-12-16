@@ -111,7 +111,7 @@ class PostgresShotService:
                     FROM coin_accounts AS a
                     JOIN players AS p ON p.user_id = a.user_id
                     WHERE a.user_id=%s
-                    FOR UPDATE OF a
+                    FOR UPDATE OF a, p
                     """,
                     (player_id,),
                 )
