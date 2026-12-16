@@ -99,6 +99,21 @@ class StagingFrontendBuildTests(unittest.TestCase):
             with self.assertRaisesRegex(FrontendBuildError, "data-shot-endpoint"):
                 build_frontend_package(root, Path(temp) / "dist", VALID_ENV)
 
+    def test_refuses_nonempty_output_to_prevent_stale_assets(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp) / "repo"
+            output = Path(temp) / "dist"
+            root.mkdir()
+            output.mkdir()
+            (output / "old-secret.txt").write_text("stale", encoding="utf-8")
+            for name in (
+                "staging-fish-arcade.html", "staging_fish_arcade.js",
+                "realtime_client.js", "shot_command_client.js",
+            ):
+                (root / name).write_text("x", encoding="utf-8")
+            with self.assertRaisesRegex(FrontendBuildError, "absent or empty"):
+                build_frontend_package(root, output, VALID_ENV)
+
     def test_refuses_repository_root_as_output(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
