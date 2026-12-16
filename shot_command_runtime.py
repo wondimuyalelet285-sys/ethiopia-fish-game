@@ -151,6 +151,11 @@ def create_shot_command_app(
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
             try:
+                await asyncio.to_thread(
+                    service.ensure_player_account,
+                    player_id,
+                    user.get("username", "") if isinstance(user.get("username", ""), str) else "",
+                )
                 result = await asyncio.to_thread(service.get_balance, player_id)
             except ShotRejected:
                 raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
@@ -185,6 +190,11 @@ def create_shot_command_app(
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
             try:
+                await asyncio.to_thread(
+                    service.ensure_player_account,
+                    player_id,
+                    user.get("username", "") if isinstance(user.get("username", ""), str) else "",
+                )
                 result = await asyncio.to_thread(
                     service.fire,
                     player_id,
