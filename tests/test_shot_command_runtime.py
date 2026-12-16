@@ -188,13 +188,14 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"ok": True, "coins": 100, "banned": False})
         self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
-        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
 
     def test_balance_provisions_verified_player_before_returning_banned_status(self):
         self.service.ensure_result = {
             "ok": True, "coins": 500, "banned": True, "welcome_granted": True
         }
-        self.service.balance_result = {"ok": True, "coins": 500, "banned": True}
+        self.service.ensure_result = {
+            "ok": True, "coins": 500, "banned": True, "welcome_granted": True
+        }
         response = self.client.get(
             "/api/balance",
             headers={
@@ -217,7 +218,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"], "balance_service_unavailable")
-        self.assertEqual(self.service.ensure_calls, [])
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
 
     def test_balance_rejects_missing_telegram_auth(self):
         response = self.client.get(
@@ -225,7 +226,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
             headers={"Origin": "https://fish-staging.example.test"},
         )
         self.assertEqual(response.status_code, 401)
-        self.assertEqual(self.service.balance_calls, [])
+        self.assertEqual(self.service.ensure_calls, [])
 
     def test_balance_rejects_untrusted_origin(self):
         response = self.client.get(
