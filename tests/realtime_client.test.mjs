@@ -172,7 +172,7 @@ test("rejects insecure URLs and invalid retry limits", () => {
     getInitData: () => "init",
     WebSocketImpl: FakeWebSocket,
     maxRetries: -1,
-  }), /reconnect limits/);
+  }), /reconnect or heartbeat limits/);
 });
 
 test("rejects events that switch the authenticated world after snapshot", async () => {
