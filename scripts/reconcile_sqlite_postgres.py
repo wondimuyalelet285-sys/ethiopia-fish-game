@@ -7,6 +7,7 @@ player-level values are printed.
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import json
 import os
 import sqlite3
@@ -136,7 +137,7 @@ def reconcile_databases(sqlite_path: str | Path, database_url: str) -> dict[str,
         raise RuntimeError("psycopg is required; install requirements-staging.txt") from exc
 
     try:
-        with sqlite3.connect(sqlite_uri, uri=True) as source_conn:
+        with closing(sqlite3.connect(sqlite_uri, uri=True)) as source_conn:
             source_rows = source_conn.execute(
                 "SELECT user_id, username, coins, banned, created_at "
                 "FROM players ORDER BY user_id"
