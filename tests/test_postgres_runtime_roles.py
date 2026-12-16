@@ -163,6 +163,20 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                 )
                 self.assertEqual(cur.fetchall(), [], "runtime tables must not grant privileges to PUBLIC")
 
+    def test_runtime_roles_cannot_create_objects_in_public_schema(self):
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                for role in ROLES:
+                    cur.execute(f'SET LOCAL ROLE "{role}"')
+                    cur.execute(
+                        "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
+                    )
+                    self.assertFalse(
+                        cur.fetchone()[0],
+                        f"{role} must not be able to create objects in public schema",
+                    )
+                    cur.execute("RESET ROLE")
+
 
 if __name__ == "__main__":
     unittest.main()
