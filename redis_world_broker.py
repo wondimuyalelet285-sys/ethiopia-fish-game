@@ -32,10 +32,14 @@ class RedisWorldBroker:
         self.channel_prefix = channel_prefix
         self._subscriptions: dict[str, _WorldSubscription] = {}
         self._lock = asyncio.Lock()
+        self._closed = False
 
     async def aclose(self) -> None:
         """Close subscriptions and the underlying async Redis client."""
         async with self._lock:
+            if self._closed:
+                return
+            self._closed = True
             states = list(self._subscriptions.values())
             self._subscriptions.clear()
             tasks = []
@@ -122,6 +126,8 @@ class RedisWorldBroker:
         channel = self._channel(world_id)
         queue: asyncio.Queue = asyncio.Queue(maxsize=128)
         async with self._lock:
+            if self._closed:
+                raise RedisBrokerError("Redis world broker is closed")
             state = self._subscriptions.get(world_id)
             if state is None or (state.task is not None and state.task.done()):
                 state = _WorldSubscription(self.redis.pubsub())
