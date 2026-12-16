@@ -106,7 +106,7 @@ export function connectFishWorld({
         return;
       }
       if (event.type === "pong") return;
-      const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "shot_resolved"]);
+      const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
       if (event.v !== 1 || !allowedTypes.has(event.type) ||
           typeof event.world_id !== "string" || !event.world_id ||
           !Number.isSafeInteger(event.sequence) || event.sequence < 0 ||
