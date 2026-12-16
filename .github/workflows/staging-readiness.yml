@@ -13,6 +13,10 @@ on:
       - "docs/REALTIME_CLIENT_INTEGRATION.md"
       - "docs/STAGING_FISH_ARCADE_FRONTEND.md"
       - "realtime_client.js"
+      - "realtime_protocol.py"
+      - "tests/test_realtime_protocol.py"
+      - "realtime_protocol.py"
+      - "tests/test_realtime_protocol.py"
       - "shot_command_client.js"
       - "staging_fish_arcade.js"
       - "staging-fish-arcade.html"
@@ -168,6 +172,8 @@ jobs:
         run: python -m unittest discover -s tests -p "test_postgres_to_websocket_e2e.py" -v
       - name: Run isolated staging runtime tests
         run: python -m unittest discover -s tests -p "test_staging_runtime.py" -v
+      - name: Run realtime event protocol tests
+        run: python -m unittest discover -s tests -p "test_realtime_protocol.py" -v
       - name: Run authenticated realtime gateway tests
         run: python -m unittest discover -s tests -p "test_realtime_gateway.py" -v
       - name: Run Redis ACL smoke-probe unit tests
