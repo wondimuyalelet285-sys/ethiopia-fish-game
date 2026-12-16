@@ -55,7 +55,29 @@ The page obtains identity only from Telegram Web App `initData` at runtime.
 It must not read `initDataUnsafe`, accept a user ID from query parameters, or
 store Telegram identity or credentials in local storage.
 
-## 4. Static-site deployment contents
+## 4. Build a clean static-site package
+
+Use the standard-library packaging script from the repository root. Configure
+only the three public staging URLs in the static host's build environment:
+
+- `STAGING_FRONTEND_ORIGIN`: the static site's bare HTTPS origin.
+- `STAGING_SHOT_API_URL`: the HTTPS shot endpoint ending in `/api/shoot`.
+- `STAGING_GATEWAY_WSS_URL`: the WSS gateway endpoint ending in `/ws/world`.
+
+Run:
+
+```bash
+python scripts/build_staging_frontend.py --output dist/staging-frontend
+```
+
+The script validates TLS, exact endpoint paths, rejects the live Render host
+(including trailing-dot hostname forms), and injects only these public URLs.
+It copies a strict four-file browser allowlist into the output folder. It does
+not accept bot tokens, database URLs, Redis URLs, or any server credentials.
+Publish the contents of `dist/staging-frontend` as a separate static site.
+Do not publish the repository root.
+
+## 5. Static-site deployment contents
 
 Publish the following reviewed files together, preserving their relative paths:
 
@@ -70,7 +92,7 @@ migration files, secret files, database dumps, or provider configuration
 containing credentials. Ensure the static host serves JavaScript modules with
 a JavaScript MIME type and does not cache personalized API responses.
 
-## 5. Browser and Telegram checks
+## 6. Browser and Telegram checks
 
 - [ ] Open the static HTTPS page from the dedicated staging Telegram bot's
       Mini App button/menu; do not use a production bot or live URL.
@@ -95,7 +117,7 @@ If the static host's default hostname changes, update the exact origin in all
 backend settings and rerun the origin/CORS/WebSocket tests before opening the
 Mini App.
 
-## 6. Release boundary
+## 7. Release boundary
 
 The static frontend must remain a staging-only deployment. Do not import its
 modules into the live `index.html`, change the live Render service, merge
