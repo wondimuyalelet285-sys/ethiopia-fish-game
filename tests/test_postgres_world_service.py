@@ -11,8 +11,7 @@ from postgres_world_service import PostgresWorldService, WorldTickRejected
 DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
 
-@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
-class PostgresWorldSpawnDirectionTests(unittest.TestCase):
+class WorldEntitySpawnUnitTests(unittest.TestCase):
     def test_spawn_can_enter_from_all_four_edges(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
