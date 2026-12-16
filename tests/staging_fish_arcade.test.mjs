@@ -21,6 +21,7 @@ import {
   fishFacingAngle,
   fishDisplayPosition,
   fishRenderPositions,
+  shouldRenderFrame,
 } from "../staging_fish_arcade.js";
 
 
@@ -355,6 +356,13 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
 
+
+test("pauses animation frames when the game page is hidden or closed", () => {
+  assert.equal(shouldRenderFrame(false, false), true);
+  assert.equal(shouldRenderFrame(true, false), false);
+  assert.equal(shouldRenderFrame(false, true), false);
+  assert.equal(shouldRenderFrame(true, true), false);
+});
 
 test("retries transient balance failures with bounded exponential backoff", () => {
   assert.equal(balanceRetryDelay(1), 1000);
