@@ -72,6 +72,16 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertNotIn("coins", payload)
 
 
+    def test_command_id_reuse_with_changed_payload_is_rejected(self):
+        command = str(uuid.uuid4())
+        original = self.service.fire(self.players[0], command, 0.25, 0.5, 3)
+        replay = self.service.fire(self.players[0], command, 0.25, 0.5, 3)
+        self.assertEqual(original, replay)
+        with self.assertRaisesRegex(ShotRejected, "different request"):
+            self.service.fire(self.players[0], command, 0.25, 0.5, 4)
+        with self.assertRaisesRegex(ShotRejected, "different request"):
+            self.service.fire(self.players[0], command, 0.26, 0.5, 3)
+
     def test_hazard_hit_consumes_entity_without_awarding_virtual_coins(self):
         self.add_fish(reward=0, entity_type="shark")
         result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3)
