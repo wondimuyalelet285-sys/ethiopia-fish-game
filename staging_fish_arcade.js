@@ -194,6 +194,21 @@ export function fishRenderPositions(x, y, margin, width, height) {
   return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
 }
 
+export function ambientBubblePosition(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 18 ||
+      ![frame, width, height].every(Number.isFinite) ||
+      frame < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_ambient_bubble");
+  }
+  const travel = (index * 47 + frame * (0.32 + (index % 4) * 0.06)) % (height + 28);
+  const baseX = (index * 83 + 31) % width;
+  return {
+    x: (baseX + Math.sin(frame * 0.018 + index * 1.7) * (5 + index % 5) + width) % width,
+    y: height + 14 - travel,
+    radius: 1.5 + (index % 3) * 0.9,
+  };
+}
+
 export function impactShakeOffset(now, impactAt) {
   if (![now, impactAt].every(Number.isFinite) || now < 0 || impactAt < 0) {
     throw new TypeError("invalid_impact_shake");
@@ -427,12 +442,18 @@ export function startStagingFishArcade({
     }
     ctx.restore();
     for (let i = 0; i < 18; i++) {
-      const x = ((i * 83 + frame * 0.12) % (width + 20)) - 10;
-      const y = (i * 47 + 20) % height;
+      const bubble = ambientBubblePosition(i, frame, width, height);
       ctx.beginPath();
-      ctx.arc(x, y, 2 + (i % 3), 0, Math.PI * 2);
-      ctx.strokeStyle = "rgba(210,245,255,.24)";
+      ctx.arc(bubble.x, bubble.y, bubble.radius, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(190,245,255,.12)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(220,250,255,.34)";
+      ctx.lineWidth = 1;
       ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(bubble.x - bubble.radius * 0.28, bubble.y - bubble.radius * 0.3, Math.max(0.6, bubble.radius * 0.2), 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(255,255,255,.48)";
+      ctx.fill();
     }
     ctx.save();
     ctx.fillStyle = "rgba(1,20,37,.28)";
