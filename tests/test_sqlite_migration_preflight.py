@@ -4,17 +4,19 @@ import unittest
 from pathlib import Path
 
 from scripts.validate_sqlite_migration_source import (
+    POSTGRES_BIGINT_MAX,
     PreflightError,
     inspect_sqlite_database,
 )
 
 
 class SQLiteMigrationPreflightTests(unittest.TestCase):
-    def make_database(self, path, rows=()):
+    def make_database(self, path, rows=(), *, primary_key=True):
+        user_id_definition = "user_id INTEGER PRIMARY KEY" if primary_key else "user_id INTEGER"
         with sqlite3.connect(path) as conn:
-            conn.execute("""
+            conn.execute(f"""
                 CREATE TABLE players (
-                    user_id INTEGER PRIMARY KEY,
+                    {user_id_definition},
                     username TEXT DEFAULT '',
                     coins INTEGER NOT NULL DEFAULT 500,
                     banned INTEGER NOT NULL DEFAULT 0,
@@ -53,14 +55,18 @@ class SQLiteMigrationPreflightTests(unittest.TestCase):
             (13, "bad", 10, 2, 1700000000),
             (14, "bad", 10, 0, 0),
             (15, "x" * 65, 10, 0, 1700000000),
-            (9_223_372_036_854_775_808, "too-large-id", 10, 0, 1700000000),
-            (16, "too-large-balance", 9_223_372_036_854_775_808, 0, 1700000000),
+            ("9223372036854775808", "too-large-id", 10, 0, 1700000000),
+            (16, "too-large-balance", float(POSTGRES_BIGINT_MAX + 1), 0, 1700000000),
             (17, "too-large-time", 10, 0, 9_223_372_036_854_775_807),
         ]
         for row in invalid_rows:
             with self.subTest(row=row[0]), tempfile.TemporaryDirectory() as tmp:
                 path = Path(tmp) / "source.db"
-                self.make_database(path, [row])
+                self.make_database(
+                    path,
+                    [row],
+                    primary_key=(row[0] != "9223372036854775808"),
+                )
                 with self.assertRaises(PreflightError):
                     inspect_sqlite_database(path)
 
