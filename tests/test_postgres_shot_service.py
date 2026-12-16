@@ -202,6 +202,26 @@ class PostgresShotServiceTests(unittest.TestCase):
             )
             self.assertEqual(cur.fetchone()[0], 2)
 
+    def test_concurrent_distinct_shots_cannot_overspend_one_account(self):
+        commands = [str(uuid.uuid4()), str(uuid.uuid4())]
+
+        def fire(command):
+            return self.service.fire(self.players[0], command, 0.1, 0.1, 30)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(fire, commands))
+
+        self.assertTrue(all(result["ok"] for result in results))
+        self.assertEqual(sorted(result["coins"] for result in results), [40, 70])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 40)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND reason='shot_cost'",
+                (self.players[0],),
+            )
+            self.assertEqual(cur.fetchone()[0], 2)
+
     def test_two_players_cannot_consume_the_same_fish(self):
         self.add_fish(10)
 
