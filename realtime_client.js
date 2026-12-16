@@ -15,6 +15,9 @@ export function connectFishWorld({
   baseDelayMs = 500,
   maxDelayMs = 15000,
   maxRetries = 8,
+  handshakeTimeoutMs = 12000,
+  pingIntervalMs = 20000,
+  pongTimeoutMs = 45000,
 }) {
   if (typeof url !== "string" || !url.startsWith("wss://")) {
     throw new TypeError("A secure wss:// URL is required");
@@ -24,8 +27,11 @@ export function connectFishWorld({
   }
   if (!Number.isInteger(maxRetries) || maxRetries < 0 ||
       !Number.isFinite(baseDelayMs) || baseDelayMs < 1 ||
-      !Number.isFinite(maxDelayMs) || maxDelayMs < baseDelayMs) {
-    throw new TypeError("Invalid reconnect limits");
+      !Number.isFinite(maxDelayMs) || maxDelayMs < baseDelayMs ||
+      !Number.isInteger(handshakeTimeoutMs) || handshakeTimeoutMs < 1000 || handshakeTimeoutMs > 30000 ||
+      !Number.isInteger(pingIntervalMs) || pingIntervalMs < 1000 || pingIntervalMs > 60000 ||
+      !Number.isInteger(pongTimeoutMs) || pongTimeoutMs <= pingIntervalMs || pongTimeoutMs > 120000) {
+    throw new TypeError("Invalid reconnect or heartbeat limits");
   }
 
   let socket = null;
@@ -33,14 +39,20 @@ export function connectFishWorld({
   let retryCount = 0;
   let retryTimer = null;
   let pingTimer = null;
+  let handshakeTimer = null;
+  let pongTimer = null;
   let lastSequence = -1;
   let currentWorldId = null;
 
   const clearTimers = () => {
     if (retryTimer !== null) clearTimeout(retryTimer);
     if (pingTimer !== null) clearInterval(pingTimer);
+    if (handshakeTimer !== null) clearTimeout(handshakeTimer);
+    if (pongTimer !== null) clearTimeout(pongTimer);
     retryTimer = null;
     pingTimer = null;
+    handshakeTimer = null;
+    pongTimer = null;
   };
 
   const scheduleReconnect = (reason, retryable = true) => {
@@ -98,15 +110,28 @@ export function connectFishWorld({
         scheduleReconnect("auth_send_failed");
         return;
       }
+      // A socket that opens but never returns an authoritative snapshot is
+      // not considered connected. Bound this handshake before retrying.
+      handshakeTimer = setTimeout(() => {
+        if (socket === ws && ws.readyState === WebSocketImpl.OPEN) {
+          ws.close(1012, "world snapshot timeout");
+        }
+      }, handshakeTimeoutMs);
       pingTimer = setInterval(() => {
-        if (ws.readyState !== WebSocketImpl.OPEN) return;
+        if (ws.readyState !== WebSocketImpl.OPEN || pongTimer !== null) return;
         try {
           ws.send(JSON.stringify({ type: "ping" }));
+          pongTimer = setTimeout(() => {
+            pongTimer = null;
+            if (socket === ws && ws.readyState === WebSocketImpl.OPEN) {
+              ws.close(1012, "heartbeat timeout");
+            }
+          }, pongTimeoutMs);
         } catch {
           // Do not let a transient send race escape the timer callback.
           ws.close(1012, "ping send failed");
         }
-      }, 20000);
+      }, pingIntervalMs);
       onStatus({ state: "authenticating" });
     });
 
@@ -125,7 +150,11 @@ export function connectFishWorld({
         ws.close(1002, "invalid server message");
         return;
       }
-      if (event.type === "pong") return;
+      if (event.type === "pong") {
+        if (pongTimer !== null) clearTimeout(pongTimer);
+        pongTimer = null;
+        return;
+      }
       const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
       if (event.v !== 1 || !allowedTypes.has(event.type) ||
           typeof event.world_id !== "string" || !event.world_id ||
@@ -142,6 +171,8 @@ export function connectFishWorld({
         if (event.sequence < lastSequence) return;
         currentWorldId = event.world_id;
         lastSequence = event.sequence;
+        if (handshakeTimer !== null) clearTimeout(handshakeTimer);
+        handshakeTimer = null;
         retryCount = 0;
         onSnapshot(event);
         onStatus({ state: "connected", worldId: event.world_id, sequence: lastSequence });
