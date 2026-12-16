@@ -416,6 +416,26 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   };
 }
 
+export function createWorldShotFeedback(event, fishMap, createdAt) {
+  if (!event || event.type !== "shot_resolved" ||
+      !(fishMap instanceof Map) || !Number.isFinite(createdAt) || createdAt < 0) {
+    throw new TypeError("invalid_world_shot_feedback");
+  }
+  const payload = event.payload;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    throw new TypeError("invalid_world_shot_feedback");
+  }
+  if (payload.hit !== true) return null;
+  const fish = fishMap.get(payload.fish_id);
+  if (!fish || !Number.isFinite(fish.x) || !Number.isFinite(fish.y)) return null;
+  return createShotFeedbackEffect({
+    ok: true,
+    hit: true,
+    entity_type: payload.entity_type,
+    reward: payload.reward,
+  }, fish.x, fish.y, createdAt);
+}
+
 export function impactParticlePosition(effect, particleIndex, progress) {
   if (!effect || !Number.isFinite(effect.x) || !Number.isFinite(effect.y) ||
       !Number.isInteger(particleIndex) || particleIndex < 0 || particleIndex >= 12 ||
@@ -959,7 +979,15 @@ export function startStagingFishArcade({
     },
     onEvent(event) {
       try {
+        const shotFeedback = event.type === "shot_resolved"
+          ? createWorldShotFeedback(event, fish, Date.now())
+          : null;
         applyWorldEvent(fish, event);
+        if (shotFeedback) {
+          feedbackEffects.push(shotFeedback);
+          if (feedbackEffects.length > 20) feedbackEffects.shift();
+          lastImpactAt = Date.now();
+        }
         if (event.type === "fish_moved") lastWorldMoveAt = Date.now();
         return true;
       } catch {
@@ -1024,9 +1052,12 @@ export function startStagingFishArcade({
         balance.textContent = String(result.coins);
       }
       message.textContent = shotResultMessage(result);
-      if (result.ok && result.hit) lastImpactAt = Date.now();
-      feedbackEffects.push(createShotFeedbackEffect(result, x, y, Date.now()));
-      if (feedbackEffects.length > 20) feedbackEffects.shift();
+      // Confirmed hits are animated from the shared world event so every
+      // connected player sees one identical impact instead of a local duplicate.
+      if (!result.hit) {
+        feedbackEffects.push(createShotFeedbackEffect(result, x, y, Date.now()));
+        if (feedbackEffects.length > 20) feedbackEffects.shift();
+      }
     } catch (error) {
       if (error?.code === "player_banned") accountRestricted = true;
       message.textContent = shotErrorMessage(error);
