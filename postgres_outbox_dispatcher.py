@@ -95,6 +95,26 @@ class PostgresOutboxDispatcher:
                     for row in rows
                 ]
 
+    def _renew(self, outbox_id: int, lease_token: str) -> bool:
+        """Renew a claimed row immediately before publishing it.
+
+        Rows may wait in a claimed batch while earlier worlds are published.
+        Renewing at dispatch time prevents queue wait from consuming the lease.
+        """
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    UPDATE world_event_outbox
+                    SET lease_until = NOW() + (%s * INTERVAL '1 second')
+                    WHERE outbox_id = %s AND lease_token = %s
+                      AND published_at IS NULL
+                    RETURNING outbox_id
+                    """,
+                    (self.lease_seconds, outbox_id, lease_token),
+                )
+                return cur.fetchone() is not None
+
     def _ack(self, outbox_id: int, lease_token: str) -> None:
         with self.connect() as conn:
             with conn.cursor() as cur:
@@ -131,6 +151,15 @@ class PostgresOutboxDispatcher:
         published = failed = 0
         for row in rows:
             try:
+                # The row may have waited behind earlier batch items. Renew
+                # only if this worker still owns the fencing token; never
+                # publish after another worker has reclaimed the event.
+                owns_lease = await asyncio.to_thread(
+                    self._renew, row["outbox_id"], row["lease_token"]
+                )
+                if not owns_lease:
+                    failed += 1
+                    continue
                 raw = encode_world_event(
                     row["world_id"],
                     row["sequence"],
