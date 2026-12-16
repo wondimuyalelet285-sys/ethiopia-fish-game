@@ -51,6 +51,17 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
             with self.subTest(raw=raw), self.assertRaises(GatewayRejected):
                 parse_auth_message(raw)
 
+    def test_rejects_duplicate_keys_and_non_standard_json_constants(self):
+        for raw in (
+            '{"type":"auth","type":"ping","init_data":"x"}',
+            '{"type":"auth","init_data":"x","init_data":"y"}',
+            '{"type":"auth","init_data":NaN}',
+            '{"type":"auth","init_data":Infinity}',
+            '{"type":"auth","init_data":-Infinity}',
+        ):
+            with self.subTest(raw=raw), self.assertRaises(GatewayRejected):
+                parse_auth_message(raw)
+
     def test_rejects_empty_and_oversized_auth_data(self):
         for raw in (
             '{"type":"auth","init_data":""}',
