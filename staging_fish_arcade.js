@@ -200,7 +200,8 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   if (!result.ok) return { label: "NOT ACCEPTED", tone: "warning", impact: false, x, y, createdAt };
   if (!result.hit) return { label: "MISS", tone: "muted", impact: false, x, y, createdAt };
   if (["shark", "scorpion", "bomb"].includes(result.entity_type)) {
-    return { label: "HAZARD CLEARED", tone: "hazard", impact: true, x, y, createdAt };
+    const hazardLabels = { shark: "SHARK CLEARED", scorpion: "SCORPION CLEARED", bomb: "BOMB CLEARED" };
+    return { label: hazardLabels[result.entity_type], tone: result.entity_type, impact: true, x, y, createdAt };
   }
   if (!Number.isSafeInteger(result.reward) || result.reward < 0) {
     throw new TypeError("invalid_shot_feedback");
@@ -376,11 +377,26 @@ export function startStagingFishArcade({
           ctx.shadowBlur = 8;
         }
         if (appearance.isHazard) {
-          ctx.strokeStyle = "rgba(255,112,112,.72)";
-          ctx.lineWidth = 2;
+          const hazardColors = { shark: "#70eaff", scorpion: "#d9a0ff", bomb: "#ff9b55" };
+          const hazardColor = hazardColors[item.kind];
+          ctx.strokeStyle = hazardColor;
+          ctx.lineWidth = 2.5;
+          ctx.setLineDash(item.kind === "scorpion" ? [5, 4] : []);
           ctx.beginPath();
-          ctx.arc(0, 0, fontSize * 0.58, 0, Math.PI * 2);
+          ctx.arc(0, 0, fontSize * (item.kind === "bomb" ? 0.68 : 0.58), 0, Math.PI * 2);
           ctx.stroke();
+          ctx.setLineDash([]);
+          if (item.kind === "shark") {
+            ctx.globalAlpha = 0.72;
+            ctx.beginPath();
+            ctx.arc(0, 0, fontSize * 0.78, Math.PI * 0.12, Math.PI * 0.88);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+          } else if (item.kind === "bomb") {
+            ctx.beginPath();
+            ctx.arc(0, 0, fontSize * (0.78 + Math.sin(frame * 0.16) * 0.035), 0, Math.PI * 2);
+            ctx.stroke();
+          }
           ctx.font = `${fontSize}px system-ui`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
@@ -521,12 +537,17 @@ export function startStagingFishArcade({
       }
       const tones = {
         warning: "#ffd166", muted: "#e6f5ff", hazard: "#ff8b8b",
+        shark: "#70eaff", scorpion: "#d9a0ff", bomb: "#ff9b55",
         gold: "#ffe08a", reward: "#b8ffd0",
       };
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - progress);
       if (effect.impact) {
-        const impactColor = effect.tone === "hazard" ? "#ff8b8b" : effect.tone === "gold" ? "#ffe08a" : "#b8ffd0";
+        const impactColors = {
+          hazard: "#ff8b8b", shark: "#70eaff", scorpion: "#d9a0ff",
+          bomb: "#ff9b55", gold: "#ffe08a", reward: "#b8ffd0",
+        };
+        const impactColor = impactColors[effect.tone] || "#b8ffd0";
         ctx.strokeStyle = impactColor;
         ctx.lineWidth = Math.max(1, 3 * (1 - progress));
         ctx.beginPath();
