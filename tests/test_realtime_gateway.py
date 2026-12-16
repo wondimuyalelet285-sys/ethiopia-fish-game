@@ -1,5 +1,6 @@
 import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
@@ -72,7 +73,7 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
-    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None, snapshot_loader=None, max_connections=2):
+    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None, snapshot_loader=None, max_connections=2, max_auth_checks=64):
         app = FastAPI()
         install_world_websocket(
             app,
@@ -90,6 +91,7 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             player_is_banned=ban_lookup or (lambda user_id: banned),
             allowed_origins={"https://game.example"},
             max_connections=max_connections,
+            max_auth_checks=max_auth_checks,
         )
         return TestClient(app)
 
@@ -224,6 +226,38 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
                 websocket.receive_text()
         self.assertEqual(caught.exception.code, 1011)
 
+    def test_auth_checks_are_bounded_and_release_slots_after_worker_finishes(self):
+        started = threading.Event()
+        release = threading.Event()
+
+        def slow_verifier(value):
+            started.set()
+            release.wait(3)
+            return {"id": 12345}
+
+        client = self.make_client(verifier=slow_verifier, max_connections=2, max_auth_checks=1)
+
+        def first_connection():
+            with client.websocket_connect(
+                "/ws/world", headers={"origin": "https://game.example"}
+            ) as websocket:
+                websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+                return websocket.receive_json()["type"]
+
+        with ThreadPoolExecutor(max_workers=1) as executor:
+            first = executor.submit(first_connection)
+            try:
+                self.assertTrue(started.wait(2))
+                with client.websocket_connect(
+                    "/ws/world", headers={"origin": "https://game.example"}
+                ) as websocket:
+                    websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+                    with self.assertRaises(WebSocketDisconnect) as caught:
+                        websocket.receive_text()
+                    self.assertEqual(caught.exception.code, 1013)
+            finally:
+                release.set()
+            self.assertEqual(first.result(timeout=3), "snapshot")
     def test_auth_and_ban_lookups_run_off_event_loop(self):
         worker_threads = []
 
