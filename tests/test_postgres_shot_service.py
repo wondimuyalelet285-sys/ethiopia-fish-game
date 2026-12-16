@@ -49,6 +49,28 @@ class PostgresShotServiceTests(unittest.TestCase):
             )
         return fish_id
 
+    def test_get_balance_is_read_only_and_reports_banned_status(self):
+        self.assertEqual(
+            self.service.get_balance(self.players[0]),
+            {"ok": True, "coins": 100, "banned": False},
+        )
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("UPDATE players SET banned=TRUE WHERE user_id=%s", (self.players[0],))
+        self.assertEqual(
+            self.service.get_balance(self.players[0]),
+            {"ok": True, "coins": 100, "banned": True},
+        )
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.players[0],))
+            self.assertEqual(cur.fetchone()[0], 0)
+
+    def test_get_balance_returns_not_found_without_creating_account(self):
+        missing_player = max(self.players) + 1
+        self.assertEqual(
+            self.service.get_balance(missing_player),
+            {"ok": False, "error": "account_not_found"},
+        )
+
     def test_hit_charges_rewards_and_retry_is_exactly_idempotent(self):
         self.add_fish(12)
         command = str(uuid.uuid4())
