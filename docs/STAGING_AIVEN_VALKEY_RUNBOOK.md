@@ -110,7 +110,7 @@ Continue with the repository checklist in
 `docs/STAGING_PROVISIONING_CHECKLIST.md`:
 
 1. Provision isolated PostgreSQL and four separately managed staging processes.
-2. Apply migrations 001–006 to staging only and create four least-privilege
+2. Apply migrations 001–008 to staging only and create four least-privilege
    PostgreSQL login roles.
 3. Verify positive and negative effective grants using each actual login.
 4. Seed the shared staging world and verify backup restoration.
