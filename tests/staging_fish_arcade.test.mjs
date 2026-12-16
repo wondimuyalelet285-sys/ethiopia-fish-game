@@ -8,6 +8,8 @@ import {
   shotResultMessage,
   projectilePoint,
   fishVisualOffset,
+  fishFacingAngle,
+  fishRenderPositions,
 } from "../staging_fish_arcade.js";
 
 test("normalizes authoritative fish snapshots", () => {
@@ -93,4 +95,22 @@ test("adds stable cosmetic swim motion without changing server coordinates", () 
   assert.notEqual(first, fishVisualOffset("fish-123", 40));
   assert.ok(Math.abs(first) <= 3.5);
   assert.throws(() => fishVisualOffset("", 1), /invalid_fish_animation/);
+});
+
+test("faces fish along server velocity and rejects a zero direction", () => {
+  assert.equal(fishFacingAngle(1, 0), 0);
+  assert.ok(Math.abs(fishFacingAngle(0, 1) - Math.PI / 2) < 1e-12);
+  assert.throws(() => fishFacingAngle(0, 0), /invalid_fish_direction/);
+});
+
+test("draws edge copies so wrapping fish enter smoothly from the opposite side", () => {
+  assert.deepEqual(
+    fishRenderPositions(4, 50, 10, 100, 100),
+    [{ x: 4, y: 50 }, { x: 104, y: 50 }],
+  );
+  assert.deepEqual(
+    fishRenderPositions(96, 4, 10, 100, 100),
+    [{ x: 96, y: 4 }, { x: 96, y: 104 }],
+  );
+  assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
