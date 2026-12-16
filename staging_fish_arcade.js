@@ -366,12 +366,18 @@ export function startStagingFishArcade({
     getInitData: () => telegram.initData || "",
   });
 
+  // Do not accept shots until the authenticated account state is known.
+  let balanceReady = false;
+  let accountRestricted = false;
+
   // Load the authenticated balance on entry; this read never mutates coins.
   shotClient.getBalance().then((result) => {
     if (closed) return;
     balance.textContent = String(result.coins);
-    if (result.banned) {
-      message.textContent = "This player account is restricted.";
+    balanceReady = true;
+    accountRestricted = result.banned;
+    if (accountRestricted) {
+      message.textContent = "This player account is restricted. Shooting is disabled.";
     } else {
       message.textContent = "Balance loaded. Connecting to the shared ocean…";
     }
@@ -427,6 +433,14 @@ export function startStagingFishArcade({
   updateAmount();
 
   const fireAt = async (event) => {
+    if (!balanceReady) {
+      message.textContent = "Please wait while your account is checked.";
+      return;
+    }
+    if (accountRestricted) {
+      message.textContent = "This player account is restricted. Shooting is disabled.";
+      return;
+    }
     const now = Date.now();
     if (now - lastShotAt < 180) return;
     lastShotAt = now;
