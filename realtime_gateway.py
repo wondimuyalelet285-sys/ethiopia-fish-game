@@ -133,7 +133,9 @@ def install_world_websocket(
         task.add_done_callback(release_slot)
         return await asyncio.wait_for(asyncio.shield(task), AUTH_TIMEOUT_SECONDS)
 
-    async def send_snapshot(websocket: WebSocket, *, minimum_sequence: int = 0) -> int:
+    async def send_snapshot(
+        websocket: WebSocket, send_lock: asyncio.Lock, *, minimum_sequence: int = 0
+    ) -> int:
         snapshot = await asyncio.to_thread(snapshot_loader)
         if not isinstance(snapshot, dict) or snapshot.get("world_id") != world_id:
             raise GatewayRetryable("shared-world snapshot unavailable")
@@ -143,7 +145,8 @@ def install_world_websocket(
         raw = encode_world_event(world_id, sequence, "snapshot", {
             "fish": snapshot.get("fish", []),
         })
-        await asyncio.wait_for(websocket.send_text(raw.decode("utf-8")), SEND_TIMEOUT_SECONDS)
+        async with send_lock:
+            await asyncio.wait_for(websocket.send_text(raw.decode("utf-8")), SEND_TIMEOUT_SECONDS)
         return sequence
 
     @app.websocket("/ws/world")
@@ -160,6 +163,7 @@ def install_world_websocket(
         listener_task = None
         reader_task = None
         accepted = False
+        send_lock = asyncio.Lock()
         try:
             await websocket.accept()
             accepted = True
@@ -193,7 +197,7 @@ def install_world_websocket(
 
             listener_task = asyncio.create_task(collect_events())
             await asyncio.wait_for(ready.wait(), timeout=5)
-            last_sequence = await send_snapshot(websocket)
+            last_sequence = await send_snapshot(websocket, send_lock)
 
             async def read_client() -> None:
                 last_ping_at = 0.0
@@ -211,10 +215,11 @@ def install_world_websocket(
                     if now - last_ping_at < MIN_PING_INTERVAL_SECONDS:
                         raise GatewayRejected("client ping rate exceeded")
                     last_ping_at = now
-                    await asyncio.wait_for(
-                        websocket.send_text(json.dumps({"type": "pong"})),
-                        SEND_TIMEOUT_SECONDS,
-                    )
+                    async with send_lock:
+                        await asyncio.wait_for(
+                            websocket.send_text(json.dumps({"type": "pong"})),
+                            SEND_TIMEOUT_SECONDS,
+                        )
 
             reader_task = asyncio.create_task(read_client())
             while True:
@@ -236,12 +241,15 @@ def install_world_websocket(
                     continue
                 if sequence != last_sequence + 1:
                     # Pub/Sub may lose messages; recover from authoritative state.
-                    last_sequence = await send_snapshot(websocket, minimum_sequence=sequence)
+                    last_sequence = await send_snapshot(
+                        websocket, send_lock, minimum_sequence=sequence
+                    )
                     continue
-                await asyncio.wait_for(
-                    websocket.send_text(raw_event.decode("utf-8")),
-                    SEND_TIMEOUT_SECONDS,
-                )
+                async with send_lock:
+                    await asyncio.wait_for(
+                        websocket.send_text(raw_event.decode("utf-8")),
+                        SEND_TIMEOUT_SECONDS,
+                    )
                 last_sequence = sequence
 
         except GatewayRetryable:
