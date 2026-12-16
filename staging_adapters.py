@@ -77,7 +77,7 @@ class PostgresStagingRepository:
                     raise LookupError("staging shared world is not initialized")
                 cur.execute(
                     """
-                    SELECT fish_id, x, y, vx, vy, radius, reward
+                    SELECT fish_id, entity_type, x, y, vx, vy, radius, reward
                     FROM world_fish
                     WHERE world_id = %s
                     ORDER BY fish_id
@@ -86,9 +86,10 @@ class PostgresStagingRepository:
                 )
                 fish = [
                     {
-                        "fish_id": str(row[0]), "x": float(row[1]), "y": float(row[2]),
-                        "vx": float(row[3]), "vy": float(row[4]),
-                        "radius": float(row[5]), "reward": int(row[6]),
+                        "fish_id": str(row[0]), "kind": str(row[1]),
+                        "x": float(row[2]), "y": float(row[3]),
+                        "vx": float(row[4]), "vy": float(row[5]),
+                        "radius": float(row[6]), "reward": int(row[7]),
                     }
                     for row in cur.fetchall()
                 ]
