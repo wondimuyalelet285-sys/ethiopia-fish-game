@@ -40,6 +40,9 @@ class FakeBroker:
     def __init__(self):
         self.redis = FakeRedis()
 
+    def close(self):
+        self.closed = True
+
 
 class FakePool:
     def close(self):
@@ -188,13 +191,14 @@ class StagingLauncherTests(unittest.TestCase):
             "signed-init-data", env["TELEGRAM_BOT_TOKEN"], max_age_seconds=3600
         )
 
-    def test_runtime_construction_failure_closes_unopened_pool(self):
-        pool = FakePool()
+    def test_runtime_construction_failure_closes_pool_and_broker(self):
+        pool, broker = FakePool(), FakeBroker()
         with patch("staging_launcher.create_staging_runtime_app", side_effect=RuntimeError("failed")):
             with self.assertRaisesRegex(RuntimeError, "failed"):
                 create_app("web", valid_env(), pool_factory=lambda url: pool,
-                           broker_factory=lambda url: FakeBroker())
+                           broker_factory=lambda url: broker)
         self.assertTrue(pool.closed)
+        self.assertTrue(broker.closed)
 
     def test_invalid_port_is_rejected_before_creating_resources(self):
         env = valid_env("world-tick")
