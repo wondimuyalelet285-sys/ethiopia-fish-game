@@ -12,6 +12,32 @@ DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
 
 @unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is not configured")
+class PostgresWorldSpawnDirectionTests(unittest.TestCase):
+    def test_spawn_can_enter_from_all_four_edges(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        expected = (
+            (0.0, 0.5, 1, 0),
+            (1.0, 0.5, -1, 0),
+            (0.5, 0.0, 0, 1),
+            (0.5, 1.0, 0, -1),
+        )
+        for edge, (expected_x, expected_y, vx_sign, vy_sign) in enumerate(expected):
+            # roll=0 selects ordinary fish; edge selects its entry side;
+            # speed=0.025, drift=0, and along-edge coordinate=0.5.
+            with self.subTest(edge=edge), patch(
+                "postgres_world_service.secrets.randbelow",
+                side_effect=[0, edge, 0, 4200, 0],
+            ):
+                entity = _new_entity()
+            self.assertEqual(entity["x"], expected_x)
+            self.assertEqual(entity["y"], expected_y)
+            self.assertEqual((entity["vx"] > 0) - (entity["vx"] < 0), vx_sign)
+            self.assertEqual((entity["vy"] > 0) - (entity["vy"] < 0), vy_sign)
+            self.assertEqual(entity["entity_type"], "fish")
+
+
 class PostgresWorldServiceTests(unittest.TestCase):
     def setUp(self):
         self.world = "world-test-" + str(uuid.uuid4())
