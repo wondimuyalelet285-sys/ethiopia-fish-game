@@ -156,10 +156,10 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
       x < 0 || x > 1 || y < 0 || y > 1 || createdAt < 0) {
     throw new TypeError("invalid_shot_feedback");
   }
-  if (!result.ok) return { label: "NOT ACCEPTED", tone: "warning", x, y, createdAt };
-  if (!result.hit) return { label: "MISS", tone: "muted", x, y, createdAt };
+  if (!result.ok) return { label: "NOT ACCEPTED", tone: "warning", impact: false, x, y, createdAt };
+  if (!result.hit) return { label: "MISS", tone: "muted", impact: false, x, y, createdAt };
   if (["shark", "scorpion", "bomb"].includes(result.entity_type)) {
-    return { label: "HAZARD CLEARED", tone: "hazard", x, y, createdAt };
+    return { label: "HAZARD CLEARED", tone: "hazard", impact: true, x, y, createdAt };
   }
   if (!Number.isSafeInteger(result.reward) || result.reward < 0) {
     throw new TypeError("invalid_shot_feedback");
@@ -167,6 +167,7 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   return {
     label: result.entity_type === "golden_fish" ? `GOLDEN +${result.reward}` : `+${result.reward}`,
     tone: result.entity_type === "golden_fish" ? "gold" : "reward",
+    impact: true,
     x, y, createdAt,
   };
 }
@@ -323,6 +324,13 @@ export function startStagingFishArcade({
       };
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - progress);
+      if (effect.impact) {
+        ctx.strokeStyle = effect.tone === "hazard" ? "#ff8b8b" : effect.tone === "gold" ? "#ffe08a" : "#b8ffd0";
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(effect.x * width, effect.y * height, 8 + progress * 42, 0, Math.PI * 2);
+        ctx.stroke();
+      }
       ctx.font = "bold 16px system-ui";
       ctx.textAlign = "center";
       ctx.shadowColor = "rgba(0,0,0,.65)";
