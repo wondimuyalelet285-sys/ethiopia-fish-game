@@ -213,10 +213,17 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                     )
                     cur.execute("RESET ROLE")
                 cur.execute(
-                    "SELECT has_schema_privilege('PUBLIC', 'public', 'CREATE')"
+                    """
+                    SELECT privilege_type
+                    FROM information_schema.schema_privileges
+                    WHERE grantee = 'PUBLIC'
+                      AND schema_name = 'public'
+                      AND privilege_type = 'CREATE'
+                    """
                 )
-                self.assertFalse(
-                    cur.fetchone()[0],
+                self.assertEqual(
+                    cur.fetchall(),
+                    [],
                     "PUBLIC must not be able to create objects in public schema",
                 )
 
