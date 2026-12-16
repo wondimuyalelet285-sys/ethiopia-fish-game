@@ -90,7 +90,9 @@ class PostgresOutboxDispatcher:
                         "event_type": row[4],
                         "payload": row[5] if isinstance(row[5], dict) else json.loads(row[5]),
                         "attempts": int(row[6]),
-                        "lease_token": str(row[7]),
+                        # Keep psycopg's native UUID value so UUID comparisons
+                        # bind with the PostgreSQL UUID type, not text.
+                        "lease_token": row[7],
                     }
                     for row in rows
                 ]
