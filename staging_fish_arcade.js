@@ -33,8 +33,24 @@ export function applyWorldEvent(fishMap, event) {
       fish.x = ((fish.x + fish.vx * dt) % 1 + 1) % 1;
       fish.y = ((fish.y + fish.vy * dt) % 1 + 1) % 1;
     }
-  } else if (event.type === "fish_removed" || event.type === "shot_resolved") {
-    if (typeof payload.fish_id === "string") fishMap.delete(payload.fish_id);
+  } else if (event.type === "fish_removed") {
+    if (Array.isArray(payload.fish_ids)) {
+      if (payload.fish_ids.length > 5000 ||
+          !payload.fish_ids.every((id) => typeof id === "string" && id)) {
+        throw new TypeError("invalid_world_event");
+      }
+      for (const fishId of payload.fish_ids) fishMap.delete(fishId);
+    } else if (typeof payload.fish_id === "string" && payload.fish_id) {
+      fishMap.delete(payload.fish_id);
+    } else {
+      throw new TypeError("invalid_world_event");
+    }
+  } else if (event.type === "fish_spawned") {
+    const spawned = normalizeFishList(payload.entities);
+    for (const item of spawned) fishMap.set(item.fish_id, item);
+    if (fishMap.size > 5000) throw new TypeError("world_population_limit_exceeded");
+  } else if (event.type === "shot_resolved") {
+    if (typeof payload.fish_id === "string" && payload.fish_id) fishMap.delete(payload.fish_id);
   }
   return fishMap;
 }
