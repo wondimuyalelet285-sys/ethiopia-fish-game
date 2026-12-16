@@ -32,6 +32,8 @@ on:
       - "tests/test_sqlite_migration_preflight.py"
       - "scripts/reconcile_sqlite_postgres.py"
       - "tests/test_sqlite_postgres_reconciliation.py"
+      - "scripts/import_sqlite_to_postgres.py"
+      - "tests/test_sqlite_postgres_import.py"
       - "scripts/build_staging_frontend.py"
       - "tests/test_staging_frontend_build.py"
       - "staging_preflight.py"
@@ -151,11 +153,13 @@ jobs:
           node-version: "20"
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q scripts/build_staging_frontend.py tests/test_staging_frontend_build.py scripts/validate_sqlite_migration_source.py tests/test_sqlite_migration_preflight.py scripts/reconcile_sqlite_postgres.py tests/test_sqlite_postgres_reconciliation.py tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py shot_command_runtime.py
+          python -m compileall -q scripts/build_staging_frontend.py tests/test_staging_frontend_build.py scripts/validate_sqlite_migration_source.py tests/test_sqlite_migration_preflight.py scripts/reconcile_sqlite_postgres.py tests/test_sqlite_postgres_reconciliation.py scripts/import_sqlite_to_postgres.py tests/test_sqlite_postgres_import.py tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py shot_command_runtime.py
       - name: Run read-only SQLite migration preflight tests
         run: python -m unittest discover -s tests -p "test_sqlite_migration_preflight.py" -v
       - name: Run read-only SQLite to PostgreSQL reconciliation tests
         run: python -m unittest discover -s tests -p "test_sqlite_postgres_reconciliation.py" -v
+      - name: Run SQLite to PostgreSQL staging import tests
+        run: python -m unittest discover -s tests -p "test_sqlite_postgres_import.py" -v
       - name: Run staging frontend package safety tests
         run: python -m unittest discover -s tests -p "test_staging_frontend_build.py" -v
       - name: Run staging environment preflight tests
