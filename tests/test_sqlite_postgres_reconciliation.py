@@ -3,8 +3,9 @@ import unittest
 from scripts.reconcile_sqlite_postgres import reconcile_player_streams
 
 
-def target(user_id, username, banned, created, balance, *, ledger_count=None,
-           opening_count=None, opening_delta=None, opening_after=None, other=0):
+def target(user_id, username, banned, created, balance, *, account_id="self",
+           ledger_count=None, opening_count=None, opening_delta=None,
+           opening_after=None, other=0):
     if ledger_count is None:
         ledger_count = 1 if balance > 0 else 0
     if opening_count is None:
@@ -14,7 +15,8 @@ def target(user_id, username, banned, created, balance, *, ledger_count=None,
     if opening_after is None:
         opening_after = balance if balance > 0 else 0
     return (
-        user_id, username, bool(banned), created, user_id, balance,
+        user_id, username, bool(banned), created,
+        user_id if account_id == "self" else account_id, balance,
         ledger_count, opening_count, opening_delta, opening_after, other,
     )
 
@@ -70,6 +72,41 @@ class SQLitePostgresReconciliationTests(unittest.TestCase):
             opening_after=500, other=1,
         )]
         report = reconcile_player_streams(source, bad_ledger)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["mismatched_players"], 1)
+
+    def test_detects_missing_account_for_existing_player(self):
+        source = [(10, "alpha", 500, 0, 1700000000)]
+        rows = [target(10, "alpha", 0, 1700000000, 500, account_id=None)]
+        report = reconcile_player_streams(source, rows)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["mismatched_players"], 1)
+
+    def test_zero_balance_must_not_have_ledger_rows(self):
+        source = [(10, "alpha", 0, 0, 1700000000)]
+        rows = [target(
+            10, "alpha", 0, 1700000000, 0,
+            ledger_count=1, opening_count=0, other=1,
+        )]
+        report = reconcile_player_streams(source, rows)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["mismatched_players"], 1)
+
+    def test_detects_timestamp_mismatch(self):
+        source = [(10, "alpha", 500, 0, 1700000000)]
+        rows = [target(10, "alpha", 0, 1700000001, 500)]
+        report = reconcile_player_streams(source, rows)
+        self.assertFalse(report["ok"])
+        self.assertEqual(report["mismatched_players"], 1)
+
+    def test_requires_exactly_one_opening_ledger_row(self):
+        source = [(10, "alpha", 500, 0, 1700000000)]
+        rows = [target(
+            10, "alpha", 0, 1700000000, 500,
+            ledger_count=2, opening_count=2, opening_delta=1000,
+            opening_after=500,
+        )]
+        report = reconcile_player_streams(source, rows)
         self.assertFalse(report["ok"])
         self.assertEqual(report["mismatched_players"], 1)
 
