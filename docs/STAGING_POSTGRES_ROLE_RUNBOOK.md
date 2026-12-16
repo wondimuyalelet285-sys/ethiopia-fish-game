@@ -34,7 +34,9 @@ If there is any uncertainty that this is the isolated staging database, stop.
 
 Apply migrations 001 through 008 in numerical order using the repository's
 reviewed migration process. Do not apply them to the live SQLite service or a
-production database. Confirm all eight migrations completed successfully, including migration 008's narrowly scoped account-provisioning INSERT grants for the shot-command role.
+production database. Confirm all eight migrations completed successfully,
+including migration 008's narrowly scoped INSERT grants on `players` and
+`coin_accounts` for the shot-command role's first-login provisioning flow.
 
 ## 2. Create four separate LOGIN roles
 
@@ -124,8 +126,8 @@ the actual staging login roles, or an equivalent controlled operator script.
 
 | Table | Web | World tick | Outbox worker | Shot command |
 |---|---|---|---|---|
-| players | SELECT | None | None | SELECT |
-| coin_accounts | None | None | None | SELECT, UPDATE |
+| players | SELECT | None | None | SELECT, INSERT |
+| coin_accounts | None | None | None | SELECT, INSERT, UPDATE |
 | coin_ledger | None | None | None | INSERT only |
 | game_worlds | SELECT | SELECT, UPDATE | None | SELECT, UPDATE |
 | world_fish | SELECT | SELECT, INSERT, UPDATE, DELETE | None | SELECT, DELETE |
@@ -137,9 +139,10 @@ For every role, verify denied privileges too. In particular:
 - World tick cannot access players, accounts, ledger, or shot commands; it can
   only insert outbox events, not read/update/delete them.
 - Outbox worker can only select/update outbox rows; it cannot alter game state.
-- Shot command cannot update player identity, insert/delete accounts, update or
-  delete ledger rows, insert/update fish, delete shot commands, or read/update/
-  delete outbox rows.
+- Shot command may INSERT a new player identity and coin account only for the
+  authenticated first-login provisioning flow. It cannot UPDATE or DELETE
+  player identity, DELETE accounts, update or delete ledger rows, insert/update
+  fish, delete shot commands, or read/update/delete outbox rows.
 
 ## 5. Verify append-only ledger and sequence access
 
