@@ -142,9 +142,13 @@ export function connectFishWorld({
     });
     ws.addEventListener("close", (event) => {
       if (socket !== ws) return;
-      // Policy closes can also signal transient recovery; retries are bounded
-      // and each attempt obtains fresh Telegram initData.
-      scheduleReconnect(event.code === 1008 ? "policy_closed" : "socket_closed");
+      // Authentication/policy and protocol failures are terminal. Retrying
+      // cannot repair a rejected Origin, banned user, or malformed protocol.
+      // Service restart (1012), overload (1013), and network closes may recover.
+      const terminal = event.code === 1002 || event.code === 1008;
+      const reason = event.code === 1008 ? "policy_closed" :
+        event.code === 1002 ? "protocol_closed" : "socket_closed";
+      scheduleReconnect(reason, !terminal);
     });
   };
 
