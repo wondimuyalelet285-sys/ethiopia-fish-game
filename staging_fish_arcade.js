@@ -186,7 +186,7 @@ export function fishMouthOpenness(fishId, frame) {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
   // Small, staggered mouth movements make swimming fish feel alive.
-  const phase = ((seed >>> 5) % 628) / 100;
+  const phase = (seed % 628) / 100;
   return 0.12 + (Math.sin(frame * 0.085 + phase) + 1) * 0.19;
 }
 
