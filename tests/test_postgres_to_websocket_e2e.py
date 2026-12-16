@@ -225,7 +225,8 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             self.assertEqual(resumed["type"], "snapshot")
             self.assertEqual(resumed["world_id"], self.world)
             self.assertEqual(resumed["sequence"], 2)
-            self.assertEqual(resumed["payload"]["fish"][0]["fish_id"], self.fish_id)
+            # The successful shot consumed this fish; reconnect must not resurrect it.
+            self.assertEqual(resumed["payload"]["fish"], [])
             with self.connect() as conn, conn.cursor() as cur:
                 cur.execute(
                     "SELECT balance FROM coin_accounts WHERE user_id=%s",
