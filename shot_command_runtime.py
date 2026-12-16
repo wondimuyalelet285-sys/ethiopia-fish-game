@@ -157,6 +157,8 @@ def create_shot_command_app(
             except Exception as exc:
                 logger.error("Balance lookup failed: %s", type(exc).__name__)
                 raise HTTPException(status_code=503, detail="balance_service_unavailable") from None
+            if isinstance(result, dict) and result.get("error") == "account_not_found":
+                raise HTTPException(status_code=404, detail="player_account_not_initialized")
             return result
         finally:
             slots.release()
