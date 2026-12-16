@@ -47,7 +47,11 @@ contain a transaction history. The PostgreSQL design stores balances in
    while WAL writes may be active. Record the backup filename, byte size,
    timestamp, and SHA-256 digest. Keep the original unchanged.
 4. Open the backup read-only and run `PRAGMA integrity_check`; require exactly
-   `ok`. Record source counts and aggregates:
+   `ok`. Then run the read-only preflight utility:
+   `python scripts/validate_sqlite_migration_source.py /path/to/copied-backup.db`.
+   It reports aggregate counts only and rejects invalid rows; it does not write
+   to either database or display player-level information. Save its JSON output
+   with the backup digest as the rehearsal evidence. Record source counts and aggregates:
    - player row count;
    - sum, minimum, and maximum of `coins`;
    - counts of banned and unbanned players;
