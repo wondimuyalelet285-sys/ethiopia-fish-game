@@ -173,7 +173,7 @@ test("rejects malformed shot resolutions without mutating the world", () => {
   const invalidPayloads = [
     { hit: true, amount: 5, reward: 10, entity_type: "fish", fish_id: null },
     { hit: true, amount: 51, reward: 10, entity_type: "fish", fish_id: "fish-1" },
-    { hit: true, amount: 5, reward: 80, entity_type: "fish", fish_id: "fish-1" },
+    { hit: true, amount: 5, reward: 0, entity_type: "fish", fish_id: "fish-1" },
     { hit: true, amount: 5, reward: 1, entity_type: "bomb", fish_id: "fish-1" },
     { hit: false, amount: 1, reward: 0, entity_type: "fish", fish_id: null },
     { hit: false, amount: 1, reward: 1, entity_type: null, fish_id: null },
