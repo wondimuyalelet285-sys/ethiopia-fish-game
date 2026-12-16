@@ -20,6 +20,7 @@ import {
   fishTailSwing,
   fishEyeOpenness,
   fishFinFlutter,
+  fishGillPulse,
   fishVisualScale,
   fishFacingAngle,
   fishDisplayPosition,
@@ -395,6 +396,17 @@ test("adds a brief bounded camera shake only around confirmed impacts", () => {
   assert.deepEqual(impactShakeOffset(1180, 1000), { x: 0, y: 0 });
   assert.deepEqual(impactShakeOffset(900, 1000), { x: 0, y: 0 });
   assert.throws(() => impactShakeOffset(-1, 0), /invalid_impact_shake/);
+});
+
+test("animates gentle, staggered gill breathing for each fish", () => {
+  const values = Array.from({ length: 120 }, (_, frame) => fishGillPulse("fish-a", frame));
+  assert.equal(values[20], fishGillPulse("fish-a", 20));
+  assert.ok(values.every(value => value >= 0.78 && value <= 1));
+  assert.ok(new Set(values).size > 20);
+  const other = Array.from({ length: 120 }, (_, frame) => fishGillPulse("fish-b", frame));
+  assert.notDeepEqual(values, other);
+  assert.throws(() => fishGillPulse("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishGillPulse("fish-a", -1), /invalid_fish_animation/);
 });
 
 test("gives each fish a stable, staggered natural blink", () => {

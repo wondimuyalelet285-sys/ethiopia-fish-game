@@ -145,6 +145,20 @@ export function fishTailSwing(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * fontSize * amplitude;
 }
 
+export function fishGillPulse(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Gentle, staggered gill movement suggests steady underwater breathing.
+  const phase = (seed % 628) / 100;
+  return 0.78 + (Math.sin(frame * 0.11 + phase) + 1) * 0.11;
+}
+
 export function fishFinFlutter(fishId, frame, fontSize) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
@@ -613,7 +627,8 @@ export function startStagingFishArcade({
           ctx.strokeStyle = item.kind === "golden_fish" ? "rgba(126,73,8,.65)" : "rgba(2,67,91,.65)";
           ctx.lineWidth = Math.max(1, fontSize * 0.035);
           ctx.beginPath();
-          ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48, -1.1, 1.1);
+          const gillPulse = fishGillPulse(item.fish_id, frame);
+          ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48 * gillPulse, -1.1, 1.1);
           ctx.stroke();
           const eyeOpen = fishEyeOpenness(item.fish_id, frame);
           const eyeRadius = Math.max(2, fontSize * 0.065);
