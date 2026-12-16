@@ -203,8 +203,16 @@ export function connectFishWorld({
         ws.close(1012, "world sequence gap; resnapshot required");
         return;
       }
+      try {
+        if (onEvent(event) === false) {
+          ws.close(1002, "invalid world event");
+          return;
+        }
+      } catch {
+        ws.close(1002, "invalid world event");
+        return;
+      }
       lastSequence = event.sequence;
-      onEvent(event);
     });
 
     ws.addEventListener("error", () => {
