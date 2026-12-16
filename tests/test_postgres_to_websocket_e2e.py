@@ -11,6 +11,7 @@ from redis.asyncio import Redis as AsyncRedis
 
 from postgres_outbox_dispatcher import PostgresOutboxDispatcher
 from postgres_shot_service import PostgresShotService
+from postgres_world_service import PostgresWorldService
 from realtime_gateway import install_world_websocket
 from redis_world_broker import RedisWorldBroker
 
@@ -135,13 +136,19 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
                 self.assertEqual(snapshot["payload"]["fish"][0]["kind"], "fish")
 
+            # A server-authoritative tick moves the shared fish and creates
+            # sequence 1 before either player fires.
+            tick = PostgresWorldService(self.connect, world_id=self.world).tick(0.5)
+            self.assertEqual(tick["sequence"], 1)
+            self.assertEqual(tick["moved_fish"], 1)
+
             shot = PostgresShotService(self.connect, world_id=self.world).fire(
                 self.player_id, self.command_id, 0.5, 0.5, 2
             )
             self.assertTrue(shot["ok"])
             self.assertTrue(shot["hit"])
             self.assertEqual(shot["reward"], 5)
-            self.assertEqual(shot["sequence"], 1)
+            self.assertEqual(shot["sequence"], 2)
 
             publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
             async def dispatch():
@@ -149,21 +156,33 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                     dispatcher = PostgresOutboxDispatcher(
                         self.connect, RedisWorldBroker(publisher_redis).publish
                     )
-                    return await dispatcher.dispatch_once()
+                    first_batch = await dispatcher.dispatch_once()
+                    second_batch = await dispatcher.dispatch_once()
+                    return first_batch, second_batch
                 finally:
                     await publisher_redis.aclose()
 
-            dispatched = asyncio.run(dispatch())
+            batches = asyncio.run(dispatch())
             self.assertEqual(
-                dispatched, {"claimed": 1, "published": 1, "failed": 0}
+                batches,
+                (
+                    {"claimed": 1, "published": 1, "failed": 0},
+                    {"claimed": 1, "published": 1, "failed": 0},
+                ),
             )
 
             # Both independently authenticated players must observe the same
-            # authoritative world event and sequence from the Redis fan-out.
-            events = [first.receive_json(), second.receive_json()]
-            for event in events:
+            # ordered movement and shot events from the Redis fan-out.
+            for websocket in (first, second):
+                movement = websocket.receive_json()
+                self.assertEqual(movement["world_id"], self.world)
+                self.assertEqual(movement["sequence"], 1)
+                self.assertEqual(movement["type"], "fish_moved")
+                self.assertEqual(movement["payload"]["moved_fish"], 1)
+
+                event = websocket.receive_json()
                 self.assertEqual(event["world_id"], self.world)
-                self.assertEqual(event["sequence"], 1)
+                self.assertEqual(event["sequence"], 2)
                 self.assertEqual(event["type"], "shot_resolved")
                 self.assertEqual(event["payload"]["hit"], True)
                 self.assertEqual(event["payload"]["reward"], 5)
@@ -181,10 +200,11 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(balances[self.observer_id], 100)
                 cur.execute(
                     """SELECT published_at FROM world_event_outbox
-                       WHERE world_id=%s AND sequence=1""",
+                       WHERE world_id=%s AND sequence IN (1, 2)
+                       ORDER BY sequence""",
                     (self.world,),
                 )
-                self.assertIsNotNone(cur.fetchone()[0])
+                self.assertEqual([row[0] is not None for row in cur.fetchall()], [True, True])
 
 
 if __name__ == "__main__":
