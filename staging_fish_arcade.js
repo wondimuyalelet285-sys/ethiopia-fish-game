@@ -194,6 +194,19 @@ export function fishRenderPositions(x, y, margin, width, height) {
   return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
 }
 
+export function impactShakeOffset(now, impactAt) {
+  if (![now, impactAt].every(Number.isFinite) || now < 0 || impactAt < 0) {
+    throw new TypeError("invalid_impact_shake");
+  }
+  const elapsed = now - impactAt;
+  if (elapsed < 0 || elapsed >= 180) return { x: 0, y: 0 };
+  const decay = 1 - elapsed / 180;
+  return {
+    x: Math.sin(elapsed * 0.09) * 4 * decay,
+    y: Math.cos(elapsed * 0.11) * 2.5 * decay,
+  };
+}
+
 export function cannonRecoil(now, firedAt) {
   if (![now, firedAt].every(Number.isFinite) || now < 0 || firedAt < 0 || now < firedAt) {
     throw new TypeError("invalid_cannon_recoil");
@@ -361,6 +374,7 @@ export function startStagingFishArcade({
   let lastWorldMoveAt = Date.now();
   let closed = false;
   let lastShotAt = 0;
+  let lastImpactAt = 0;
   let aim = { x: 0.5, y: 0.5 };
   const projectiles = [];
   const feedbackEffects = [];
@@ -383,6 +397,10 @@ export function startStagingFishArcade({
       return;
     }
     ctx.clearRect(0, 0, width, height);
+    const renderNow = Date.now();
+    const shake = impactShakeOffset(renderNow, lastImpactAt);
+    ctx.save();
+    ctx.translate(shake.x, shake.y);
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, "#087ca7");
     sky.addColorStop(0.55, "#04517a");
@@ -689,6 +707,7 @@ export function startStagingFishArcade({
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
     frame += 1;
     frameHandle = requestFrame(render);
   };
@@ -808,6 +827,7 @@ export function startStagingFishArcade({
         balance.textContent = String(result.coins);
       }
       message.textContent = shotResultMessage(result);
+      if (result.ok && result.hit) lastImpactAt = Date.now();
       feedbackEffects.push(createShotFeedbackEffect(result, x, y, Date.now()));
       if (feedbackEffects.length > 20) feedbackEffects.shift();
     } catch (error) {
