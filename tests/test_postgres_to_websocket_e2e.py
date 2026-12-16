@@ -23,20 +23,25 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
     def setUp(self):
         self.world = "full-e2e-" + uuid.uuid4().hex
         self.player_id = 700000000 + int(uuid.uuid4().hex[:7], 16)
+        self.observer_id = self.player_id + 1
         self.command_id = str(uuid.uuid4())
         self.fish_id = str(uuid.uuid4())
         self.connect = lambda: psycopg.connect(DATABASE_URL)
 
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("INSERT INTO game_worlds(world_id) VALUES (%s)", (self.world,))
-            cur.execute(
-                "INSERT INTO players(user_id, username) VALUES (%s, 'e2e-player')",
-                (self.player_id,),
-            )
-            cur.execute(
-                "INSERT INTO coin_accounts(user_id, balance) VALUES (%s, 100)",
-                (self.player_id,),
-            )
+            for user_id, username in (
+                (self.player_id, "e2e-shooter"),
+                (self.observer_id, "e2e-observer"),
+            ):
+                cur.execute(
+                    "INSERT INTO players(user_id, username) VALUES (%s, %s)",
+                    (user_id, username),
+                )
+                cur.execute(
+                    "INSERT INTO coin_accounts(user_id, balance) VALUES (%s, 100)",
+                    (user_id,),
+                )
             cur.execute(
                 """INSERT INTO world_fish
                    (world_id, fish_id, x, y, vx, vy, radius, reward)
@@ -81,7 +86,12 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             self.app,
             broker=GatewayRedisBroker(),
             snapshot_loader=load_snapshot,
-            verify_init_data=lambda value: {"id": self.player_id},
+            verify_init_data=lambda value: {
+                "id": {
+                    "valid-test-init-data-player-1": self.player_id,
+                    "valid-test-init-data-player-2": self.observer_id,
+                }[value]
+            },
             player_is_banned=lambda user_id: False,
             world_id=self.world,
             allowed_origins={"https://game.example"},
@@ -95,9 +105,15 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM shot_commands WHERE player_id=%s", (self.player_id,))
             cur.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.player_id,))
-            cur.execute("DELETE FROM coin_accounts WHERE user_id=%s", (self.player_id,))
+            cur.execute(
+                "DELETE FROM coin_accounts WHERE user_id = ANY(%s)",
+                ([self.player_id, self.observer_id],),
+            )
             cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
-            cur.execute("DELETE FROM players WHERE user_id=%s", (self.player_id,))
+            cur.execute(
+                "DELETE FROM players WHERE user_id = ANY(%s)",
+                ([self.player_id, self.observer_id],),
+            )
             cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
 
     def test_shot_event_flows_from_postgres_outbox_to_websocket_client(self):
@@ -106,10 +122,12 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
         ) as first, self.client.websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
         ) as second:
-            for websocket in (first, second):
-                websocket.send_text(
-                    '{"type":"auth","init_data":"valid-test-init-data"}'
-                )
+            first.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-1"}'
+            )
+            second.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-2"}'
+            )
             snapshots = [first.receive_json(), second.receive_json()]
             for snapshot in snapshots:
                 self.assertEqual(snapshot["type"], "snapshot")
