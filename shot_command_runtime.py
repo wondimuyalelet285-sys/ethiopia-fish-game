@@ -131,6 +131,22 @@ def create_shot_command_app(
     async def healthz():
         return {"ok": True, "environment": "staging", "role": "shot-command"}
 
+    @app.get("/readyz")
+    async def readyz():
+        def check_database():
+            with pool.connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+                    row = cursor.fetchone()
+            if not row or row[0] != 1:
+                raise RuntimeError("database readiness probe failed")
+
+        try:
+            await asyncio.wait_for(asyncio.to_thread(check_database), timeout=3)
+        except Exception:
+            raise HTTPException(status_code=503, detail="staging_dependencies_unavailable") from None
+        return {"ok": True, "environment": "staging", "role": "shot-command"}
+
     @app.get("/api/balance")
     async def balance(
         request: Request,
