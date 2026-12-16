@@ -42,18 +42,6 @@ class StreamingPubSub(FakePubSub):
             yield message
 
 
-class StreamingRedis(FakeRedis):
-    def __init__(self):
-        super().__init__()
-        self.instances = []
-
-    def pubsub(self):
-        instance = StreamingPubSub()
-        self.instances.append(instance)
-        self.pubsub_instance = instance
-        return instance
-
-
 class FakeRedis:
     def __init__(self, messages=()):
         self.messages = list(messages)
@@ -67,6 +55,18 @@ class FakeRedis:
     def pubsub(self):
         self.pubsub_instance = FakePubSub(self.messages)
         return self.pubsub_instance
+
+
+class StreamingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.instances = []
+
+    def pubsub(self):
+        instance = StreamingPubSub()
+        self.instances.append(instance)
+        self.pubsub_instance = instance
+        return instance
 
 
 class RedisWorldBrokerTests(unittest.TestCase):
