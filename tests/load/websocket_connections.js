@@ -33,12 +33,15 @@ if (!origin || !origin.startsWith('https://')) {
 // Never allow this opt-in harness to target the existing public Render demo,
 // even if a caller supplies a wss:// URL for it.
 const liveHost = 'ethiopia-fish-game.onrender.com';
-if (
-  wsUrl.toLowerCase().startsWith(`wss://${liveHost}/`) ||
-  wsUrl.toLowerCase() === `wss://${liveHost}` ||
-  origin.toLowerCase().startsWith(`https://${liveHost}/`) ||
-  origin.toLowerCase() === `https://${liveHost}`
-) {
+const liveWsTarget = new RegExp(
+  `^wss://${liveHost.replaceAll('.', '\\\\.')}(:\\\\d+)?(?:/|$)`,
+  'i',
+);
+const liveHttpOrigin = new RegExp(
+  `^https://${liveHost.replaceAll('.', '\\\\.')}(:\\\\d+)?(?:/|$)`,
+  'i',
+);
+if (liveWsTarget.test(wsUrl) || liveHttpOrigin.test(origin)) {
   throw new Error('The live Render demo is forbidden; use an isolated staging host');
 }
 if (!Number.isInteger(targetVUs) || targetVUs < 1 || targetVUs > initDataRows.length) {
@@ -59,6 +62,7 @@ export const options = {
     snapshot_received: ['rate>0.99'],
     snapshot_latency_ms: ['p(95)<3000'],
     sequence_gaps: ['count==0'],
+    auth_failures: ['count==0'],
   },
 };
 
