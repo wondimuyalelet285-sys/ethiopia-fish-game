@@ -72,10 +72,11 @@ export function fishVisualOffset(fishId, frame) {
 }
 
 export function fishFacingAngle(vx, vy) {
-  if (![vx, vy].every(Number.isFinite) || (vx === 0 && vy === 0)) {
+  if (![vx, vy].every(Number.isFinite)) {
     throw new TypeError("invalid_fish_direction");
   }
-  return Math.atan2(vy, vx);
+  // Stationary entities keep a neutral horizontal orientation.
+  return vx === 0 && vy === 0 ? 0 : Math.atan2(vy, vx);
 }
 
 export function fishRenderPositions(x, y, margin, width, height) {
