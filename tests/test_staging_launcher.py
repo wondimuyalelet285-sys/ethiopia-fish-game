@@ -112,6 +112,17 @@ class StagingLauncherTests(unittest.TestCase):
         self.assertTrue(kwargs["enable_gateway"])
         self.assertEqual(kwargs["allowed_origins"], ("https://fish-staging.example.test",))
 
+    def test_web_gateway_verifies_fresh_telegram_initdata_with_one_hour_max_age(self):
+        env = valid_env("web")
+        with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime, \
+             patch("staging_launcher.verify_telegram_init_data", return_value={"id": 777}) as verifier:
+            create_app("web", env, pool_factory=lambda url: FakePool(),
+                       broker_factory=lambda url: FakeBroker())
+            runtime.call_args.kwargs["verify_init_data"]("signed-init-data")
+        verifier.assert_called_once_with(
+            "signed-init-data", env["TELEGRAM_BOT_TOKEN"], max_age_seconds=3600
+        )
+
     def test_world_tick_role_enables_only_world_tick(self):
         with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime:
             create_app("world-tick", valid_env("world-tick"), pool_factory=lambda url: FakePool(),
