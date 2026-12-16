@@ -320,6 +320,26 @@ test("clears heartbeat timeout after receiving pong", async () => {
 });
 
 
+test("closes when the game rejects an authoritative snapshot", async () => {
+  resetSockets();
+  const statuses = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    onSnapshot: () => false,
+    onStatus: (status) => statuses.push(status),
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(1));
+  assert.equal(socket.closeCalls[0]?.code, 1002);
+  assert.equal(socket.closeCalls[0]?.reason, "invalid world snapshot");
+  assert.equal(statuses.some((status) => status.state === "connected"), false);
+  client.close();
+});
+
 test("rejects world events with extra envelope fields or oversized world IDs", async () => {
   for (const event of [
     { ...envelope(1), injected: true },
