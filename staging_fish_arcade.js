@@ -18,8 +18,15 @@ export function normalizeFishList(value) {
         seenIds.has(fish.fish_id)) {
       throw new TypeError("invalid_world_fish");
     }
+    const kind = fish.kind ?? fish.entity_type ?? "fish";
+    const validReward = kind === "fish"
+      ? Number.isSafeInteger(fish.reward) && fish.reward >= 1 && fish.reward <= 1000
+      : kind === "golden_fish"
+        ? fish.reward === 80
+        : fish.reward === 0;
+    if (!validReward) throw new TypeError("invalid_world_fish_reward");
     seenIds.add(fish.fish_id);
-    return { ...fish, kind: fish.kind ?? fish.entity_type ?? "fish" };
+    return { ...fish, kind };
   });
 }
 
