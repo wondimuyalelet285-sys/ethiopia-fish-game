@@ -927,10 +927,12 @@ export function startStagingFishArcade({
         if (balanceReady && !accountRestricted) {
           message.textContent = "The shared ocean is ready. Tap the water to shoot.";
         }
+        return true;
       } catch {
         if (balanceReady && !accountRestricted) {
           message.textContent = "Received an invalid ocean snapshot.";
         }
+        return false;
       }
     },
     onEvent(event) {
