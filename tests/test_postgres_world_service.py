@@ -37,6 +37,19 @@ class PostgresWorldSpawnDirectionTests(unittest.TestCase):
             self.assertEqual((entity["vy"] > 0) - (entity["vy"] < 0), vy_sign)
             self.assertEqual(entity["entity_type"], "fish")
 
+    def test_ordinary_fish_virtual_coin_reward_spans_one_to_one_thousand(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        for reward_roll, expected_reward in ((0, 1), (999, 1000)):
+            with self.subTest(expected_reward=expected_reward), patch(
+                "postgres_world_service.secrets.randbelow",
+                side_effect=[0, 0, 0, 40, 4200, reward_roll],
+            ):
+                entity = _new_entity()
+            self.assertEqual(entity["entity_type"], "fish")
+            self.assertEqual(entity["reward"], expected_reward)
+
 
 class PostgresWorldServiceTests(unittest.TestCase):
     def setUp(self):
