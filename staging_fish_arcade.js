@@ -123,7 +123,7 @@ export function fishEyeOpenness(fishId, frame) {
   }
   // Stagger short blinks so nearby fish do not blink in unison.
   const cycle = (frame + seed % 240) % 240;
-  const blinkDistance = Math.abs(cycle - 4.5);
+  const blinkDistance = Math.abs(cycle - 4);
   if (blinkDistance >= 4.5) return 1;
   return 0.16 + 0.84 * (blinkDistance / 4.5);
 }
