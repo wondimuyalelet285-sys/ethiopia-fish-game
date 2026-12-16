@@ -135,6 +135,10 @@ export function projectilePoint(origin, target, progress) {
   };
 }
 
+export function worldEventErrorMessage(accountRestricted) {
+  return accountRestricted ? null : "A world update could not be applied.";
+}
+
 export function shotResultMessage(result) {
   if (!result || typeof result !== "object") return "Shot result unavailable.";
   if (!result.ok) {
@@ -425,7 +429,8 @@ export function startStagingFishArcade({
       try {
         applyWorldEvent(fish, event);
       } catch {
-        message.textContent = "A world update could not be applied.";
+        const errorMessage = worldEventErrorMessage(accountRestricted);
+        if (errorMessage) message.textContent = errorMessage;
       }
     },
     onStatus: setStatus,
