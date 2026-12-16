@@ -96,8 +96,12 @@ The standalone preflight command also requires an explicit role, for example
 `python staging_preflight.py --role web`.
 
 Only the world-tick process enables `run_world_tick`; only the outbox process
-enables `run_outbox_worker`. The web gateway enables neither. Do not run two
-world-tick processes: this prototype has no distributed leader election.
+enables `run_outbox_worker`. The web gateway enables neither. The world-tick
+runtime acquires a PostgreSQL session-level advisory lock scoped to its world
+before starting the authoritative tick loop. A second world-tick process for
+the same world fails closed while that lock is held; the lock is released on
+shutdown or connection loss. This is a single-worker guard, not a substitute
+for multi-region leader election or a failover orchestration system.
 The world-tick and outbox services must be private/internal services with no
 public traffic. The shot-command API accepts public HTTPS POST traffic from the
 exact staging frontend origin only; it must be protected by TLS and provider
