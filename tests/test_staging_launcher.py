@@ -199,18 +199,22 @@ class StagingLauncherTests(unittest.TestCase):
     def test_invalid_port_is_rejected_before_creating_resources(self):
         env = valid_env("world-tick")
         env["PORT"] = "not-a-port"
-        with patch.dict("os.environ", env, clear=True), \\
-             patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]), \\
-             patch("staging_launcher.create_app") as create:
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]),
+            patch("staging_launcher.create_app") as create,
+        ):
             self.assertEqual(main(), 2)
         create.assert_not_called()
 
     def test_out_of_range_port_is_rejected_before_creating_resources(self):
         env = valid_env("world-tick")
         env["PORT"] = "70000"
-        with patch.dict("os.environ", env, clear=True), \\
-             patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]), \\
-             patch("staging_launcher.create_app") as create:
+        with (
+            patch.dict("os.environ", env, clear=True),
+            patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]),
+            patch("staging_launcher.create_app") as create,
+        ):
             self.assertEqual(main(), 2)
         create.assert_not_called()
 
