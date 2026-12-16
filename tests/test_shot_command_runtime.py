@@ -1,3 +1,4 @@
+import asyncio
 import threading
 import unittest
 import uuid
@@ -6,7 +7,7 @@ from unittest.mock import Mock
 
 from fastapi.testclient import TestClient
 
-from shot_command_runtime import create_shot_command_app
+from shot_command_runtime import _run_bounded_database_call, create_shot_command_app
 
 
 class FakePool:
@@ -47,6 +48,34 @@ class FakeShotService:
     def fire(self, player_id, command_id, x, y, amount):
         self.calls.append((player_id, command_id, x, y, amount))
         return {"ok": True, "hit": False, "coins": 95, "amount": amount}
+
+
+class BoundedDatabaseCallTests(unittest.IsolatedAsyncioTestCase):
+    async def test_cancelled_request_keeps_slot_until_database_thread_finishes(self):
+        started = threading.Event()
+        finish = threading.Event()
+        slots = asyncio.Semaphore(1)
+        await slots.acquire()
+
+        def slow_database_operation():
+            started.set()
+            finish.wait(3)
+            return "done"
+
+        request = asyncio.create_task(
+            _run_bounded_database_call(slots, slow_database_operation)
+        )
+        self.assertTrue(await asyncio.to_thread(started.wait, 2))
+        request.cancel()
+        with self.assertRaises(asyncio.CancelledError):
+            await request
+
+        with self.assertRaises(asyncio.TimeoutError):
+            await asyncio.wait_for(slots.acquire(), timeout=0.05)
+
+        finish.set()
+        await asyncio.wait_for(slots.acquire(), timeout=2)
+        slots.release()
 
 
 class ShotCommandRuntimeTests(unittest.TestCase):
