@@ -114,7 +114,7 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         claimed = dispatcher._claim()
         self.assertEqual(len(claimed), 1)
         stale_token = claimed[0]["lease_token"]
-        current_token = str(uuid.uuid4())
+        current_token = uuid.uuid4()
 
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
@@ -140,7 +140,7 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
             )
             published_at, lease_token, lease_until = cur.fetchone()
         self.assertIsNone(published_at)
-        self.assertEqual(str(lease_token), current_token)
+        self.assertEqual(lease_token, current_token)
         self.assertIsNotNone(lease_until)
 
     async def test_reclaimed_event_is_not_published_by_stale_batch_owner(self):
@@ -148,7 +148,7 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         claimed = dispatcher._claim()
         self.assertEqual(len(claimed), 1)
         stale_token = claimed[0]["lease_token"]
-        replacement_token = str(uuid.uuid4())
+        replacement_token = uuid.uuid4()
 
         # Simulate lease expiry and a different worker reclaiming this row.
         with self.connect() as conn, conn.cursor() as cur:
@@ -176,7 +176,7 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
                 (self.event_id,),
             )
             lease_token, published_at = cur.fetchone()
-        self.assertEqual(str(lease_token), replacement_token)
+        self.assertEqual(lease_token, replacement_token)
         self.assertIsNone(published_at)
 
     async def test_failed_publish_is_retried_without_losing_event(self):
