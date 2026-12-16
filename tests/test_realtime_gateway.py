@@ -26,6 +26,14 @@ class _ForeignWorldBroker:
         await __import__("asyncio").Event().wait()
 
 
+class _GapBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        yield encode_world_event(world_id, 9, "fish_moved", {"moved_fish": 1})
+        await __import__("asyncio").Event().wait()
+
+
 class RealtimeGatewayAuthTests(unittest.TestCase):
     def test_accepts_expected_auth_frame(self):
         self.assertEqual(
@@ -53,16 +61,16 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
-    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None):
+    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None, snapshot_loader=None):
         app = FastAPI()
         install_world_websocket(
             app,
             broker=broker or _IdleBroker(),
-            snapshot_loader=lambda: {
+            snapshot_loader=snapshot_loader or (lambda: {
                 "world_id": "ethiopia-public-ocean",
                 "sequence": 7,
                 "fish": [{"id": "fish-1"}],
-            },
+            }),
             verify_init_data=verifier or (lambda value: {"id": 12345}),
             player_is_banned=ban_lookup or (lambda user_id: banned),
             allowed_origins={"https://game.example"},
@@ -134,6 +142,29 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect) as caught:
                 websocket.receive_text()
         self.assertEqual(caught.exception.code, 1008)
+
+    def test_rejects_stale_snapshot_during_sequence_gap_recovery(self):
+        calls = []
+
+        def stale_snapshot():
+            calls.append(len(calls))
+            return {
+                "world_id": "ethiopia-public-ocean",
+                "sequence": 7 if len(calls) == 1 else 8,
+                "fish": [],
+            }
+
+        with self.make_client(
+            broker=_GapBroker(), snapshot_loader=stale_snapshot
+        ).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            self.assertEqual(websocket.receive_json()["sequence"], 7)
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
+        self.assertEqual(len(calls), 2)
 
     def test_auth_and_ban_lookups_run_off_event_loop(self):
         worker_threads = []
