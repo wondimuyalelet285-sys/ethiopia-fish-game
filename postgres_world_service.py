@@ -1,18 +1,59 @@
-"""PostgreSQL-backed shared-world movement and snapshot prototype.
+"""PostgreSQL-backed shared-world movement, spawning and snapshots.
 
-This service is isolated from FastAPI/Render. Movement and world sequence
-updates are committed atomically; snapshots use one repeatable-read view.
+This service is isolated from FastAPI/Render. All world mutations and their
+ordered outbox events commit atomically in one transaction.
 """
 from __future__ import annotations
 
 import json
 import math
+import secrets
 import uuid
 from typing import Any, Callable
 
 
 class WorldTickRejected(ValueError):
     """Raised when a world tick duration is invalid."""
+
+
+# Server-owned arcade profile. These are staging defaults, not client inputs.
+MAX_WORLD_ENTITIES = 24
+MAX_SPAWNS_PER_TICK = 2
+ENTITY_LIFETIME_SECONDS = 45
+SPAWN_INTERVAL_SECONDS = 2
+ENTITY_PROFILE = (
+    ("fish", 70, 1, 10, 0.035),
+    ("golden_fish", 10, 80, 80, 0.045),
+    ("shark", 8, 0, 0, 0.060),
+    ("scorpion", 6, 0, 0, 0.040),
+    ("bomb", 6, 0, 0, 0.035),
+)
+
+
+def _new_entity() -> dict[str, Any]:
+    """Create bounded authoritative entity attributes; never accept client values."""
+    roll = secrets.randbelow(100)
+    cumulative = 0
+    kind = "fish"
+    reward_min, reward_max, radius = 1, 10, 0.035
+    for candidate, weight, low, high, size in ENTITY_PROFILE:
+        cumulative += weight
+        if roll < cumulative:
+            kind, reward_min, reward_max, radius = candidate, low, high, size
+            break
+    # Enter from a random horizontal edge, swimming across the playfield.
+    from_left = bool(secrets.randbelow(2))
+    speed = 0.025 + secrets.randbelow(36) / 1000
+    return {
+        "fish_id": str(uuid.uuid4()),
+        "entity_type": kind,
+        "x": 0.0 if from_left else 1.0,
+        "y": 0.08 + secrets.randbelow(8400) / 10000,
+        "vx": speed if from_left else -speed,
+        "vy": (secrets.randbelow(41) - 20) / 1000,
+        "radius": radius,
+        "reward": reward_min + secrets.randbelow(reward_max - reward_min + 1),
+    }
 
 
 class PostgresWorldService:
@@ -26,9 +67,8 @@ class PostgresWorldService:
         if type(dt) not in (int, float) or not math.isfinite(dt) or not 0 < dt <= 1:
             raise WorldTickRejected("dt must be a finite number greater than 0 and at most 1 second")
 
-        # Move fish first, then advance the sequence. This follows the same
-        # fish-row -> world-row lock order as the shot service, avoiding a
-        # world-row-first lock inversion with concurrent shots.
+        # Lock order is fish rows -> world row, matching shot resolution.
+        # The tick is designed for exactly one authoritative worker process.
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -43,6 +83,22 @@ class PostgresWorldService:
                 )
                 moved = cur.rowcount
                 cur.execute(
+                    "SELECT COUNT(*), MAX(spawned_at) FROM world_fish WHERE world_id = %s",
+                    (self.world_id,),
+                )
+                count, last_spawned = cur.fetchone()
+                cur.execute(
+                    """
+                    DELETE FROM world_fish
+                    WHERE world_id = %s
+                      AND spawned_at < NOW() - (%s * INTERVAL '1 second')
+                    RETURNING fish_id
+                    """,
+                    (self.world_id, ENTITY_LIFETIME_SECONDS),
+                )
+                removed_ids = [str(row[0]) for row in cur.fetchall()]
+
+                cur.execute(
                     """
                     UPDATE game_worlds
                     SET sequence = sequence + 1, updated_at = NOW()
@@ -55,31 +111,72 @@ class PostgresWorldService:
                 if row is None:
                     raise LookupError("shared world is not initialized")
                 sequence = int(row[0])
-                cur.execute(
-                    """
-                    INSERT INTO world_event_outbox
-                        (event_id, world_id, sequence, event_type, payload)
-                    VALUES (%s, %s, %s, 'fish_moved', %s::jsonb)
-                    """,
-                    (
-                        str(uuid.uuid4()),
-                        self.world_id,
-                        sequence,
-                        json.dumps(
-                            {"dt": float(dt), "moved_fish": int(moved)},
-                            separators=(",", ":"),
-                        ),
-                    ),
-                )
+
+                def append_event(event_type: str, payload: dict[str, Any]) -> None:
+                    nonlocal sequence
+                    cur.execute(
+                        """
+                        INSERT INTO world_event_outbox
+                            (event_id, world_id, sequence, event_type, payload)
+                        VALUES (%s, %s, %s, %s, %s::jsonb)
+                        """,
+                        (str(uuid.uuid4()), self.world_id, sequence,
+                         event_type, json.dumps(payload, separators=(",", ":"))),
+                    )
+
+                append_event("fish_moved", {"dt": float(dt), "moved_fish": int(moved)})
+
+                if removed_ids:
+                    sequence += 1
+                    cur.execute(
+                        "UPDATE game_worlds SET sequence = %s WHERE world_id = %s",
+                        (sequence, self.world_id),
+                    )
+                    append_event("fish_removed", {"fish_ids": removed_ids})
+
+                # Spawn at most two entities every two seconds, with a hard cap.
+                # MAX(spawned_at) is captured before expiry deletion so a just-
+                # emptied world cannot spawn on every rapid tick.
+                spawn_due = last_spawned is None
+                if last_spawned is not None:
+                    cur.execute(
+                        "SELECT %s <= NOW() - (%s * INTERVAL '1 second')",
+                        (last_spawned, SPAWN_INTERVAL_SECONDS),
+                    )
+                    spawn_due = bool(cur.fetchone()[0])
+                remaining = max(0, MAX_WORLD_ENTITIES - (int(count) - len(removed_ids)))
+                spawned = []
+                if spawn_due and remaining:
+                    for _ in range(min(MAX_SPAWNS_PER_TICK, remaining)):
+                        entity = _new_entity()
+                        cur.execute(
+                            """
+                            INSERT INTO world_fish
+                                (world_id, fish_id, entity_type, x, y, vx, vy, radius, reward)
+                            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                            """,
+                            (self.world_id, entity["fish_id"], entity["entity_type"],
+                             entity["x"], entity["y"], entity["vx"], entity["vy"],
+                             entity["radius"], entity["reward"]),
+                        )
+                        spawned.append(entity)
+                if spawned:
+                    sequence += 1
+                    cur.execute(
+                        "UPDATE game_worlds SET sequence = %s WHERE world_id = %s",
+                        (sequence, self.world_id),
+                    )
+                    append_event("fish_spawned", {"entities": spawned})
+
                 return {
                     "world_id": self.world_id,
                     "sequence": sequence,
                     "moved_fish": moved,
+                    "spawned_fish": len(spawned),
+                    "removed_fish": len(removed_ids),
                 }
 
     def snapshot(self) -> dict[str, Any]:
-        # Both reads see the same committed database snapshot even if a tick
-        # or shot commits while this response is being assembled.
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
@@ -101,19 +198,11 @@ class PostgresWorldService:
                 )
                 fish = [
                     {
-                        "fish_id": str(row[0]),
-                        "kind": str(row[1]),
-                        "x": float(row[2]),
-                        "y": float(row[3]),
-                        "vx": float(row[4]),
-                        "vy": float(row[5]),
-                        "radius": float(row[6]),
-                        "reward": int(row[7]),
+                        "fish_id": str(row[0]), "kind": str(row[1]),
+                        "x": float(row[2]), "y": float(row[3]),
+                        "vx": float(row[4]), "vy": float(row[5]),
+                        "radius": float(row[6]), "reward": int(row[7]),
                     }
                     for row in cur.fetchall()
                 ]
-                return {
-                    "world_id": self.world_id,
-                    "sequence": int(world[0]),
-                    "fish": fish,
-                }
+                return {"world_id": self.world_id, "sequence": int(world[0]), "fish": fish}
