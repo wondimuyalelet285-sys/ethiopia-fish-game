@@ -57,20 +57,28 @@ contain a transaction history. The PostgreSQL design stores balances in
    - counts of banned and unbanned players;
    - count of rows with invalid/non-positive `user_id`, negative balances,
      over-64-character usernames, or invalid creation timestamps.
-5. Import in a single PostgreSQL transaction using a dedicated one-time
-   migration credential, not any runtime login:
-   - insert `players(user_id, username, banned, created_at)`;
-   - insert `coin_accounts(user_id, balance)` with the exact SQLite balance;
-   - for each positive balance, insert exactly one
-     `coin_ledger(user_id, delta, balance_after, reason)` row with
-     `delta = balance`, `balance_after = balance`, and
-     `reason = 'admin_adjustment'`;
-   - for zero balances, insert no opening ledger row;
-   - do not create `shot_commands` or fabricate fish, shot, reward, or outbox
-     history.
-6. Commit only if all validation checks pass. Otherwise roll back the entire
-   import and investigate the rejected records. Never silently truncate IDs,
-   balances, or usernames.
+5. Import in one PostgreSQL transaction using the dedicated migration
+   credential, never a runtime login. First verify the staging target is
+   disposable and its `players`, `coin_accounts`, and `coin_ledger` tables
+   are empty. The importer takes exclusive table locks and refuses a non-empty
+   target; it does not overwrite or upsert records. Set
+   `STAGING_IMPORT_DATABASE_URL` securely in the operator environment, then run:
+
+   ```sh
+   python scripts/import_sqlite_to_postgres.py /path/to/copied-backup.db
+   ```
+
+   The importer runs the read-only preflight, reads SQLite in read-only mode,
+   and writes players, exact coin balances, and one `admin_adjustment` opening
+   ledger row per positive balance in a single PostgreSQL transaction. Zero
+   balances get no opening ledger row. It prints aggregate counts only and
+   never prints the connection URL or player identifiers. On any failure the
+   PostgreSQL transaction is rolled back. It does not create `shot_commands`
+   or fabricate fish, shot, reward, or outbox history. Never paste credentials
+   into chat, commit them, or store them in this runbook.
+6. Treat any import error or non-empty target as a stop condition. Investigate
+   using a fresh disposable target and repeat the preflight; never silently
+   truncate IDs, balances, or usernames.
 7. Reconcile source and target before accepting staging. Run the
    read-only reconciliation utility against the same copied backup and the
    freshly imported staging database, before any player traffic is accepted:
