@@ -195,6 +195,22 @@ class RedisWorldBrokerTests(unittest.TestCase):
 
         asyncio.run(run())
 
+    def test_aclose_closes_underlying_redis_client(self):
+        class ClosableRedis:
+            def __init__(self):
+                self.closed = False
+
+            async def aclose(self):
+                self.closed = True
+
+        async def run():
+            redis = ClosableRedis()
+            broker = RedisWorldBroker(redis)
+            await broker.aclose()
+            self.assertTrue(redis.closed)
+
+        asyncio.run(run())
+
     def test_listen_rejects_cross_world_message_and_still_closes(self):
         async def run():
             raw = encode_world_event("other", 4, "fish_moved", {"x": 0.4})
