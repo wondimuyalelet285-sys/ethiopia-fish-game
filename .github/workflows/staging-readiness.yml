@@ -63,6 +63,9 @@ on:
       - "tests/test_postgres_shot_service.py"
       - "postgres_world_service.py"
       - "tests/test_postgres_world_service.py"
+      - "postgres_outbox_dispatcher.py"
+      - "tests/test_postgres_outbox_dispatcher.py"
+      - "tests/test_postgres_outbox_dispatcher_unit.py"
       - "tests/test_postgres_outbox_redis_integration.py"
       - "tests/test_postgres_to_websocket_e2e.py"
       - "tests/test_postgres_runtime_roles.py"
@@ -106,6 +109,9 @@ on:
       - "tests/test_postgres_shot_service.py"
       - "postgres_world_service.py"
       - "tests/test_postgres_world_service.py"
+      - "postgres_outbox_dispatcher.py"
+      - "tests/test_postgres_outbox_dispatcher.py"
+      - "tests/test_postgres_outbox_dispatcher_unit.py"
       - "tests/test_postgres_outbox_redis_integration.py"
       - "tests/test_postgres_to_websocket_e2e.py"
       - "scripts/validate_sqlite_migration_source.py"
@@ -196,6 +202,10 @@ jobs:
         run: python -m unittest discover -s tests -p "test_postgres_shot_service.py" -v
       - name: Run PostgreSQL shared-world integration tests
         run: python -m unittest discover -s tests -p "test_postgres_world_service.py" -v
+      - name: Run PostgreSQL outbox dispatcher integration tests
+        run: python -m unittest discover -s tests -p "test_postgres_outbox_dispatcher.py" -v
+      - name: Run PostgreSQL outbox dispatcher unit tests
+        run: python -m unittest discover -s tests -p "test_postgres_outbox_dispatcher_unit.py" -v
       - name: Run PostgreSQL outbox to Redis integration tests
         run: python -m unittest discover -s tests -p "test_postgres_outbox_redis_integration.py" -v
       - name: Run PostgreSQL to Redis to WebSocket end-to-end tests
