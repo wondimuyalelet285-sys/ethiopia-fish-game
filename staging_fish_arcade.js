@@ -138,6 +138,9 @@ export function projectilePoint(origin, target, progress) {
 export function shotResultMessage(result) {
   if (!result || typeof result !== "object") return "Shot result unavailable.";
   if (!result.ok) {
+    if (result.error === "player_banned") {
+      return "This player account is restricted. Shooting is disabled.";
+    }
     return result.error === "insufficient_virtual_coins"
       ? "Not enough virtual coins."
       : "Shot was not accepted.";
@@ -409,9 +412,13 @@ export function startStagingFishArcade({
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
         for (const item of next) fish.set(item.fish_id, item);
-        message.textContent = "The shared ocean is ready. Tap the water to shoot.";
+        if (balanceReady && !accountRestricted) {
+          message.textContent = "The shared ocean is ready. Tap the water to shoot.";
+        }
       } catch {
-        message.textContent = "Received an invalid ocean snapshot.";
+        if (balanceReady && !accountRestricted) {
+          message.textContent = "Received an invalid ocean snapshot.";
+        }
       }
     },
     onEvent(event) {
