@@ -7,6 +7,7 @@ import {
   entityAppearance,
   shotResultMessage,
   shotErrorMessage,
+  balanceErrorMessage,
   worldEventErrorMessage,
   balanceRetryDelay,
   createShotFeedbackEffect,
@@ -160,6 +161,12 @@ test("clamps the shot slider to the supported virtual coin range", () => {
 test("keeps the account restriction notice above recoverable world-event errors", () => {
   assert.equal(worldEventErrorMessage(true), null);
   assert.match(worldEventErrorMessage(false), /world update could not be applied/);
+});
+
+test("shows account setup as a non-retryable balance state", () => {
+  assert.match(balanceErrorMessage({ code: "player_account_not_initialized" }), /account.*not been created/i);
+  assert.match(balanceErrorMessage({ code: "telegram_auth_required" }), /reopen.*Telegram/);
+  assert.match(balanceErrorMessage({ code: "balance_service_unreachable" }), /temporarily unavailable.*Retrying/);
 });
 
 test("shows a permanent account restriction when the shot API rejects a newly banned player", () => {
