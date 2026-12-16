@@ -32,7 +32,9 @@ export function normalizeFishList(value) {
 }
 
 export function applyWorldEvent(fishMap, event) {
-  if (!(fishMap instanceof Map) || !event || typeof event !== "object") {
+  if (!(fishMap instanceof Map) || !event || typeof event !== "object" ||
+      Array.isArray(event) || Object.keys(event).length !== 2 ||
+      !Object.hasOwn(event, "type") || !Object.hasOwn(event, "payload")) {
     throw new TypeError("invalid_world_event");
   }
   const payload = event.payload;
@@ -40,38 +42,62 @@ export function applyWorldEvent(fishMap, event) {
     throw new TypeError("invalid_world_event");
   }
   if (event.type === "fish_moved") {
-    const dt = payload.dt;
-    if (!Number.isFinite(dt) || dt <= 0 || dt > 1) throw new TypeError("invalid_world_event");
-    for (const fish of fishMap.values()) {
-      fish.x = ((fish.x + fish.vx * dt) % 1 + 1) % 1;
-      fish.y = ((fish.y + fish.vy * dt) % 1 + 1) % 1;
-    }
-  } else if (event.type === "fish_removed") {
-    if (Array.isArray(payload.fish_ids)) {
-      if (payload.fish_ids.length > 5000 ||
-          !payload.fish_ids.every((id) => typeof id === "string" && id && id.length <= 128)) {
-        throw new TypeError("invalid_world_event");
-      }
-      for (const fishId of payload.fish_ids) fishMap.delete(fishId);
-    } else if (typeof payload.fish_id === "string" && payload.fish_id && payload.fish_id.length <= 128) {
-      fishMap.delete(payload.fish_id);
-    } else {
+    if (Object.keys(payload).length !== 2 ||
+        !Object.hasOwn(payload, "dt") || !Object.hasOwn(payload, "moved_fish")) {
       throw new TypeError("invalid_world_event");
     }
+    const { dt, moved_fish: movedFish } = payload;
+    if (!Number.isFinite(dt) || dt <= 0 || dt > 1 ||
+        !Number.isSafeInteger(movedFish) || movedFish < 0 || movedFish > 24 ||
+        movedFish !== fishMap.size) {
+      throw new TypeError("invalid_world_event");
+    }
+    const updates = [];
+    for (const [id, fish] of fishMap) {
+      if (!fish || typeof fish !== "object" || fish.fish_id !== id ||
+          !Number.isFinite(fish.x) || fish.x < 0 || fish.x > 1 ||
+          !Number.isFinite(fish.y) || fish.y < 0 || fish.y > 1 ||
+          !Number.isFinite(fish.vx) || Math.abs(fish.vx) > 1 ||
+          !Number.isFinite(fish.vy) || Math.abs(fish.vy) > 1) {
+        throw new TypeError("invalid_world_event");
+      }
+      updates.push([fish, ((fish.x + fish.vx * dt) % 1 + 1) % 1,
+        ((fish.y + fish.vy * dt) % 1 + 1) % 1]);
+    }
+    for (const [fish, x, y] of updates) {
+      fish.x = x;
+      fish.y = y;
+    }
+  } else if (event.type === "fish_removed") {
+    if (Object.keys(payload).length !== 1 ||
+        !Object.hasOwn(payload, "fish_ids") ||
+        !Array.isArray(payload.fish_ids) || payload.fish_ids.length > 24 ||
+        !payload.fish_ids.every((id) => typeof id === "string" && id && id.length <= 128) ||
+        new Set(payload.fish_ids).size !== payload.fish_ids.length) {
+      throw new TypeError("invalid_world_event");
+    }
+    for (const fishId of payload.fish_ids) fishMap.delete(fishId);
   } else if (event.type === "fish_spawned") {
+    if (Object.keys(payload).length !== 1 || !Object.hasOwn(payload, "entities") ||
+        !Array.isArray(payload.entities) || payload.entities.length < 1 ||
+        payload.entities.length > 2) {
+      throw new TypeError("invalid_world_event");
+    }
     const spawned = normalizeFishList(payload.entities);
-    const newIds = new Set();
     for (const item of spawned) {
       if (fishMap.has(item.fish_id)) {
         throw new TypeError("duplicate_world_fish_id");
       }
-      newIds.add(item.fish_id);
     }
-    if (fishMap.size + newIds.size > 5000) {
+    if (fishMap.size + spawned.length > 24) {
       throw new TypeError("world_population_limit_exceeded");
     }
     for (const item of spawned) fishMap.set(item.fish_id, item);
   } else if (event.type === "shot_resolved") {
+    if (Object.keys(payload).length !== 5 ||
+        !["hit", "amount", "reward", "entity_type", "fish_id"].every((key) => Object.hasOwn(payload, key))) {
+      throw new TypeError("invalid_world_event");
+    }
     const { hit, amount, reward, entity_type: entityType, fish_id: fishId } = payload;
     if (typeof hit !== "boolean" ||
         !Number.isSafeInteger(amount) || amount < 1 || amount > 50 ||
@@ -79,7 +105,8 @@ export function applyWorldEvent(fishMap, event) {
       throw new TypeError("invalid_world_event");
     }
     if (hit) {
-      if (typeof fishId !== "string" || !fishId || !entityKinds.has(entityType)) {
+      if (typeof fishId !== "string" || !fishId || fishId.length > 128 ||
+          !entityKinds.has(entityType)) {
         throw new TypeError("invalid_world_event");
       }
       const validReward = entityType === "fish"
