@@ -85,7 +85,7 @@ def validate_staging_environment(
         or origin.fragment
     ):
         raise PreflightError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
-    if origin.hostname.lower() == LIVE_HOST:
+    if origin.hostname.rstrip(".").lower() == LIVE_HOST:
         raise PreflightError("Staging origin must not point to the live Render host")
 
     allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
