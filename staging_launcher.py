@@ -42,11 +42,10 @@ def create_app(
 
     validate_staging_environment(values, role=role)
     database_url = values[ROLE_DATABASE_SETTINGS[role]]
-    bot_token = values["TELEGRAM_BOT_TOKEN"]
-    origin = values["STAGING_PUBLIC_ORIGIN"].strip()
-
     pool = pool_factory(database_url)
     if role == "shot-command":
+        bot_token = values["TELEGRAM_BOT_TOKEN"]
+        origin = values["STAGING_PUBLIC_ORIGIN"].strip()
         verifier = lambda init_data: verify_telegram_init_data(init_data, bot_token, max_age_seconds=3600)
         try:
             return create_shot_command_app(
@@ -71,18 +70,25 @@ def create_app(
                 close()
             raise
 
-    # Use the same one-hour Telegram initData freshness window for the
-    # WebSocket gateway and shot API; do not let one entry point accept older
-    # credentials than the other.
-    verifier = lambda init_data: verify_telegram_init_data(
-        init_data, bot_token, max_age_seconds=3600
-    )
+    # Only client-facing roles need Telegram identity credentials. Private
+    # workers must not receive the bot token or frontend origin.
+    if role == "web":
+        bot_token = values["TELEGRAM_BOT_TOKEN"]
+        origin = values["STAGING_PUBLIC_ORIGIN"].strip()
+        verifier = lambda init_data: verify_telegram_init_data(
+            init_data, bot_token, max_age_seconds=3600
+        )
+        allowed_origins = (origin,)
+    else:
+        def verifier(_init_data):
+            raise RuntimeError("Telegram verification is unavailable in private worker roles")
+        allowed_origins = ()
     try:
         return create_staging_runtime_app(
             pool=pool,
             broker=broker,
             verify_init_data=verifier,
-            allowed_origins=(origin,),
+            allowed_origins=allowed_origins,
             env=values,
             run_world_tick=(role == "world-tick"),
             run_outbox_worker=(role == "outbox-worker"),
