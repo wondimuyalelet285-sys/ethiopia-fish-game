@@ -30,6 +30,12 @@ class PostgresOutboxDispatcher:
             raise ValueError("batch_size must be between 1 and 1000")
         if type(lease_seconds) is not int or not 5 <= lease_seconds <= 600:
             raise ValueError("lease_seconds must be between 5 and 600")
+        if (
+            isinstance(publish_timeout, bool)
+            or not isinstance(publish_timeout, (int, float))
+            or not 0.1 <= publish_timeout < lease_seconds
+        ):
+            raise ValueError("publish_timeout must be at least 0.1 seconds and shorter than the lease")
         self.connect = connect
         self.publish = publish
         self.batch_size = batch_size
