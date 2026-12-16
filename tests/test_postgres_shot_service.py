@@ -39,13 +39,13 @@ class PostgresShotServiceTests(unittest.TestCase):
             cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
 
-    def add_fish(self, reward=12, entity_type="fish"):
+    def add_fish(self, reward=12, entity_type="fish", x=0.5, y=0.5, radius=0.08):
         fish_id = uuid.uuid4()
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
                 """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward,entity_type)
-                   VALUES (%s,%s,0.5,0.5,0,0,0.08,%s,%s)""",
-                (self.world, fish_id, reward, entity_type),
+                   VALUES (%s,%s,%s,%s,0,0,%s,%s,%s)""",
+                (self.world, fish_id, x, y, radius, reward, entity_type),
             )
         return fish_id
 
@@ -71,6 +71,12 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertTrue(payload["hit"])
             self.assertNotIn("coins", payload)
 
+
+    def test_hit_detection_wraps_across_horizontal_world_edge(self):
+        self.add_fish(x=0.98, y=0.5, radius=0.05)
+        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.02, 0.5, 2)
+        self.assertTrue(result["hit"])
+        self.assertEqual(result["reward"], 12)
 
     def test_command_id_reuse_with_changed_payload_is_rejected(self):
         command = str(uuid.uuid4())
