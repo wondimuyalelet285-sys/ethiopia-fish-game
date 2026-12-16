@@ -12,7 +12,6 @@ def valid_env(role="web"):
     }[role]
     redis_setting = {
         "web": "WEB_REDIS_URL",
-        "world-tick": "WORLD_TICK_REDIS_URL",
         "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
     }.get(role)
     env = {
