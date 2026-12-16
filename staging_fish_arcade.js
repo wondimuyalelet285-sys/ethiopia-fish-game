@@ -194,6 +194,14 @@ export function fishRenderPositions(x, y, margin, width, height) {
   return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
 }
 
+export function cannonRecoil(now, firedAt) {
+  if (![now, firedAt].every(Number.isFinite) || now < 0 || firedAt < 0 || now < firedAt) {
+    throw new TypeError("invalid_cannon_recoil");
+  }
+  const progress = Math.min(1, (now - firedAt) / 120);
+  return 8 * (1 - progress) ** 2;
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -580,6 +588,8 @@ export function startStagingFishArcade({
     ctx.arc(0, 0, 14, 0, Math.PI * 2);
     ctx.stroke();
     ctx.rotate(cannonAngle);
+    // A short spring-like backward kick makes each shot feel physical.
+    ctx.translate(-cannonRecoil(Date.now(), lastShotAt), 0);
     ctx.lineCap = "round";
     ctx.strokeStyle = "#6b4512";
     ctx.lineWidth = 19;
