@@ -26,7 +26,10 @@ class FakeWebSocket {
   emit(name, value = {}) {
     for (const callback of this.listeners.get(name) ?? []) callback(value);
   }
-  send(value) { this.sent.push(value); }
+  send(value) {
+    if (this.throwOnSend) throw new Error("simulated send race");
+    this.sent.push(value);
+  }
   close(code = 1000, reason = "") {
     this.closeCalls.push({ code, reason });
     this.readyState = FakeWebSocket.CLOSED;
@@ -225,4 +228,25 @@ test("closes cleanly on valid JSON values that are not event objects", async () 
     assert.equal(socket.closeCalls[0]?.code, 1002, raw);
     client.close();
   }
+});
+
+
+test("recovers when the transport rejects the initial auth send", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+  });
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.throwOnSend = true;
+  first.open();
+  assert.equal(first.closeCalls.length, 0);
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  client.close();
 });
