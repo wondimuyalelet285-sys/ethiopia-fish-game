@@ -64,13 +64,22 @@ class PostgresShotService:
                     # A concurrent duplicate waits on the unique key; after the
                     # first transaction commits, this reads its exact response.
                     cur.execute(
-                        "SELECT result FROM shot_commands WHERE player_id=%s AND command_id=%s",
+                        """
+                        SELECT amount, request_x, request_y, world_id, result
+                        FROM shot_commands
+                        WHERE player_id=%s AND command_id=%s
+                        """,
                         (player_id, command_uuid),
                     )
                     prior = cur.fetchone()
-                    if not prior or prior[0] is None:
+                    if not prior or prior[4] is None:
                         raise RuntimeError("Idempotency record has no completed result")
-                    return prior[0] if isinstance(prior[0], dict) else json.loads(prior[0])
+                    # A command UUID may replay only the exact original request.
+                    # Reusing it with changed coordinates or amount is rejected.
+                    if (int(prior[0]) != amount or float(prior[1]) != x or
+                            float(prior[2]) != y or str(prior[3]) != self.world_id):
+                        raise ShotRejected("command_id was already used for a different request")
+                    return prior[4] if isinstance(prior[4], dict) else json.loads(prior[4])
 
                 cur.execute(
                     """
