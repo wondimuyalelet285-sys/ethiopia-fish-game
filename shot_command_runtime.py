@@ -249,13 +249,12 @@ def create_shot_command_app(
             )
 
         try:
-            try:
-                result = await _run_bounded_database_call(slots, provision_and_fire)
-            except ShotRejected:
-                raise HTTPException(status_code=422, detail="invalid_shot_command") from None
-            except Exception as exc:
-                logger.error("Shot command failed: %s", type(exc).__name__)
-                raise HTTPException(status_code=503, detail="shot_service_unavailable") from None
-            return result
+            result = await _run_bounded_database_call(slots, provision_and_fire)
+        except ShotRejected:
+            raise HTTPException(status_code=422, detail="invalid_shot_command") from None
+        except Exception as exc:
+            logger.error("Shot command failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="shot_service_unavailable") from None
+        return result
 
     return app
