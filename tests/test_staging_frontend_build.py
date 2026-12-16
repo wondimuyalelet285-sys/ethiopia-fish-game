@@ -96,7 +96,7 @@ class StagingFrontendBuildTests(unittest.TestCase):
             )
             for name in ("staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"):
                 (root / name).write_text("// browser asset", encoding="utf-8")
-            with self.assertRaisesRegex(FrontendBuildError, "data-shot-endpoint"):
+            with self.assertRaisesRegex(FrontendBuildError, "data-world-socket"):
                 build_frontend_package(root, Path(temp) / "dist", VALID_ENV)
 
     def test_refuses_nonempty_output_to_prevent_stale_assets(self):
