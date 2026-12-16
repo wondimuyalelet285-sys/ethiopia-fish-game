@@ -127,13 +127,14 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             )
 
     def test_rejects_connections_when_per_process_slots_are_full(self):
-        with self.make_client(max_connections=1).websocket_connect(
+        client = self.make_client(max_connections=1)
+        with client.websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
         ) as first:
             first.send_text('{"type":"auth","init_data":"valid-signed-data"}')
             self.assertEqual(first.receive_json()["type"], "snapshot")
             with self.assertRaises(WebSocketDisconnect) as caught:
-                with self.make_client(max_connections=1).websocket_connect(
+                with client.websocket_connect(
                     "/ws/world", headers={"origin": "https://game.example"}
                 ):
                     self.fail("connection above configured capacity must be rejected")
