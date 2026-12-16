@@ -6,6 +6,7 @@ import {
   clampShotAmount,
   entityAppearance,
   shotResultMessage,
+  createShotFeedbackEffect,
   projectilePoint,
   fishVisualOffset,
   fishFacingAngle,
@@ -160,6 +161,18 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
   assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
+});
+
+test("creates short-lived visual feedback from authoritative shot results", () => {
+  assert.deepEqual(
+    createShotFeedbackEffect({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }, 0.4, 0.6, 100),
+    { label: "GOLDEN +80", tone: "gold", x: 0.4, y: 0.6, createdAt: 100 },
+  );
+  assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).label, "MISS");
+  assert.equal(createShotFeedbackEffect({ ok: true, hit: true, entity_type: "bomb", reward: 0 }, 0.2, 0.3, 100).tone, "hazard");
+  assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).tone, "warning");
+  assert.throws(() => createShotFeedbackEffect({ ok: true, hit: true, reward: -1 }, 0.2, 0.3, 100), /invalid_shot_feedback/);
+  assert.throws(() => createShotFeedbackEffect({ ok: true }, 1.1, 0.3, 100), /invalid_shot_feedback/);
 });
 
 test("animates a cosmetic projectile along the aimed path", () => {
