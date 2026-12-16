@@ -186,35 +186,34 @@ def create_shot_command_app(
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
-            try:
-                result = await _run_bounded_database_call(
-                    slots,
-                    service.ensure_player_account,
-                    player_id,
-                    user.get("username", "") if isinstance(user.get("username", ""), str) else "",
-                )
-                if (
-                    not isinstance(result, dict)
-                    or type(result.get("coins")) is not int
-                    or result["coins"] < 0
-                    or type(result.get("banned")) is not bool
-                ):
-                    raise RuntimeError("account provisioning returned an invalid result")
-                # The provisioning transaction already read the authoritative
-                # balance. Reuse it instead of opening a second DB transaction.
-                result = {
-                    "ok": True,
-                    "coins": result["coins"],
-                    "banned": result["banned"],
-                }
-            except ShotRejected:
-                raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
-            except Exception as exc:
-                logger.error("Balance lookup failed: %s", type(exc).__name__)
-                raise HTTPException(status_code=503, detail="balance_service_unavailable") from None
-            if isinstance(result, dict) and result.get("error") == "account_not_found":
-                raise HTTPException(status_code=404, detail="player_account_not_initialized")
-            return result
+            result = await _run_bounded_database_call(
+                slots,
+                service.ensure_player_account,
+                player_id,
+                user.get("username", "") if isinstance(user.get("username", ""), str) else "",
+            )
+            if (
+                not isinstance(result, dict)
+                or type(result.get("coins")) is not int
+                or result["coins"] < 0
+                or type(result.get("banned")) is not bool
+            ):
+                raise RuntimeError("account provisioning returned an invalid result")
+            # The provisioning transaction already read the authoritative
+            # balance. Reuse it instead of opening a second DB transaction.
+            result = {
+                "ok": True,
+                "coins": result["coins"],
+                "banned": result["banned"],
+            }
+        except ShotRejected:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        except Exception as exc:
+            logger.error("Balance lookup failed: %s", type(exc).__name__)
+            raise HTTPException(status_code=503, detail="balance_service_unavailable") from None
+        if isinstance(result, dict) and result.get("error") == "account_not_found":
+            raise HTTPException(status_code=404, detail="player_account_not_initialized")
+        return result
 
     @app.post("/api/shoot")
     async def shoot(
