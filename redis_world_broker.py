@@ -123,6 +123,7 @@ class RedisWorldBroker:
                     raise item
                 yield item
         finally:
+            task = None
             async with self._lock:
                 state.subscribers.discard(queue)
                 if not state.subscribers and self._subscriptions.get(world_id) is state:
