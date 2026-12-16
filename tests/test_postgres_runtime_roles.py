@@ -114,6 +114,26 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                     self.assertIsNotNone(row, f"missing role {role}")
                     self.assertEqual(row, (False, False), role)
 
+    def test_no_runtime_role_can_truncate_runtime_tables(self):
+        tables = (
+            "players", "coin_accounts", "coin_ledger", "game_worlds",
+            "world_fish", "shot_commands", "world_event_outbox",
+        )
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                for role in ROLES:
+                    cur.execute(f'SET LOCAL ROLE "{role}"')
+                    for table in tables:
+                        cur.execute(
+                            "SELECT has_table_privilege(current_user, %s, 'TRUNCATE')",
+                            (table,),
+                        )
+                        self.assertFalse(
+                            cur.fetchone()[0],
+                            f"{role} must not be able to TRUNCATE {table}",
+                        )
+                    cur.execute("RESET ROLE")
+
     def test_runtime_roles_have_only_required_identity_sequence_usage(self):
         expected = {
             "fish_web_runtime": set(),
@@ -142,6 +162,15 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                             sequence in allowed,
                             f"{role} sequence USAGE policy mismatch for {sequence}",
                         )
+                        for privilege in ("SELECT", "UPDATE"):
+                            cur.execute(
+                                "SELECT has_sequence_privilege(current_user, %s, %s)",
+                                (sequence, privilege),
+                            )
+                            self.assertFalse(
+                                cur.fetchone()[0],
+                                f"{role} must not have sequence {privilege} on {sequence}",
+                            )
                     cur.execute("RESET ROLE")
 
     def test_runtime_tables_have_no_public_grants(self):
