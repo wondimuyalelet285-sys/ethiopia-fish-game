@@ -91,6 +91,13 @@ const entityEmoji = Object.freeze({
   bomb: "💣",
 });
 
+export function aimReticleRadius(frame) {
+  if (!Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_aim_reticle_frame");
+  }
+  return 10 + (Math.sin(frame * 0.12) + 1) * 2.5;
+}
+
 export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
@@ -750,6 +757,33 @@ export function startStagingFishArcade({
     ctx.fill();
     ctx.restore();
 
+    // A light target reticle follows pointer movement and remains readable on touch screens.
+    ctx.save();
+    ctx.translate(target.x, target.y);
+    ctx.globalAlpha = 0.82;
+    ctx.strokeStyle = "rgba(220,250,255,.95)";
+    ctx.lineWidth = 1.5;
+    ctx.setLineDash([4, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, aimReticleRadius(frame), 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.moveTo(-17, 0);
+    ctx.lineTo(-7, 0);
+    ctx.moveTo(7, 0);
+    ctx.lineTo(17, 0);
+    ctx.moveTo(0, -17);
+    ctx.lineTo(0, -7);
+    ctx.moveTo(0, 7);
+    ctx.lineTo(0, 17);
+    ctx.stroke();
+    ctx.fillStyle = "#fff0b8";
+    ctx.beginPath();
+    ctx.arc(0, 0, 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+
     const now = Date.now();
     for (let i = feedbackEffects.length - 1; i >= 0; i -= 1) {
       const effect = feedbackEffects[i];
@@ -919,7 +953,16 @@ export function startStagingFishArcade({
   amountInput.addEventListener("input", updateAmount);
   updateAmount();
 
+  const updateAim = (event) => {
+    const rect = canvas.getBoundingClientRect();
+    aim = {
+      x: Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+      y: Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height)),
+    };
+  };
+
   const fireAt = async (event) => {
+    updateAim(event);
     if (!balanceReady) {
       message.textContent = "Please wait while your account is checked.";
       return;
@@ -931,10 +974,8 @@ export function startStagingFishArcade({
     const now = Date.now();
     if (now - lastShotAt < 180) return;
     lastShotAt = now;
-    const rect = canvas.getBoundingClientRect();
-    const x = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const y = Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height));
-    aim = { x, y };
+    const x = aim.x;
+    const y = aim.y;
     projectiles.push({ x, y, createdAt: now });
     message.textContent = "Shot sent to the shared ocean…";
     try {
@@ -957,6 +998,7 @@ export function startStagingFishArcade({
     const rect = canvas.getBoundingClientRect();
     fireAt({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
   };
+  canvas.addEventListener("pointermove", updateAim);
   canvas.addEventListener("pointerup", fireAt);
   fireButton?.addEventListener("click", fireFromButton);
   const handleVisibilityChange = () => {
@@ -980,6 +1022,7 @@ export function startStagingFishArcade({
       if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
       root.removeEventListener?.("visibilitychange", handleVisibilityChange);
+      canvas.removeEventListener("pointermove", updateAim);
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
       amountInput.removeEventListener("input", updateAmount);

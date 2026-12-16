@@ -27,6 +27,7 @@ import {
   fishFacingAngle,
   fishDisplayPosition,
   fishRenderPositions,
+  aimReticleRadius,
   shouldRenderFrame,
   ambientBubblePosition,
   goldenFishAura,
@@ -470,4 +471,12 @@ test("animates subtle, staggered mouth movement for each fish", () => {
   assert.equal(fishMouthOpenness("fish-a", 20), fishMouthOpenness("fish-a", 20));
   assert.throws(() => fishMouthOpenness("", 0), /invalid_fish_animation/);
   assert.throws(() => fishMouthOpenness("fish-a", -1), /invalid_fish_animation/);
+});
+
+test("keeps the aiming reticle visible with a gentle bounded pulse", () => {
+  const radii = Array.from({ length: 120 }, (_, frame) => aimReticleRadius(frame));
+  assert.ok(radii.every((radius) => radius >= 10 && radius <= 15));
+  assert.ok(new Set(radii).size > 50);
+  assert.equal(aimReticleRadius(25), aimReticleRadius(25));
+  assert.throws(() => aimReticleRadius(-1), /invalid_aim_reticle_frame/);
 });
