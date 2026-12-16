@@ -149,7 +149,7 @@ test("applies authoritative movement ticks to local interpolation", () => {
   const fish = new Map([["fish-1", {
     fish_id: "fish-1", x: 0.95, y: 0.2, vx: 0.1, vy: -0.1, radius: 0.05, reward: 5,
   }]]);
-  applyWorldEvent(fish, { type: "fish_moved", payload: { dt: 1 } });
+  applyWorldEvent(fish, { type: "fish_moved", payload: { dt: 1, moved_fish: 1 } });
   assert.ok(Math.abs(fish.get("fish-1").x - 0.05) < 1e-9);
   assert.ok(Math.abs(fish.get("fish-1").y - 0.1) < 1e-9);
 });
@@ -191,6 +191,40 @@ test("rejects unsupported world event types", () => {
     () => applyWorldEvent(new Map(), { type: "unknown", payload: {} }),
     /unsupported_world_event/,
   );
+});
+
+test("validates movement payloads before atomically mutating any fish", () => {
+  const first = { fish_id: "first", x: 0.2, y: 0.3, vx: 0.1, vy: 0.1 };
+  const second = { fish_id: "second", x: 0.4, y: 0.5, vx: 0.1, vy: 0.1 };
+  const fish = new Map([["first", first], ["second", second]]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_moved", payload: { dt: 1, moved_fish: 1 },
+  }), /invalid_world_event/);
+  assert.deepEqual(first, { fish_id: "first", x: 0.2, y: 0.3, vx: 0.1, vy: 0.1 });
+  assert.deepEqual(second, { fish_id: "second", x: 0.4, y: 0.5, vx: 0.1, vy: 0.1 });
+  second.x = Number.NaN;
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_moved", payload: { dt: 1, moved_fish: 2 },
+  }), /invalid_world_event/);
+  assert.deepEqual(first, { fish_id: "first", x: 0.2, y: 0.3, vx: 0.1, vy: 0.1 });
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_moved", payload: { dt: 1, moved_fish: 2, ignored: true },
+  }), /invalid_world_event/);
+});
+
+test("rejects duplicate removal IDs and extra fields without partial deletion", () => {
+  const fish = new Map([
+    ["first", { fish_id: "first" }],
+    ["second", { fish_id: "second" }],
+  ]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_removed", payload: { fish_ids: ["first", "first"] },
+  }), /invalid_world_event/);
+  assert.deepEqual([...fish.keys()], ["first", "second"]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_removed", payload: { fish_ids: ["first"], unexpected: true },
+  }), /invalid_world_event/);
+  assert.deepEqual([...fish.keys()], ["first", "second"]);
 });
 
 test("applies authoritative batch fish removals and new spawns", () => {
