@@ -49,6 +49,7 @@ class StagingAdapterTests(unittest.TestCase):
             "postgresql://user:pass@db.example.test/game?sslmode=disable",
             "postgresql://user:pass@db.example.test/game?sslmode=require&sslmode=verify-full",
             "postgresql://user:pass@ethiopia-fish-game.onrender.com/game?sslmode=require",
+            "postgresql://user:pass@ethiopia-fish-game.onrender.com./game?sslmode=require",
         ):
             with self.subTest(url=url), self.assertRaises(StagingAdapterConfigurationError):
                 _validate_postgres_url(url)
