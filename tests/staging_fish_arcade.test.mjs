@@ -12,6 +12,7 @@ import {
   worldEventErrorMessage,
   balanceRetryDelay,
   createShotFeedbackEffect,
+  createWorldShotFeedback,
   cannonRecoil,
   impactShakeOffset,
   impactParticlePosition,
@@ -316,6 +317,29 @@ test("creates short-lived visual feedback from authoritative shot results", () =
   assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).impact, false);
   assert.throws(() => createShotFeedbackEffect({ ok: true, hit: true, reward: -1 }, 0.2, 0.3, 100), /invalid_shot_feedback/);
   assert.throws(() => createShotFeedbackEffect({ ok: true }, 1.1, 0.3, 100), /invalid_shot_feedback/);
+});
+
+test("builds shared hit feedback from the authoritative fish position", () => {
+  const fish = new Map([["fish-1", {
+    fish_id: "fish-1", x: 0.42, y: 0.63, kind: "golden_fish",
+  }]]);
+  const event = {
+    type: "shot_resolved",
+    payload: {
+      hit: true, amount: 5, reward: 80,
+      entity_type: "golden_fish", fish_id: "fish-1",
+    },
+  };
+  assert.deepEqual(createWorldShotFeedback(event, fish, 123), {
+    label: "GOLDEN +80", tone: "gold", impact: true,
+    x: 0.42, y: 0.63, createdAt: 123,
+  });
+  assert.equal(createWorldShotFeedback({
+    type: "shot_resolved",
+    payload: { hit: false, amount: 1, reward: 0, entity_type: null, fish_id: null },
+  }, fish, 123), null);
+  assert.throws(() => createWorldShotFeedback(event, {}, 123), /invalid_world_shot_feedback/);
+  assert.throws(() => createWorldShotFeedback(event, fish, -1), /invalid_world_shot_feedback/);
 });
 
 test("creates deterministic radial arcade impact particles", () => {
