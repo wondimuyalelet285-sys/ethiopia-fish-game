@@ -80,6 +80,7 @@ def install_world_websocket(
     world_id: str = "ethiopia-public-ocean",
     allowed_origins: Iterable[str],
     max_connections: int = MAX_CONNECTIONS_PER_PROCESS,
+    max_auth_checks: int = MAX_CONCURRENT_AUTH_CHECKS,
 ) -> None:
     """Register /ws/world using injected auth, snapshot, and broker services."""
     origins = frozenset(allowed_origins)
@@ -106,9 +107,11 @@ def install_world_websocket(
             raise ValueError("allowed_origins must contain valid bare HTTPS origins")
     if type(max_connections) is not int or not 1 <= max_connections <= MAX_CONNECTIONS_HARD_LIMIT:
         raise ValueError("max_connections exceeds the per-process safety limit")
+    if type(max_auth_checks) is not int or not 1 <= max_auth_checks <= MAX_CONCURRENT_AUTH_CHECKS:
+        raise ValueError("max_auth_checks exceeds the per-process safety limit")
     slots = asyncio.Semaphore(max_connections)
     # Keep blocking Telegram/ban checks from flooding asyncio's shared thread pool.
-    auth_slots = asyncio.Semaphore(min(MAX_CONCURRENT_AUTH_CHECKS, max_connections))
+    auth_slots = asyncio.Semaphore(min(max_auth_checks, max_connections))
 
     async def run_auth_check(function: Callable[..., Any], *args: Any) -> Any:
         try:
