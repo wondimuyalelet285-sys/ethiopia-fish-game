@@ -70,7 +70,7 @@ until these tests pass on the actual staging Redis service.
 
 ## Run exactly one role per service
 
-Install `requirements-staging.txt`, then configure three separately managed
+Install `requirements-staging.txt`, then configure four separately managed
 staging processes:
 
 - Web gateway: `python staging_launcher.py --role web`
