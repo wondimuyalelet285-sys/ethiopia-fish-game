@@ -340,6 +340,29 @@ test("closes when the game rejects an authoritative snapshot", async () => {
   client.close();
 });
 
+test("closes when the game rejects or throws while applying a world event", async () => {
+  for (const onEvent of [() => false, () => { throw new Error("invalid event"); }]) {
+    resetSockets();
+    const statuses = [];
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+      onEvent,
+      onStatus: (status) => statuses.push(status),
+    });
+    await wait();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    socket.message(envelope(1));
+    socket.message(envelope(2, "fish_moved"));
+    assert.equal(socket.closeCalls[0]?.code, 1002);
+    assert.equal(socket.closeCalls[0]?.reason, "invalid world event");
+    assert.equal(statuses.some((status) => status.state === "connected" && status.sequence === 2), false);
+    client.close();
+  }
+});
+
 test("rejects world events with extra envelope fields or oversized world IDs", async () => {
   for (const event of [
     { ...envelope(1), injected: true },
