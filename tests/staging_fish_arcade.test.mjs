@@ -63,7 +63,8 @@ test("accepts only server-defined arcade entity types", () => {
   const entities = ["fish", "golden_fish", "shark", "scorpion", "bomb"];
   for (const kind of entities) {
     const [item] = normalizeFishList([{
-      fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 0,
+      fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05,
+      reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : 0,
     }]);
     assert.equal(item.kind, kind);
     assert.ok(entityAppearance(kind).emoji);
@@ -89,6 +90,22 @@ test("normalizes backend spawn entity_type and rejects conflicting type fields",
     fish_id: "conflict", kind: "fish", entity_type: "bomb",
     x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
   }]), /invalid_world_fish/);
+});
+
+test("rejects entity rewards outside the authoritative arcade profile", () => {
+  const base = { x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05 };
+  for (const [kind, reward] of [
+    ["fish", 0], ["fish", 1001], ["fish", 1.5],
+    ["golden_fish", 79], ["golden_fish", 81],
+    ["shark", 1], ["scorpion", 1], ["bomb", 1],
+  ]) {
+    assert.throws(() => normalizeFishList([{
+      ...base, fish_id: `bad-${kind}-${reward}`, kind, reward,
+    }]), /invalid_world_fish_reward/);
+  }
+  assert.equal(normalizeFishList([{
+    ...base, fish_id: "max-fish", kind: "fish", reward: 1000,
+  }])[0].reward, 1000);
 });
 
 test("rejects malformed, oversized, or duplicate-ID fish snapshots", () => {
