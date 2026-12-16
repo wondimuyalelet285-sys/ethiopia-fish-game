@@ -83,6 +83,13 @@ class ShotCommandRuntimeTests(unittest.TestCase):
             },
         )
 
+    def test_health_is_live_and_readiness_fails_closed_when_database_is_unavailable(self):
+        self.assertEqual(self.client.get("/healthz").status_code, 200)
+        response = self.client.get("/readyz")
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "staging_dependencies_unavailable")
+        self.assertNotIn("database", response.text.lower())
+
     def test_lifespan_opens_and_closes_pool(self):
         self.assertTrue(self.pool.opened)
         self.assertFalse(self.pool.closed)
