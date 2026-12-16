@@ -19,6 +19,7 @@ class LoadTestSafetyTests(unittest.TestCase):
         self.assertIn("The live Render demo is forbidden", self.script)
         self.assertIn("liveWsTarget.test(wsUrl)", self.script)
         self.assertIn("liveHttpOrigin.test(origin)", self.script)
+        self.assertIn("onrender\\.com\\.?", self.script)
         self.assertIn("auth_failures: ['count==0']", self.script)
 
     def test_requires_enough_unique_init_data_rows(self):
