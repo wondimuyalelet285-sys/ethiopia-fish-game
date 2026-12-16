@@ -173,6 +173,8 @@ def install_world_websocket(
                 except asyncio.TimeoutError:
                     continue
                 event = decode_world_event(raw_event)
+                if event["world_id"] != world_id:
+                    raise GatewayRejected("broker delivered an event for another world")
                 sequence = event["sequence"]
                 if sequence <= last_sequence:
                     continue
