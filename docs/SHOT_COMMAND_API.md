@@ -48,7 +48,7 @@ one hour for this endpoint). It derives the player ID only from that verified
 payload, then performs the transactional shot operation in PostgreSQL. The
 database transaction is authoritative for balance, fish collision/consumption,
 ledger entries, replay protection, world sequence, and outbox event creation.
-The same `command_id` is idempotent for the same Telegram player.
+The same `command_id` is idempotent for the same Telegram player. The browser helper retries one ambiguous transport failure, timeout, rate-limit response, or server error using the exact same command ID and shot payload (while refreshing Telegram initData). This lets PostgreSQL replay the original stored result if the first request committed but its response was lost; it does not create a second charge. A new intentional shot always receives a new command ID.
 
 ## Responses and failure behavior
 
