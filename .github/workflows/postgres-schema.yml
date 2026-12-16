@@ -44,7 +44,10 @@ jobs:
         env:
           PGPASSWORD: fish_test_password
         run: |
-          psql -h localhost -U fish_test -d fish_test -v ON_ERROR_STOP=1 -f migrations/postgres/001_shared_world_ledger.sql
+          for migration in migrations/postgres/*.sql; do
+            echo "Applying $migration"
+            psql -h localhost -U fish_test -d fish_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - name: Run schema constraint smoke tests
         env:
           PGPASSWORD: fish_test_password
