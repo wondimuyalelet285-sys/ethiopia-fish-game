@@ -10,7 +10,7 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_EVENT_BYTES = 64 * 1024
-EVENT_TYPES = frozenset({"snapshot", "fish_moved", "fish_removed", "shot_resolved"})
+EVENT_TYPES = frozenset({"snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"})
 
 
 class InvalidWorldEvent(ValueError):
