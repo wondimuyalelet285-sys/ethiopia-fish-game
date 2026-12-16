@@ -55,13 +55,10 @@ def validate_staging_environment(
     if other_settings:
         raise PreflightError("This process must not receive another role's database or Redis credential")
 
-    required = [
-        "FISH_GAME_ENV",
-        database_setting,
-        "TELEGRAM_BOT_TOKEN",
-        "STAGING_PUBLIC_ORIGIN",
-        "ALLOWED_ORIGINS",
-    ]
+    required = ["FISH_GAME_ENV", database_setting]
+    needs_telegram = role in ("web", "shot-command")
+    if needs_telegram:
+        required.extend(("TELEGRAM_BOT_TOKEN", "STAGING_PUBLIC_ORIGIN", "ALLOWED_ORIGINS"))
     if redis_setting is not None:
         required.append(redis_setting)
     missing = [key for key in required if not values.get(key, "").strip()]
@@ -71,25 +68,26 @@ def validate_staging_environment(
     if values["FISH_GAME_ENV"].strip().lower() != "staging":
         raise PreflightError("FISH_GAME_ENV must be exactly 'staging'")
 
-    origin_value = values["STAGING_PUBLIC_ORIGIN"].strip()
-    origin = _parse_url(origin_value, "STAGING_PUBLIC_ORIGIN")
-    if (
-        origin.scheme != "https"
-        or not origin.hostname
-        or origin.username
-        or origin.password
-        or origin.path not in ("", "/")
-        or origin.params
-        or origin.query
-        or origin.fragment
-    ):
-        raise PreflightError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
-    if origin.hostname.rstrip(".").lower() == LIVE_HOST:
-        raise PreflightError("Staging origin must not point to the live Render host")
+    if needs_telegram:
+        origin_value = values["STAGING_PUBLIC_ORIGIN"].strip()
+        origin = _parse_url(origin_value, "STAGING_PUBLIC_ORIGIN")
+        if (
+            origin.scheme != "https"
+            or not origin.hostname
+            or origin.username
+            or origin.password
+            or origin.path not in ("", "/")
+            or origin.params
+            or origin.query
+            or origin.fragment
+        ):
+            raise PreflightError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
+        if origin.hostname.rstrip(".").lower() == LIVE_HOST:
+            raise PreflightError("Staging origin must not point to the live Render host")
 
-    allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
-    if allowed != [origin_value]:
-        raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
+        allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
+        if allowed != [origin_value]:
+            raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
 
     database = _parse_url(values[database_setting], database_setting)
     if database.scheme not in ("postgres", "postgresql") or not database.hostname:
@@ -105,14 +103,20 @@ def validate_staging_environment(
         if not redis.username or redis.username.lower() == "default" or not redis.password:
             raise PreflightError(f"{redis_setting} must use a dedicated Redis ACL username and password")
 
-    return [
+    checks = [
         "Environment is explicitly staging.",
         f"PostgreSQL credential is scoped to the {role} role.",
-        "Staging origin is HTTPS and separate from the live host.",
-        "Allowed WebSocket origin matches the staging origin exactly.",
         "PostgreSQL connection URL requires TLS.",
-        "Required Telegram secret is present (value not displayed).",
     ]
+    if needs_telegram:
+        checks.extend((
+            "Staging origin is HTTPS and separate from the live host.",
+            "Allowed WebSocket origin matches the staging origin exactly.",
+            "Required Telegram secret is present (value not displayed).",
+        ))
+    if redis_setting is not None:
+        checks.append("Redis uses TLS and a dedicated ACL identity.")
+    return checks
 
 
 def main() -> int:
