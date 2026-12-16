@@ -26,6 +26,18 @@ if (!wsUrl || !wsUrl.startsWith('wss://')) {
 if (!origin || !origin.startsWith('https://')) {
   throw new Error('Set ORIGIN to the exact HTTPS staging origin');
 }
+
+// Never allow this opt-in harness to target the existing public Render demo,
+// even if a caller supplies a wss:// URL for it.
+const liveHost = 'ethiopia-fish-game.onrender.com';
+if (
+  wsUrl.toLowerCase().startsWith(`wss://${liveHost}/`) ||
+  wsUrl.toLowerCase() === `wss://${liveHost}` ||
+  origin.toLowerCase().startsWith(`https://${liveHost}/`) ||
+  origin.toLowerCase() === `https://${liveHost}`
+) {
+  throw new Error('The live Render demo is forbidden; use an isolated staging host');
+}
 if (!Number.isInteger(targetVUs) || targetVUs < 1 || targetVUs > initDataRows.length) {
   throw new Error('TARGET_VUS must be between 1 and the number of unique initData rows');
 }
@@ -120,5 +132,8 @@ export default function () {
   });
   connectOk.add(connected);
   if (!connected) authFailures.add(1);
-  sleep(1);
+  // One initData row is assigned to each VU and must be used for only one
+  // connection attempt. Keep the VU alive until the test ends so k6 does not
+  // loop and reuse an expired/single-use Telegram authentication payload.
+  sleep(24 * 60 * 60);
 }
