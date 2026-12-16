@@ -32,9 +32,9 @@ SELECT current_database(), current_user, inet_server_addr(), version();
 The database name, host, and environment record must clearly identify staging.
 If there is any uncertainty that this is the isolated staging database, stop.
 
-Apply migrations 001 through 006 in numerical order using the repository's
+Apply migrations 001 through 008 in numerical order using the repository's
 reviewed migration process. Do not apply them to the live SQLite service or a
-production database. Confirm all six migrations completed successfully.
+production database. Confirm all eight migrations completed successfully, including migration 008's narrowly scoped account-provisioning INSERT grants for the shot-command role.
 
 ## 2. Create four separate LOGIN roles
 
