@@ -27,10 +27,53 @@ class FakeBroker:
         return 1
 
 
+class FakeCursor:
+    def __init__(self, pool):
+        self.pool = pool
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_args):
+        return None
+
+    def execute(self, _query, _params=None):
+        return None
+
+    def fetchone(self):
+        return (self.pool.tick_lock_acquired,)
+
+
+class FakeConnection:
+    def __init__(self, pool):
+        self.pool = pool
+
+    def cursor(self):
+        return FakeCursor(self.pool)
+
+    def commit(self):
+        self.pool.commits += 1
+
+
+class FakeConnectionContext:
+    def __init__(self, pool):
+        self.pool = pool
+
+    def __enter__(self):
+        return FakeConnection(self.pool)
+
+    def __exit__(self, *_args):
+        self.pool.tick_lock_released += 1
+        return None
+
+
 class FakePool:
-    def __init__(self):
+    def __init__(self, *, tick_lock_acquired=True):
         self.opened = False
         self.closed = False
+        self.tick_lock_acquired = tick_lock_acquired
+        self.tick_lock_released = 0
+        self.commits = 0
 
     def open(self, *, wait=False):
         self.opened = True
@@ -39,7 +82,9 @@ class FakePool:
         self.closed = True
 
     def connection(self):
-        raise AssertionError("database must not be touched during app construction")
+        if not self.opened:
+            raise AssertionError("database must not be touched before pool startup")
+        return FakeConnectionContext(self)
 
 
 class StagingRuntimeTests(unittest.TestCase):
@@ -176,6 +221,30 @@ class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertTrue(pool.closed)
         self.assertTrue(broker.redis.closed)
+        self.assertEqual(pool.tick_lock_released, 1)
+        self.assertGreaterEqual(pool.commits, 2)
+
+    async def test_second_world_tick_worker_is_rejected_and_releases_resources(self):
+        pool = FakePool(tick_lock_acquired=False)
+        broker = FakeBroker()
+        app = create_staging_runtime_app(
+            pool=pool,
+            broker=broker,
+            verify_init_data=lambda value: {"id": 1},
+            allowed_origins=("https://staging.example.test",),
+            env={
+                "FISH_GAME_ENV": "staging",
+                "STAGING_PUBLIC_ORIGIN": "https://staging.example.test",
+            },
+            run_world_tick=True,
+            enable_gateway=False,
+        )
+        with self.assertRaisesRegex(RuntimeError, "another authoritative world tick worker"):
+            async with app.router.lifespan_context(app):
+                self.fail("a second world tick worker must not start")
+        self.assertTrue(pool.closed)
+        self.assertTrue(broker.redis.closed)
+        self.assertEqual(pool.tick_lock_released, 1)
 
 
 if __name__ == "__main__":
