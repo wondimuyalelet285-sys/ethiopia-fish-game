@@ -60,14 +60,16 @@ def create_app(
                 close_pool()
             raise
 
-    redis_url = values[ROLE_REDIS_SETTINGS[role]]
-    try:
-        broker = broker_factory(redis_url)
-    except Exception:
-        close = getattr(pool, "close", None)
-        if callable(close):
-            close()
-        raise
+    broker = None
+    if role != "world-tick":
+        redis_url = values[ROLE_REDIS_SETTINGS[role]]
+        try:
+            broker = broker_factory(redis_url)
+        except Exception:
+            close = getattr(pool, "close", None)
+            if callable(close):
+                close()
+            raise
 
     # Use the same one-hour Telegram initData freshness window for the
     # WebSocket gateway and shot API; do not let one entry point accept older
