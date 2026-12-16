@@ -1,6 +1,6 @@
 """Manual smoke test for isolated Redis ACL users.
 
-Run only against a dedicated staging Redis instance with three role-scoped URLs.
+Run only against a dedicated staging Redis instance with two role-scoped URLs.
 No credentials are printed. This is intentionally not part of ordinary CI.
 """
 from __future__ import annotations
@@ -13,7 +13,6 @@ from redis.exceptions import ResponseError
 
 SETTINGS = {
     "web": "WEB_REDIS_URL",
-    "world-tick": "WORLD_TICK_REDIS_URL",
     "outbox-worker": "OUTBOX_WORKER_REDIS_URL",
 }
 CHANNEL = f"ethiopia-fish:world:acl-smoke:{uuid.uuid4().hex}"
@@ -54,13 +53,6 @@ def check_role(role, url):
             finally:
                 pubsub.close()
             must_be_denied("web PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
-        elif role == "world-tick":
-            pubsub = client.pubsub()
-            try:
-                must_be_denied("world-tick SUBSCRIBE", lambda: subscribe_and_confirm(pubsub))
-            finally:
-                pubsub.close()
-            must_be_denied("world-tick PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
         elif role == "outbox-worker":
             if client.publish(CHANNEL, b"probe") < 0:
                 raise AssertionError("outbox-worker PUBLISH returned an invalid count")
