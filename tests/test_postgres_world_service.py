@@ -28,7 +28,7 @@ class PostgresWorldSpawnDirectionTests(unittest.TestCase):
             # speed=0.025, drift=0, and along-edge coordinate=0.5.
             with self.subTest(edge=edge), patch(
                 "postgres_world_service.secrets.randbelow",
-                side_effect=[0, edge, 0, 4200, 0],
+                side_effect=[0, edge, 0, 40, 4200, 0],
             ):
                 entity = _new_entity()
             self.assertEqual(entity["x"], expected_x)
