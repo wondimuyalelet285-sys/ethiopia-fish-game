@@ -69,7 +69,7 @@ The future shot-command role is not currently wired into the staging launcher. M
 
 ## Next implementation steps
 
-1. CI applies migrations 001–004 to an ephemeral PostgreSQL service and checks effective allow/deny privileges for each non-login runtime group role. Before staging deployment, provision separate login roles, grant membership in exactly one group role, and repeat positive/negative checks using the actual role credentials.
+1. CI applies all ordered migrations 001–007 to an ephemeral PostgreSQL service and checks effective allow/deny privileges for each non-login runtime group role. Before staging deployment, provision separate login roles, grant membership in exactly one group role, and repeat positive/negative checks using the actual role credentials.
 2. Implement transaction-safe ledger operations and idempotent shot command handling.
 3. Add a one-time, reconciled import of existing players and virtual balances.
 4. Integrate authenticated game commands only after those tests pass.
