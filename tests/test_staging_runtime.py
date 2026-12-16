@@ -24,6 +24,11 @@ class FakeRedis:
 class FakeBroker:
     def __init__(self, fail_ping=False):
         self.redis = FakeRedis(fail_ping=fail_ping)
+        self.closed = False
+
+    async def aclose(self):
+        self.closed = True
+        await self.redis.aclose()
 
     async def publish(self, payload):
         return 1
@@ -189,6 +194,7 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(pool.closed)
             self.assertIsNotNone(app.state.staging_repository)
         self.assertTrue(pool.closed)
+        self.assertTrue(broker.closed)
         self.assertTrue(broker.redis.closed)
 
     async def test_redis_startup_failure_closes_opened_pool(self):
@@ -200,6 +206,7 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
                 self.fail("lifespan must not start after failed Redis ping")
         self.assertTrue(pool.opened)
         self.assertTrue(pool.closed)
+        self.assertTrue(broker.closed)
         self.assertTrue(broker.redis.closed)
 
 
