@@ -77,6 +77,19 @@ class BoundedDatabaseCallTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.wait_for(slots.acquire(), timeout=2)
         slots.release()
 
+    async def test_database_exception_releases_slot_and_propagates(self):
+        slots = asyncio.Semaphore(1)
+        await slots.acquire()
+
+        def failing_database_operation():
+            raise ValueError("database failure")
+
+        with self.assertRaisesRegex(ValueError, "database failure"):
+            await _run_bounded_database_call(slots, failing_database_operation)
+
+        await asyncio.wait_for(slots.acquire(), timeout=1)
+        slots.release()
+
 
 class ShotCommandRuntimeTests(unittest.TestCase):
     def setUp(self):
