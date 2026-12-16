@@ -145,7 +145,7 @@ export function fishDisplayPosition(fish, elapsedSeconds) {
   }
   // Render-only extrapolation smooths movement between authoritative server ticks.
   // The stored fish coordinates remain untouched and are reset by each server event.
-  const wrap = (value) => ((value % 1) + 1) % 1;
+  const wrap = (value) => value >= 0 && value <= 1 ? value : ((value % 1) + 1) % 1;
   return {
     x: wrap(fish.x + fish.vx * elapsedSeconds),
     y: wrap(fish.y + fish.vy * elapsedSeconds),
