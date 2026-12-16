@@ -182,8 +182,20 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(websocket.receive_json()["sequence"], 7)
             with self.assertRaises(WebSocketDisconnect) as caught:
                 websocket.receive_text()
-        self.assertEqual(caught.exception.code, 1008)
+        self.assertEqual(caught.exception.code, 1013)
         self.assertEqual(len(calls), 2)
+
+    def test_temporary_snapshot_failure_uses_server_error_close_code(self):
+        def unavailable_snapshot():
+            raise RuntimeError("database temporarily unavailable")
+
+        with self.make_client(snapshot_loader=unavailable_snapshot).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1011)
 
     def test_auth_and_ban_lookups_run_off_event_loop(self):
         worker_threads = []
