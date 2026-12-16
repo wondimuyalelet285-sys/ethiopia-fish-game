@@ -23,6 +23,30 @@ class PostgresShotService:
         self.connect = connect
         self.world_id = world_id
 
+    def get_balance(self, player_id: int) -> dict[str, Any]:
+        """Return the authenticated player's virtual-coin balance without mutation."""
+        if type(player_id) is not int or not 1 <= player_id <= 9_223_372_036_854_775_807:
+            raise ShotRejected("player_id must be a positive PostgreSQL BIGINT")
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT a.balance, p.banned
+                    FROM coin_accounts AS a
+                    JOIN players AS p ON p.user_id = a.user_id
+                    WHERE a.user_id=%s
+                    """,
+                    (player_id,),
+                )
+                account = cur.fetchone()
+                if account is None:
+                    return {"ok": False, "error": "account_not_found"}
+                return {
+                    "ok": True,
+                    "coins": int(account[0]),
+                    "banned": bool(account[1]),
+                }
+
     def fire(
         self,
         player_id: int,
