@@ -115,42 +115,59 @@ export function createShotCommandClient({
     },
     async fire({ x, y, amount }) {
       validateShot({ x, y, amount });
-      // Ask Telegram for the current initData for every shot; never cache it.
-      const initData = await getInitData();
-      if (typeof initData !== "string" || !initData) {
-        throw new ShotCommandClientError("telegram_auth_required", 401);
-      }
+      // One ID represents one user-intended shot, including safe retries.
+      // If the response is lost after the server commits, PostgreSQL returns
+      // the stored result for this same ID instead of charging a second time.
       const commandId = createCommandId();
       if (typeof commandId !== "string" || !commandId) {
         throw new ShotCommandClientError("command_id_unavailable");
       }
 
-      const response = await fetchWithTimeout(fetchImpl, url, {
-        method: "POST",
-        mode: "cors",
-        credentials: "omit",
-        cache: "no-store",
-        redirect: "error",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Telegram-Init-Data": initData,
-        },
-        body: JSON.stringify({ command_id: commandId, x, y, amount }),
-      }, requestTimeoutMs, "shot_service_timeout", "shot_service_unreachable");
+      let lastError;
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        // Telegram initData is refreshed on each attempt; the command ID and
+        // immutable shot payload stay identical across retries.
+        const initData = await getInitData();
+        if (typeof initData !== "string" || !initData) {
+          throw new ShotCommandClientError("telegram_auth_required", 401);
+        }
 
-      let result;
-      try {
-        result = await response.json();
-      } catch {
-        throw new ShotCommandClientError("invalid_shot_service_response", response.status);
+        try {
+          const response = await fetchWithTimeout(fetchImpl, url, {
+            method: "POST",
+            mode: "cors",
+            credentials: "omit",
+            cache: "no-store",
+            redirect: "error",
+            headers: {
+              "Content-Type": "application/json",
+              "X-Telegram-Init-Data": initData,
+            },
+            body: JSON.stringify({ command_id: commandId, x, y, amount }),
+          }, requestTimeoutMs, "shot_service_timeout", "shot_service_unreachable");
+
+          let result;
+          try {
+            result = await response.json();
+          } catch {
+            throw new ShotCommandClientError("invalid_shot_service_response", response.status);
+          }
+          if (!response.ok) {
+            const code = typeof result?.detail === "string"
+              ? result.detail
+              : "shot_request_failed";
+            throw new ShotCommandClientError(code, response.status);
+          }
+          return result;
+        } catch (error) {
+          lastError = error;
+          const retryable = error instanceof ShotCommandClientError &&
+            (error.status === 0 || error.status === 408 || error.status === 429 ||
+             error.status >= 500);
+          if (!retryable || attempt === 1) throw error;
+        }
       }
-      if (!response.ok) {
-        const code = typeof result?.detail === "string"
-          ? result.detail
-          : "shot_request_failed";
-        throw new ShotCommandClientError(code, response.status);
-      }
-      return result;
+      throw lastError;
     },
   });
 }
