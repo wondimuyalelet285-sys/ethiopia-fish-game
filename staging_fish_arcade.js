@@ -59,6 +59,18 @@ export function entityAppearance(kind) {
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
 }
 
+export function fishVisualOffset(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -162,22 +174,41 @@ export function startStagingFishArcade({
     }
     for (const item of fish.values()) {
       const x = item.x * width;
-      const y = item.y * height;
+      const y = item.y * height + fishVisualOffset(item.fish_id, frame);
+      const appearance = entityAppearance(item.kind);
+      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2));
       ctx.save();
       ctx.translate(x, y);
       if (item.vx < 0) ctx.scale(-1, 1);
-      ctx.font = `${Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2))}px system-ui`;
+      if (item.kind === "golden_fish") {
+        ctx.shadowColor = "#ffd166";
+        ctx.shadowBlur = 22;
+      } else {
+        ctx.shadowColor = "rgba(0,0,0,.35)";
+        ctx.shadowBlur = 8;
+      }
+      if (appearance.isHazard) {
+        ctx.strokeStyle = "rgba(255,112,112,.72)";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, fontSize * 0.58, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.font = `${fontSize}px system-ui`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.shadowColor = "rgba(0,0,0,.35)";
-      ctx.shadowBlur = 8;
-      ctx.fillText(entityAppearance(item.kind).emoji, 0, 0);
+      ctx.fillText(appearance.emoji, 0, 0);
       ctx.restore();
-      ctx.font = "12px system-ui";
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#fff4c7";
-      if (!entityAppearance(item.kind).isHazard) {
-        ctx.fillText(`+${item.reward}`, x, y + 30);
+      if (!appearance.isHazard) {
+        const labelWidth = item.kind === "golden_fish" ? 66 : 48;
+        ctx.fillStyle = item.kind === "golden_fish" ? "rgba(103,66,5,.88)" : "rgba(2,27,48,.72)";
+        ctx.beginPath();
+        ctx.roundRect(x - labelWidth / 2, y + fontSize * 0.48, labelWidth, 20, 9);
+        ctx.fill();
+        ctx.font = "bold 12px system-ui";
+        ctx.textAlign = "center";
+        ctx.fillStyle = item.kind === "golden_fish" ? "#ffe08a" : "#fff4c7";
+        ctx.fillText(item.kind === "golden_fish" ? `★ +${item.reward}` : `+${item.reward}`, x, y + fontSize * 0.48 + 14);
       }
     }
     const cannon = { x: width / 2, y: height - 28 };
