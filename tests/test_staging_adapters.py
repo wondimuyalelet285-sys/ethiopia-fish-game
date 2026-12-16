@@ -63,6 +63,7 @@ class StagingAdapterTests(unittest.TestCase):
             "redis://cache.example.test:6379/0",
             "rediss:///0",
             "rediss://ethiopia-fish-game.onrender.com:6379/0",
+            "rediss://ethiopia-fish-game.onrender.com.:6379/0",
             "rediss://:secret@cache.example.test:6379/0",
             "rediss://default:secret@cache.example.test:6379/0",
             "rediss://web@cache.example.test:6379/0",
