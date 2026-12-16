@@ -136,6 +136,10 @@ test("bounds authoritative fish identifiers and movement velocities", () => {
 
 test("rejects malformed, oversized, or duplicate-ID fish snapshots", () => {
   assert.throws(() => normalizeFishList({}), /invalid_world_fish/);
+  const overLimit = Array.from({ length: 25 }, (_, index) => ({
+    fish_id: `fish-${index}`, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
+  }));
+  assert.throws(() => normalizeFishList(overLimit), /invalid_world_fish/);
   const duplicate = {
     fish_id: "same-id", x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
   };
@@ -271,13 +275,13 @@ test("rejects malformed spawn and batch removal events", () => {
     type: "fish_removed", payload: { fish_ids: ["valid", 42] },
   }), /invalid_world_event/);
   assert.throws(() => applyWorldEvent(fish, {
-    type: "fish_spawned", payload: { entities: new Array(5001).fill({}) },
+    type: "fish_spawned", payload: { entities: [{}, {}, {}] },
   }), /invalid_world_event/);
 });
 
 test("rejects an over-cap spawn atomically without mutating the current world", () => {
   const fish = new Map();
-  for (let i = 0; i < 5000; i += 1) {
+  for (let i = 0; i < 24; i += 1) {
     fish.set(`existing-${i}`, { fish_id: `existing-${i}` });
   }
   const before = [...fish.entries()];
@@ -290,7 +294,7 @@ test("rejects an over-cap spawn atomically without mutating the current world", 
       }],
     },
   }), /world_population_limit_exceeded/);
-  assert.equal(fish.size, 5000);
+  assert.equal(fish.size, 24);
   assert.deepEqual([...fish.entries()], before);
 });
 
