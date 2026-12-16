@@ -50,6 +50,51 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
             self.assertEqual(entity["reward"], expected_reward)
 
 
+class SnapshotTransactionUnitTests(unittest.TestCase):
+    def test_snapshot_starts_repeatable_read_read_only_before_any_select(self):
+        from unittest.mock import MagicMock
+
+        class Cursor:
+            def __init__(self):
+                self.statements = []
+                self.current = None
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def execute(self, statement, params=None):
+                self.statements.append(statement.strip())
+                self.current = statement.strip()
+
+            def fetchone(self):
+                if self.current.startswith("SELECT sequence"):
+                    return (7,)
+                return None
+
+            def fetchall(self):
+                return [("fish-1", "fish", 0.2, 0.3, 0.01, 0.0, 0.035, 5)]
+
+        cursor = Cursor()
+        connection = MagicMock()
+        connection.__enter__.return_value = connection
+        connection.__exit__.return_value = False
+        connection.cursor.return_value = cursor
+        service = PostgresWorldService(lambda: connection, "snapshot-test")
+
+        snapshot = service.snapshot()
+
+        self.assertEqual(
+            cursor.statements[0],
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+        )
+        self.assertTrue(cursor.statements[1].startswith("SELECT sequence"))
+        self.assertEqual(snapshot["sequence"], 7)
+        self.assertEqual([fish["fish_id"] for fish in snapshot["fish"]], ["fish-1"])
+
+
 class PostgresWorldServiceTests(unittest.TestCase):
     def setUp(self):
         self.world = "world-test-" + str(uuid.uuid4())
