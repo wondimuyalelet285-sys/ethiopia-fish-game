@@ -17,6 +17,7 @@ from realtime_protocol import decode_world_event, encode_world_event
 logger = logging.getLogger("ethiopia_fish_game.realtime")
 AUTH_TIMEOUT_SECONDS = 5
 SEND_TIMEOUT_SECONDS = 5
+MIN_PING_INTERVAL_SECONDS = 1.0
 MAX_AUTH_MESSAGE_BYTES = 8192
 MAX_CONNECTIONS_PER_PROCESS = 2000
 MAX_CONNECTIONS_HARD_LIMIT = 10_000
@@ -170,6 +171,7 @@ def install_world_websocket(
             last_sequence = await send_snapshot(websocket)
 
             async def read_client() -> None:
+                last_ping_at = 0.0
                 while True:
                     message = await websocket.receive_text()
                     if len(message.encode("utf-8")) > 256:
@@ -180,6 +182,10 @@ def install_world_websocket(
                         raise GatewayRejected("invalid client message") from exc
                     if data != {"type": "ping"}:
                         raise GatewayRejected("unsupported client message")
+                    now = asyncio.get_running_loop().time()
+                    if now - last_ping_at < MIN_PING_INTERVAL_SECONDS:
+                        raise GatewayRejected("client ping rate exceeded")
+                    last_ping_at = now
                     await asyncio.wait_for(
                         websocket.send_text(json.dumps({"type": "pong"})),
                         SEND_TIMEOUT_SECONDS,
