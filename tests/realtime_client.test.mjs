@@ -39,6 +39,9 @@ class FakeWebSocket {
   message(value) {
     this.emit("message", { data: JSON.stringify(value) });
   }
+  rawMessage(data) {
+    this.emit("message", { data });
+  }
 }
 FakeWebSocket.instances = [];
 
@@ -204,4 +207,22 @@ test("delivers every supported event type in contiguous sequence", async () => {
   socket.message(envelope(5, "shot_resolved"));
   assert.deepEqual(types, ["fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
   client.close();
+});
+
+
+test("closes cleanly on valid JSON values that are not event objects", async () => {
+  for (const raw of ["null", "[]", '"text"', "42"]) {
+    resetSockets();
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+    });
+    await wait();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    socket.rawMessage(raw);
+    assert.equal(socket.closeCalls[0]?.code, 1002, raw);
+    client.close();
+  }
 });
