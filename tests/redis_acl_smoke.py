@@ -71,12 +71,19 @@ def check_role(role, url):
             try:
                 subscribe_and_confirm(pubsub)
                 pubsub.unsubscribe(CHANNEL)
-                must_be_denied(
-                    "web SUBSCRIBE outside channel namespace",
-                    lambda: subscribe_and_confirm(pubsub, OUTSIDE_CHANNEL),
-                )
             finally:
                 pubsub.close()
+
+            # Use a fresh PubSub connection so the previous UNSUBSCRIBE
+            # acknowledgement cannot be mistaken for a SUBSCRIBE response.
+            outside_pubsub = client.pubsub()
+            try:
+                must_be_denied(
+                    "web SUBSCRIBE outside channel namespace",
+                    lambda: subscribe_and_confirm(outside_pubsub, OUTSIDE_CHANNEL),
+                )
+            finally:
+                outside_pubsub.close()
             must_be_denied("web PUBLISH", lambda: client.publish(CHANNEL, b"probe"))
             must_be_denied(
                 "web PUBLISH outside channel namespace",
