@@ -80,7 +80,11 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             snapshot_loader=snapshot_loader or (lambda: {
                 "world_id": "ethiopia-public-ocean",
                 "sequence": 7,
-                "fish": [{"id": "fish-1"}],
+                "fish": [{
+                    "fish_id": "fish-1", "kind": "fish",
+                    "x": 0.5, "y": 0.5, "vx": 0.01, "vy": 0,
+                    "radius": 0.05, "reward": 5,
+                }],
             }),
             verify_init_data=verifier or (lambda value: {"id": 12345}),
             player_is_banned=ban_lookup or (lambda user_id: banned),
@@ -139,7 +143,11 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(snapshot["type"], "snapshot")
             self.assertEqual(snapshot["world_id"], "ethiopia-public-ocean")
             self.assertEqual(snapshot["sequence"], 7)
-            self.assertEqual(snapshot["payload"]["fish"], [{"id": "fish-1"}])
+            self.assertEqual(snapshot["payload"]["fish"], [{
+                "fish_id": "fish-1", "kind": "fish",
+                "x": 0.5, "y": 0.5, "vx": 0.01, "vy": 0,
+                "radius": 0.05, "reward": 5,
+            }])
             websocket.send_text('{"type":"ping"}')
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
 
