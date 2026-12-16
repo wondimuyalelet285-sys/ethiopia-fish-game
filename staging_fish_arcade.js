@@ -961,7 +961,20 @@ export function startStagingFishArcade({
     };
   };
 
+  const handlePointerDown = (event) => {
+    if (event.isPrimary === false) return;
+    updateAim(event);
+    // Keep the active touch captured so lifting a finger just outside the
+    // canvas still completes the intended shot instead of dropping the tap.
+    try {
+      canvas.setPointerCapture?.(event.pointerId);
+    } catch {
+      // Pointer capture is an enhancement; ordinary pointer events still work.
+    }
+  };
+
   const fireAt = async (event) => {
+    if (event.isPrimary === false) return;
     updateAim(event);
     if (!balanceReady) {
       message.textContent = "Please wait while your account is checked.";
@@ -998,6 +1011,7 @@ export function startStagingFishArcade({
     const rect = canvas.getBoundingClientRect();
     fireAt({ clientX: rect.left + rect.width / 2, clientY: rect.top + rect.height / 2 });
   };
+  canvas.addEventListener("pointerdown", handlePointerDown);
   canvas.addEventListener("pointermove", updateAim);
   canvas.addEventListener("pointerup", fireAt);
   fireButton?.addEventListener("click", fireFromButton);
@@ -1022,6 +1036,7 @@ export function startStagingFishArcade({
       if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
       root.removeEventListener?.("visibilitychange", handleVisibilityChange);
+      canvas.removeEventListener("pointerdown", handlePointerDown);
       canvas.removeEventListener("pointermove", updateAim);
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
