@@ -71,7 +71,28 @@ export function applyWorldEvent(fishMap, event) {
     }
     for (const item of spawned) fishMap.set(item.fish_id, item);
   } else if (event.type === "shot_resolved") {
-    if (typeof payload.fish_id === "string" && payload.fish_id) fishMap.delete(payload.fish_id);
+    const { hit, amount, reward, entity_type: entityType, fish_id: fishId } = payload;
+    if (typeof hit !== "boolean" ||
+        !Number.isSafeInteger(amount) || amount < 1 || amount > 50 ||
+        !Number.isSafeInteger(reward) || reward < 0 || reward > 1000) {
+      throw new TypeError("invalid_world_event");
+    }
+    if (hit) {
+      if (typeof fishId !== "string" || !fishId || !entityKinds.has(entityType)) {
+        throw new TypeError("invalid_world_event");
+      }
+      const validReward = entityType === "fish"
+        ? reward >= 1
+        : entityType === "golden_fish"
+          ? reward === 80
+          : reward === 0;
+      if (!validReward) throw new TypeError("invalid_world_event");
+      fishMap.delete(fishId);
+    } else if (fishId !== null || entityType !== null || reward !== 0) {
+      throw new TypeError("invalid_world_event");
+    }
+  } else {
+    throw new TypeError("unsupported_world_event");
   }
   return fishMap;
 }
