@@ -76,9 +76,32 @@ def create_staging_runtime_app(
     async def lifespan(_app):
         nonlocal repository
         opened = False
+        tick_lock_context = None
+        tick_lock_connection = None
         try:
             await asyncio.to_thread(pool.open, wait=True)
             opened = True
+            if run_world_tick:
+                # Hold a session-level advisory lock for the full worker
+                # lifetime. A second tick process for this world must fail
+                # closed rather than advancing shared fish twice as fast.
+                tick_lock_context = pool.connection()
+                tick_lock_connection = tick_lock_context.__enter__()
+                try:
+                    with tick_lock_connection.cursor() as cur:
+                        cur.execute(
+                            "SELECT pg_try_advisory_lock(hashtextextended(%s, 0))",
+                            (f"ethiopia-fish-world-tick:{world_id}",),
+                        )
+                        lock_row = cur.fetchone()
+                    tick_lock_connection.commit()
+                    if not lock_row or not lock_row[0]:
+                        raise RuntimeError("another authoritative world tick worker is active")
+                except Exception:
+                    tick_lock_context.__exit__(*__import__("sys").exc_info())
+                    tick_lock_context = None
+                    tick_lock_connection = None
+                    raise
             await asyncio.wait_for(redis_client.ping(), timeout=5)
             from staging_adapters import PostgresStagingRepository
             repository = PostgresStagingRepository(pool, world_id=world_id)
@@ -134,8 +157,20 @@ def create_staging_runtime_app(
                     if hasattr(result, "__await__"):
                         await result
             finally:
-                if opened:
-                    await asyncio.to_thread(pool.close)
+                try:
+                    if tick_lock_connection is not None:
+                        try:
+                            with tick_lock_connection.cursor() as cur:
+                                cur.execute(
+                                    "SELECT pg_advisory_unlock(hashtextextended(%s, 0))",
+                                    (f"ethiopia-fish-world-tick:{world_id}",),
+                                )
+                            tick_lock_connection.commit()
+                        finally:
+                            tick_lock_context.__exit__(None, None, None)
+                finally:
+                    if opened:
+                        await asyncio.to_thread(pool.close)
 
     app.router.lifespan_context = lifespan
     return app
