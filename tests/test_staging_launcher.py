@@ -66,7 +66,6 @@ class StagingLauncherTests(unittest.TestCase):
     def test_each_role_receives_only_its_database_and_redis_credentials(self):
         for role, db_setting, redis_setting in (
             ("web", "WEB_DATABASE_URL", "WEB_REDIS_URL"),
-            ("world-tick", "WORLD_TICK_DATABASE_URL", "WORLD_TICK_REDIS_URL"),
             ("outbox-worker", "OUTBOX_WORKER_DATABASE_URL", "OUTBOX_WORKER_REDIS_URL"),
         ):
             with self.subTest(role=role):
@@ -122,6 +121,17 @@ class StagingLauncherTests(unittest.TestCase):
         verifier.assert_called_once_with(
             "signed-init-data", env["TELEGRAM_BOT_TOKEN"], max_age_seconds=3600
         )
+
+    def test_world_tick_role_does_not_create_or_receive_redis(self):
+        env = valid_env("world-tick")
+        self.assertNotIn("WORLD_TICK_REDIS_URL", env)
+        pool = FakePool()
+        redis_calls = []
+        with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime:
+            create_app("world-tick", env, pool_factory=lambda url: pool,
+                       broker_factory=lambda url: redis_calls.append(url))
+        self.assertEqual(redis_calls, [])
+        self.assertIsNone(runtime.call_args.kwargs["broker"])
 
     def test_world_tick_role_enables_only_world_tick(self):
         with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime:
