@@ -82,6 +82,41 @@ class PostgresWorldServiceTests(unittest.TestCase):
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 2)
 
+    def test_hard_population_cap_prevents_spawning_more_entities(self):
+        for index in range(24):
+            self.add_fish(index / 24, 0.5, 0.0, 0.0)
+        result = self.service.tick(0.1)
+        self.assertEqual(result["moved_fish"], 24)
+        self.assertEqual(result["spawned_fish"], 0)
+        self.assertEqual(len(self.service.snapshot()["fish"]), 24)
+
+    def test_expired_entities_emit_ordered_remove_then_spawn_events(self):
+        old_ids = [self.add_fish(0.2, 0.4, 0.0, 0.0) for _ in range(2)]
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """UPDATE world_fish SET spawned_at = NOW() - INTERVAL '60 seconds'
+                   WHERE world_id = %s""",
+                (self.world,),
+            )
+        result = self.service.tick(0.1)
+        self.assertEqual(result["removed_fish"], 2)
+        self.assertEqual(result["spawned_fish"], 2)
+        self.assertEqual(result["sequence"], 3)
+        state = self.service.snapshot()
+        self.assertEqual(len(state["fish"]), 2)
+        self.assertTrue(all(f["fish_id"] not in {str(item) for item in old_ids} for f in state["fish"]))
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT sequence, event_type, payload
+                   FROM world_event_outbox WHERE world_id = %s ORDER BY sequence""",
+                (self.world,),
+            )
+            events = cur.fetchall()
+        self.assertEqual([row[0] for row in events], [1, 2, 3])
+        self.assertEqual([row[1] for row in events], ["fish_moved", "fish_removed", "fish_spawned"])
+        self.assertEqual(set(events[1][2]["fish_ids"]), {str(item) for item in old_ids})
+        self.assertEqual(len(events[2][2]["entities"]), 2)
+
     def test_snapshot_is_sorted_and_includes_shared_sequence(self):
         second = self.add_fish(0.3, 0.4, 0.0, 0.0)
         first = self.add_fish(0.6, 0.7, 0.0, 0.0)
