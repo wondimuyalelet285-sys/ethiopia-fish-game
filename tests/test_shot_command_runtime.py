@@ -29,10 +29,11 @@ class FakeShotService:
         self.connect = connect
         self.calls = []
         self.balance_calls = []
+        self.balance_result = {"ok": True, "coins": 100, "banned": False}
 
     def get_balance(self, player_id):
         self.balance_calls.append(player_id)
-        return {"ok": True, "coins": 100, "banned": False}
+        return self.balance_result
 
     def fire(self, player_id, command_id, x, y, amount):
         self.calls.append((player_id, command_id, x, y, amount))
@@ -178,6 +179,18 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"ok": True, "coins": 100, "banned": False})
         self.assertEqual(self.service.balance_calls, [777])
+
+    def test_balance_reports_uninitialized_player_account_without_success_body(self):
+        self.service.balance_result = {"ok": False, "error": "account_not_found"}
+        response = self.client.get(
+            "/api/balance",
+            headers={
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(response.json()["detail"], "player_account_not_initialized")
 
     def test_balance_rejects_missing_telegram_auth(self):
         response = self.client.get(
