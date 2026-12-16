@@ -22,6 +22,7 @@ from staging_preflight import (
 from staging_runtime import create_staging_runtime_app
 from staging_telegram_auth import verify_telegram_init_data
 from shot_command_runtime import create_shot_command_app
+from realtime_gateway import MAX_AUTH_MESSAGE_BYTES
 
 
 PROCESS_ROLES = tuple(ROLE_DATABASE_SETTINGS)
@@ -120,7 +121,14 @@ def main() -> int:
         print("STAGING LAUNCH BLOCKED: PORT is outside the valid range")
         return 2
 
-    uvicorn.run(app, host="0.0.0.0", port=port, log_level="info")
+    uvicorn.run(
+        app,
+        host="0.0.0.0",
+        port=port,
+        log_level="info",
+        ws_max_size=MAX_AUTH_MESSAGE_BYTES,
+        ws_max_queue=4,
+    )
     return 0
 
 
