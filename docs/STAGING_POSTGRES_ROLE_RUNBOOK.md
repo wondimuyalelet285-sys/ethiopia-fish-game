@@ -54,7 +54,7 @@ GRANT fish_outbox_runtime TO fish_outbox_login;
 GRANT fish_shot_runtime TO fish_shot_login;
 ```
 
-Set each password interactively with the psql command `\\password role_name`
+Set each password interactively with the psql command `\password role_name`
 (one command per login), or use the provider's secret-management workflow.
 Do not place passwords in SQL files, shell history, GitHub, chat, screenshots,
 or logs. Store each connection URL only in the matching staging service's
@@ -78,7 +78,7 @@ SELECT
   login.rolcreaterole,
   login.rolreplication,
   login.rolbypassrls,
-  login. rolinherit
+  login.rolinherit
 FROM pg_auth_members m
 JOIN pg_roles parent ON parent.oid = m.roleid
 JOIN pg_roles member ON member.oid = m.member
