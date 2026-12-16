@@ -61,6 +61,29 @@ class SQLiteMigrationPreflightTests(unittest.TestCase):
                 with self.assertRaises(PreflightError):
                     inspect_sqlite_database(path)
 
+    def test_rejects_duplicate_player_ids_even_without_a_primary_key(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "duplicate.db"
+            with sqlite3.connect(path) as conn:
+                conn.execute("""
+                    CREATE TABLE players (
+                        user_id INTEGER,
+                        username TEXT,
+                        coins INTEGER,
+                        banned INTEGER,
+                        created_at INTEGER
+                    )
+                """)
+                conn.executemany(
+                    "INSERT INTO players VALUES (?, ?, ?, ?, ?)",
+                    [
+                        (21, "first", 10, 0, 1700000000),
+                        (21, "second", 20, 0, 1700000001),
+                    ],
+                )
+            with self.assertRaisesRegex(PreflightError, "duplicate user_id"):
+                inspect_sqlite_database(path)
+
     def test_rejects_missing_database_and_missing_schema(self):
         with tempfile.TemporaryDirectory() as tmp:
             with self.assertRaisesRegex(PreflightError, "does not exist"):
