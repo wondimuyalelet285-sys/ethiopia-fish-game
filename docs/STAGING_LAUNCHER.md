@@ -140,7 +140,7 @@ test. The 100,000-player capacity target remains unproven.
 
 ## Redis ACL smoke test
 
-After creating the three ACL users on the isolated staging Redis service, run
+After creating the two ACL users on the isolated staging Redis service, run
 the manual integration check from a controlled operator environment that can
 reach that staging endpoint:
 
