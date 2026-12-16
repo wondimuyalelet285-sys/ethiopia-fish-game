@@ -162,8 +162,13 @@ export function connectFishWorld({
         return;
       }
       const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
-      if (event.v !== 1 || !allowedTypes.has(event.type) ||
-          typeof event.world_id !== "string" || !event.world_id ||
+      // Match the server's exact versioned envelope. Unknown top-level fields
+      // are rejected rather than silently accepted as future or injected data.
+      if (Object.keys(event).length !== 5 ||
+          !["v", "world_id", "sequence", "type", "payload"].every((key) =>
+            Object.prototype.hasOwnProperty.call(event, key)) ||
+          event.v !== 1 || !allowedTypes.has(event.type) ||
+          typeof event.world_id !== "string" || !event.world_id || event.world_id.length > 128 ||
           !Number.isSafeInteger(event.sequence) || event.sequence < 0 ||
           !event.payload || typeof event.payload !== "object" || Array.isArray(event.payload)) {
         ws.close(1002, "invalid world event");
