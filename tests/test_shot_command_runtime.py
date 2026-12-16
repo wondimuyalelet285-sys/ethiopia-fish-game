@@ -29,7 +29,12 @@ class FakeShotService:
         self.connect = connect
         self.calls = []
         self.balance_calls = []
+        self.ensure_calls = []
         self.balance_result = {"ok": True, "coins": 100, "banned": False}
+
+    def ensure_player_account(self, player_id, username="", welcome_coins=500):
+        self.ensure_calls.append((player_id, username, welcome_coins))
+        return {"ok": True, "coins": 500, "banned": False, "welcome_granted": True}
 
     def get_balance(self, player_id):
         self.balance_calls.append(player_id)
@@ -216,6 +221,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.service.calls[0][0], 777)
         self.assertEqual(self.service.calls[0][2:], (0.4, 0.6, 5))
+        self.assertEqual(self.service.ensure_calls, [(777, "", 500)])
 
     def test_missing_telegram_initdata_is_rejected(self):
         response = self.client.post(
