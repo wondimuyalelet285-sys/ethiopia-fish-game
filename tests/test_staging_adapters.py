@@ -86,14 +86,14 @@ class StagingAdapterTests(unittest.TestCase):
     def test_snapshot_maps_authoritative_rows(self):
         cursor = FakeCursor([
             (42,),
-            [("fish-1", 0.2, 0.3, 0.01, -0.02, 0.04, 80)],
+            [("fish-1", "golden_fish", 0.2, 0.3, 0.01, -0.02, 0.04, 80)],
         ])
         repository = PostgresStagingRepository(FakePool(cursor))
         self.assertEqual(repository.load_snapshot(), {
             "world_id": "ethiopia-public-ocean",
             "sequence": 42,
             "fish": [{
-                "fish_id": "fish-1", "x": 0.2, "y": 0.3,
+                "fish_id": "fish-1", "kind": "golden_fish", "x": 0.2, "y": 0.3,
                 "vx": 0.01, "vy": -0.02, "radius": 0.04, "reward": 80,
             }],
         })
