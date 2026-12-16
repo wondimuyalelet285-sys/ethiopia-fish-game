@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from staging_launcher import PROCESS_ROLES, create_app
+from staging_launcher import PROCESS_ROLES, create_app, main
 from staging_preflight import PreflightError
 
 
@@ -195,6 +195,24 @@ class StagingLauncherTests(unittest.TestCase):
                 create_app("web", valid_env(), pool_factory=lambda url: pool,
                            broker_factory=lambda url: FakeBroker())
         self.assertTrue(pool.closed)
+
+    def test_invalid_port_is_rejected_before_creating_resources(self):
+        env = valid_env("world-tick")
+        env["PORT"] = "not-a-port"
+        with patch.dict("os.environ", env, clear=True), \\
+             patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]), \\
+             patch("staging_launcher.create_app") as create:
+            self.assertEqual(main(), 2)
+        create.assert_not_called()
+
+    def test_out_of_range_port_is_rejected_before_creating_resources(self):
+        env = valid_env("world-tick")
+        env["PORT"] = "70000"
+        with patch.dict("os.environ", env, clear=True), \\
+             patch("sys.argv", ["staging_launcher.py", "--role", "world-tick"]), \\
+             patch("staging_launcher.create_app") as create:
+            self.assertEqual(main(), 2)
+        create.assert_not_called()
 
 
 if __name__ == "__main__":
