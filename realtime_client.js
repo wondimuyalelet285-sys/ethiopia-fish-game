@@ -151,6 +151,12 @@ export function connectFishWorld({
         return;
       }
       if (event.type === "pong") {
+        // The gateway heartbeat frame is intentionally a minimal control
+        // message, not a world event. Reject ambiguous or injected fields.
+        if (Object.keys(event).length !== 1) {
+          ws.close(1002, "invalid pong");
+          return;
+        }
         if (pongTimer !== null) clearTimeout(pongTimer);
         pongTimer = null;
         return;
