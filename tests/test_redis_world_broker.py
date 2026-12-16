@@ -27,6 +27,33 @@ class FakePubSub:
         self.closed = True
 
 
+class StreamingPubSub(FakePubSub):
+    def __init__(self):
+        self.messages = asyncio.Queue()
+        self.subscribed = []
+        self.unsubscribed = []
+        self.closed = False
+
+    async def listen(self):
+        while True:
+            message = await self.messages.get()
+            if message is None:
+                return
+            yield message
+
+
+class StreamingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.instances = []
+
+    def pubsub(self):
+        instance = StreamingPubSub()
+        self.instances.append(instance)
+        self.pubsub_instance = instance
+        return instance
+
+
 class FakeRedis:
     def __init__(self, messages=()):
         self.messages = list(messages)
@@ -78,6 +105,29 @@ class RedisWorldBrokerTests(unittest.TestCase):
             self.assertEqual(redis.pubsub_instance.subscribed, ["ethiopia-fish:world:ocean"])
             self.assertEqual(redis.pubsub_instance.unsubscribed, ["ethiopia-fish:world:ocean"])
             self.assertTrue(redis.pubsub_instance.closed)
+        asyncio.run(run())
+
+    def test_multiple_local_listeners_share_one_redis_subscription(self):
+        async def run():
+            redis = StreamingRedis()
+            broker = RedisWorldBroker(redis)
+            first = broker.listen("ocean")
+            second = broker.listen("ocean")
+            first_task = asyncio.create_task(anext(first))
+            second_task = asyncio.create_task(anext(second))
+            for _ in range(20):
+                if redis.instances and redis.instances[0].subscribed:
+                    break
+                await asyncio.sleep(0)
+            self.assertEqual(len(redis.instances), 1)
+            raw = encode_world_event("ocean", 1, "fish_moved", {"x": 0.4})
+            await redis.instances[0].messages.put({"type": "message", "data": raw})
+            self.assertEqual(await asyncio.wait_for(first_task, 1), raw)
+            self.assertEqual(await asyncio.wait_for(second_task, 1), raw)
+            await first.aclose()
+            await second.aclose()
+            self.assertEqual(len(redis.instances), 1)
+            self.assertTrue(redis.instances[0].closed)
         asyncio.run(run())
 
     def test_listen_rejects_cross_world_message_and_still_closes(self):
