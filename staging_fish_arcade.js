@@ -2,7 +2,7 @@ import { connectFishWorld } from "./realtime_client.js";
 import { createShotCommandClient } from "./shot_command_client.js";
 
 export function normalizeFishList(value) {
-  if (!Array.isArray(value) || value.length > 5000) {
+  if (!Array.isArray(value) || value.length > 24) {
     throw new TypeError("invalid_world_fish");
   }
   const seenIds = new Set();
