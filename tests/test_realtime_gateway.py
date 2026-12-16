@@ -72,7 +72,7 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
-    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None, snapshot_loader=None):
+    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None, snapshot_loader=None, max_connections=2):
         app = FastAPI()
         install_world_websocket(
             app,
@@ -89,7 +89,7 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             verify_init_data=verifier or (lambda value: {"id": 12345}),
             player_is_banned=ban_lookup or (lambda user_id: banned),
             allowed_origins={"https://game.example"},
-            max_connections=2,
+            max_connections=max_connections,
         )
         return TestClient(app)
 
@@ -125,6 +125,19 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
                 allowed_origins={"https://game.example"},
                 max_connections=10_001,
             )
+
+    def test_rejects_connections_when_per_process_slots_are_full(self):
+        with self.make_client(max_connections=1).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as first:
+            first.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            self.assertEqual(first.receive_json()["type"], "snapshot")
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                with self.make_client(max_connections=1).websocket_connect(
+                    "/ws/world", headers={"origin": "https://game.example"}
+                ):
+                    self.fail("connection above configured capacity must be rejected")
+            self.assertEqual(caught.exception.code, 1013)
 
     def test_rejects_unlisted_origin_before_accept(self):
         with self.assertRaises(WebSocketDisconnect) as caught:
