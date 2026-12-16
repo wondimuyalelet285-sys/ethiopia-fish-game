@@ -182,9 +182,14 @@ def create_staging_runtime_app(
                 stop.set()
                 if tasks:
                     await asyncio.gather(*tasks, return_exceptions=True)
+            close_broker = (getattr(broker, "aclose", None) or getattr(broker, "close", None)) if broker is not None else None
             close_redis = (getattr(redis_client, "aclose", None) or getattr(redis_client, "close", None)) if redis_client is not None else None
             try:
-                if close_redis is not None:
+                if close_broker is not None:
+                    result = close_broker()
+                    if hasattr(result, "__await__"):
+                        await result
+                elif close_redis is not None:
                     result = close_redis()
                     if hasattr(result, "__await__"):
                         await result
