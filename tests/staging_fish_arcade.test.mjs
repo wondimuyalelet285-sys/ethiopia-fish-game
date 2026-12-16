@@ -53,8 +53,12 @@ test("normalizes backend spawn entity_type and rejects conflicting type fields",
   }]), /invalid_world_fish/);
 });
 
-test("rejects malformed or oversized fish snapshots", () => {
+test("rejects malformed, oversized, or duplicate-ID fish snapshots", () => {
   assert.throws(() => normalizeFishList({}), /invalid_world_fish/);
+  const duplicate = {
+    fish_id: "same-id", x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
+  };
+  assert.throws(() => normalizeFishList([duplicate, { ...duplicate }]), /invalid_world_fish/);
   assert.throws(() => normalizeFishList([{
     fish_id: "x", x: 1.2, y: 0, vx: 0, vy: 0, radius: 0.1, reward: 1,
   }]), /invalid_world_fish/);
@@ -94,6 +98,20 @@ test("applies authoritative batch fish removals and new spawns", () => {
   assert.equal(fish.size, 1);
   assert.equal(fish.get("new-golden").kind, "golden_fish");
   assert.equal(fish.get("new-golden").reward, 80);
+});
+
+test("rejects duplicate IDs in a spawn event and IDs already in the world", () => {
+  const fish = new Map([["existing", { fish_id: "existing" }]]);
+  const entity = {
+    fish_id: "new", kind: "fish", x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
+  };
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_spawned", payload: { entities: [entity, { ...entity }] },
+  }), /invalid_world_fish/);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_spawned", payload: { entities: [{ ...entity, fish_id: "existing" }] },
+  }), /duplicate_world_fish_id/);
+  assert.deepEqual([...fish.keys()], ["existing"]);
 });
 
 test("rejects malformed spawn and batch removal events", () => {
