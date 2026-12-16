@@ -114,6 +114,55 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                     self.assertIsNotNone(row, f"missing role {role}")
                     self.assertEqual(row, (False, False), role)
 
+    def test_runtime_roles_have_only_required_identity_sequence_usage(self):
+        expected = {
+            "fish_web_runtime": set(),
+            "fish_world_tick_runtime": {"world_event_outbox_outbox_id_seq"},
+            "fish_outbox_runtime": set(),
+            "fish_shot_runtime": {
+                "coin_ledger_ledger_id_seq",
+                "world_event_outbox_outbox_id_seq",
+            },
+        }
+        sequences = (
+            "coin_ledger_ledger_id_seq",
+            "world_event_outbox_outbox_id_seq",
+        )
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                for role, allowed in expected.items():
+                    cur.execute(f'SET LOCAL ROLE "{role}"')
+                    for sequence in sequences:
+                        cur.execute(
+                            "SELECT has_sequence_privilege(current_user, %s, 'USAGE')",
+                            (sequence,),
+                        )
+                        self.assertEqual(
+                            cur.fetchone()[0],
+                            sequence in allowed,
+                            f"{role} sequence USAGE policy mismatch for {sequence}",
+                        )
+                    cur.execute("RESET ROLE")
+
+    def test_runtime_tables_have_no_public_grants(self):
+        tables = (
+            "players", "coin_accounts", "coin_ledger", "game_worlds",
+            "world_fish", "shot_commands", "world_event_outbox",
+        )
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT table_name, privilege_type
+                    FROM information_schema.role_table_grants
+                    WHERE grantee = 'PUBLIC'
+                      AND table_schema = 'public'
+                      AND table_name = ANY(%s)
+                    """,
+                    (list(tables),),
+                )
+                self.assertEqual(cur.fetchall(), [], "runtime tables must not grant privileges to PUBLIC")
+
 
 if __name__ == "__main__":
     unittest.main()
