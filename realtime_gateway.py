@@ -168,6 +168,8 @@ def install_world_websocket(
             # The injected verifier must validate Telegram HMAC and auth_date.
             try:
                 user = await run_auth_check(verify_init_data, init_data)
+            except (GatewayRetryable, asyncio.TimeoutError):
+                raise
             except Exception as exc:
                 # Invalid/expired Telegram initData is an authorization failure.
                 raise GatewayRejected("Telegram authentication failed") from exc
