@@ -48,6 +48,40 @@ test("uses fresh Telegram initData for every shot and sends no player identity",
   ]);
 });
 
+test("loads the balance with fresh Telegram initData and no player ID", async () => {
+  const requests = [];
+  let authCount = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => `fresh-balance-init-${++authCount}`,
+    fetchImpl: async (url, options) => {
+      requests.push({ url, options });
+      return response(200, { ok: true, coins: 123, banned: false });
+    },
+  });
+  const result = await client.getBalance();
+  assert.deepEqual(result, { ok: true, coins: 123, banned: false });
+  assert.equal(requests[0].url, "https://fish-staging.example.test/api/balance");
+  assert.equal(requests[0].options.method, "GET");
+  assert.equal(requests[0].options.headers["X-Telegram-Init-Data"], "fresh-balance-init-1");
+  assert.equal(requests[0].options.credentials, "omit");
+  assert.equal(requests[0].options.cache, "no-store");
+  assert.equal("player_id" in requests[0].options, false);
+});
+
+test("rejects malformed balance responses", async () => {
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    fetchImpl: async () => response(200, { ok: true, coins: -1, banned: false }),
+  });
+  await assert.rejects(
+    client.getBalance(),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "invalid_balance_service_response",
+  );
+});
+
 test("requires Telegram initData before sending a shot", async () => {
   let calls = 0;
   const client = createShotCommandClient({
