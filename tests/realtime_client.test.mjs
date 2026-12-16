@@ -441,3 +441,65 @@ test("rejects pong control frames with unexpected fields", async () => {
   assert.equal(socket.closeCalls[0]?.reason, "invalid pong");
   client.close();
 });
+
+
+test("does not create a socket when the client is closed while Telegram initData is pending", async () => {
+  resetSockets();
+  let resolveInitData;
+  const pending = new Promise((resolve) => { resolveInitData = resolve; });
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => pending,
+    WebSocketImpl: FakeWebSocket,
+  });
+  client.close();
+  resolveInitData("late-init-data");
+  await wait(5);
+  assert.equal(FakeWebSocket.instances.length, 0);
+});
+
+test("retries unavailable Telegram initData and requests a fresh value on the next attempt", async () => {
+  resetSockets();
+  let authCalls = 0;
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => {
+      authCalls += 1;
+      if (authCalls === 1) throw new Error("Telegram initData unavailable");
+      return "fresh-init-data";
+    },
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+  });
+  await wait(10);
+  assert.equal(authCalls, 2);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  assert.equal(FakeWebSocket.instances[0].url, "wss://staging.example/ws/world");
+  client.close();
+});
+
+test("ignores duplicate close notifications and schedules only one reconnect", async () => {
+  resetSockets();
+  const statuses = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 5,
+    maxDelayMs: 5,
+    maxRetries: 1,
+    onStatus: (status) => statuses.push(status),
+  });
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.close(1006, "network lost");
+  first.emit("close", { code: 1006, reason: "duplicate notification" });
+  await wait(15);
+  assert.equal(FakeWebSocket.instances.length, 2);
+  assert.equal(statuses.filter((status) => status.state === "reconnecting").length, 1);
+  client.close();
+});
