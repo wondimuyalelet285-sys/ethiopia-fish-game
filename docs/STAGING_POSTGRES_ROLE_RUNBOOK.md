@@ -160,7 +160,7 @@ Also verify no unexpected PUBLIC table privileges remain:
 
 ```sql
 SELECT table_name, privilege_type
-FROM information_schema.role_table_grants
+FROM information_schema.table_privileges
 WHERE grantee = 'PUBLIC'
   AND table_schema = 'public'
   AND table_name IN (
