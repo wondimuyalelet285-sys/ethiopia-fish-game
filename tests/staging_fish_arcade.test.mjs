@@ -585,3 +585,39 @@ test("keeps the aiming reticle visible with a gentle bounded pulse", () => {
   assert.equal(aimReticleRadius(25), aimReticleRadius(25));
   assert.throws(() => aimReticleRadius(-1), /invalid_aim_reticle_frame/);
 });
+
+test("enforces exact arcade reward boundaries on shared shot events", () => {
+  const valid = [
+    { entity_type: "fish", reward: 1 },
+    { entity_type: "fish", reward: 1000 },
+    { entity_type: "golden_fish", reward: 80 },
+    { entity_type: "shark", reward: 0 },
+    { entity_type: "scorpion", reward: 0 },
+    { entity_type: "bomb", reward: 0 },
+  ];
+  for (const [index, item] of valid.entries()) {
+    const id = "fish-" + index;
+    const fish = new Map([[id, { fish_id: id }]]);
+    assert.doesNotThrow(() => applyWorldEvent(fish, {
+      type: "shot_resolved",
+      payload: { hit: true, amount: 50, reward: item.reward, entity_type: item.entity_type, fish_id: id },
+    }));
+    assert.equal(fish.size, 0);
+  }
+  const invalid = [
+    { entity_type: "fish", reward: 1001 },
+    { entity_type: "golden_fish", reward: 79 },
+    { entity_type: "golden_fish", reward: 81 },
+    { entity_type: "shark", reward: 1 },
+    { entity_type: "scorpion", reward: 1 },
+    { entity_type: "bomb", reward: 1 },
+  ];
+  for (const item of invalid) {
+    const fish = new Map([["target", { fish_id: "target" }]]);
+    assert.throws(() => applyWorldEvent(fish, {
+      type: "shot_resolved",
+      payload: { hit: true, amount: 1, reward: item.reward, entity_type: item.entity_type, fish_id: "target" },
+    }), /invalid_world_event/);
+    assert.equal(fish.size, 1);
+  }
+});
