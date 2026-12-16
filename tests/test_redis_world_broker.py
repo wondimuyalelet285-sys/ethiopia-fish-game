@@ -211,6 +211,22 @@ class RedisWorldBrokerTests(unittest.TestCase):
             redis = ClosableRedis()
             broker = RedisWorldBroker(redis)
             await broker.aclose()
+            await broker.aclose()
+            self.assertTrue(redis.closed)
+
+        asyncio.run(run())
+
+    def test_closed_broker_rejects_new_publish_and_listeners(self):
+        async def run():
+            redis = StreamingRedis()
+            broker = RedisWorldBroker(redis)
+            await broker.aclose()
+            raw = encode_world_event("ocean", 1, "fish_moved", {"x": 0.2})
+            with self.assertRaisesRegex(RedisBrokerError, "broker is closed"):
+                await broker.publish(raw)
+            with self.assertRaisesRegex(RedisBrokerError, "broker is closed"):
+                await anext(broker.listen("ocean"))
+            self.assertEqual(redis.instances, [])
             self.assertTrue(redis.closed)
 
         asyncio.run(run())
