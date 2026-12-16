@@ -161,6 +161,7 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
   assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
+  assert.match(shotResultMessage({ ok: false, error: "player_banned" }), /restricted.*disabled/);
 });
 
 test("creates short-lived visual feedback from authoritative shot results", () => {
