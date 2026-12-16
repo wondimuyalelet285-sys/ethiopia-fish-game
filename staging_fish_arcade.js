@@ -146,6 +146,16 @@ export function worldEventErrorMessage(accountRestricted) {
   return accountRestricted ? null : "A world update could not be applied.";
 }
 
+export function shotErrorMessage(error) {
+  if (error?.code === "player_banned") {
+    return "This player account is restricted. Shooting is disabled.";
+  }
+  if (error?.code === "telegram_auth_required") {
+    return "Please reopen the game inside Telegram.";
+  }
+  return "Shot service is temporarily unavailable.";
+}
+
 export function shotResultMessage(result) {
   if (!result || typeof result !== "object") return "Shot result unavailable.";
   if (!result.ok) {
@@ -492,9 +502,8 @@ export function startStagingFishArcade({
       feedbackEffects.push(createShotFeedbackEffect(result, x, y, Date.now()));
       if (feedbackEffects.length > 20) feedbackEffects.shift();
     } catch (error) {
-      message.textContent = error?.code === "telegram_auth_required"
-        ? "Please reopen the game inside Telegram."
-        : "Shot service is temporarily unavailable.";
+      if (error?.code === "player_banned") accountRestricted = true;
+      message.textContent = shotErrorMessage(error);
     }
   };
   const fireButton = root.querySelector("#fire-button");
