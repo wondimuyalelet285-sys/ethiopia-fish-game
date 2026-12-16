@@ -165,7 +165,7 @@ test("maps server errors without retrying or leaking request data", async () => 
   assert.equal(calls, 1);
 });
 
-test("aborts a shot request after the configured timeout without retrying", async () => {
+test("retries an ambiguous timeout with the same idempotency key", async () => {
   let calls = 0;
   let receivedSignal;
   const client = createShotCommandClient({
@@ -186,8 +186,35 @@ test("aborts a shot request after the configured timeout without retrying", asyn
     (error) => error instanceof ShotCommandClientError &&
       error.code === "shot_service_timeout" && error.status === 408,
   );
-  assert.equal(calls, 1);
+  assert.equal(calls, 2);
   assert.equal(receivedSignal.aborted, true);
+});
+
+test("reuses the same command ID after a lost response so the server can replay its result", async () => {
+  const bodies = [];
+  let authCount = 0;
+  let commandCount = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => `fresh-init-${++authCount}`,
+    createCommandId: () => `stable-command-${++commandCount}`,
+    fetchImpl: async (_url, options) => {
+      bodies.push({
+        body: JSON.parse(options.body),
+        auth: options.headers["X-Telegram-Init-Data"],
+      });
+      if (bodies.length === 1) throw new Error("response lost after server commit");
+      return response(200, { ok: true, hit: true, coins: 104 });
+    },
+  });
+
+  const result = await client.fire({ x: 0.4, y: 0.6, amount: 5 });
+  assert.deepEqual(result, { ok: true, hit: true, coins: 104 });
+  assert.equal(commandCount, 1);
+  assert.equal(bodies.length, 2);
+  assert.deepEqual(bodies[0].body, bodies[1].body);
+  assert.equal(bodies[0].auth, "fresh-init-1");
+  assert.equal(bodies[1].auth, "fresh-init-2");
 });
 
 test("bounds request timeout configuration", () => {
