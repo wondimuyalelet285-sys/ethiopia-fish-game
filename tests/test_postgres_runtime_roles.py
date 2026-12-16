@@ -1,6 +1,6 @@
 """Effective privilege checks for the PostgreSQL staging group roles.
 
-Run after migrations 001 through 004 against a disposable PostgreSQL DB.
+Run after migrations 001 through 008 against a disposable PostgreSQL DB.
 The CI connection is a superuser so it can SET ROLE without provisioning
 login credentials. Production operators must additionally test real logins.
 """
