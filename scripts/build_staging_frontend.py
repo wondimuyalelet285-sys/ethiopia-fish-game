@@ -117,12 +117,11 @@ def build_frontend_package(
         raise FrontendBuildError("Unresolved staging URL placeholder remains in frontend HTML")
 
     output.mkdir(parents=True, exist_ok=True)
-    for name, source in sources.items():
-        destination = output / name
-        if name == "staging-fish-arcade.html":
-            destination.write_text(html_text, encoding="utf-8")
-        else:
-            shutil.copyfile(source, destination)
+    # Static hosts serve index.html by default. Publish the staging page under
+    # that conventional entry name while keeping its source filename in git.
+    (output / "index.html").write_text(html_text, encoding="utf-8")
+    for name in ("staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"):
+        shutil.copyfile(sources[name], output / name)
     return output
 
 
