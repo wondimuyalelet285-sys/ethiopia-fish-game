@@ -34,7 +34,7 @@ References:
 ## Create two non-default ACL users in Aiven Console
 
 In the Aiven Console, open the dedicated Valkey service, select **Users**, and
-create three separate users. Use unique generated passwords and store each
+create two separate users. Use unique generated passwords and store each
 password only in the staging provider's secret manager.
 
 For each user:
@@ -54,7 +54,7 @@ Use these command rules:
 | `fish_web` | `-@all +ping +client|setinfo +subscribe +unsubscribe` | Subscribe only; must not publish |
 | `fish_outbox` | `-@all +ping +client|setinfo +publish` | Publish only; must not subscribe |
 
-The channel rule is intentionally the same namespace for all three users.
+The channel rule is intentionally the same namespace for both users.
 Command restrictions still distinguish who can publish or subscribe. No user
 should have Redis key permissions.
 
@@ -72,7 +72,7 @@ or logs. The shot-command API receives no Redis URL.
 
 ## Mandatory ACL smoke test
 
-From a controlled operator environment, supply all three URLs temporarily
+From a controlled operator environment, supply both URLs temporarily
 through a secret manager and run:
 
 ```sh
