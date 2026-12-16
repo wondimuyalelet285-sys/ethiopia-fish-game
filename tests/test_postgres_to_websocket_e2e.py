@@ -168,8 +168,17 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(event["payload"]["hit"], True)
                 self.assertEqual(event["payload"]["reward"], 5)
                 self.assertEqual(event["payload"]["fish_id"], self.fish_id)
+                # Public world events must never disclose a player's private balance.
+                self.assertNotIn("coins", event["payload"])
 
             with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT user_id, balance FROM coin_accounts WHERE user_id = ANY(%s)",
+                    ([self.player_id, self.observer_id],),
+                )
+                balances = dict(cur.fetchall())
+                self.assertEqual(balances[self.player_id], 103)
+                self.assertEqual(balances[self.observer_id], 100)
                 cur.execute(
                     """SELECT published_at FROM world_event_outbox
                        WHERE world_id=%s AND sequence=1""",
