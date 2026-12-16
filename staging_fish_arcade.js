@@ -452,6 +452,7 @@ export function startStagingFishArcade({
     message.textContent = "Shot sent to the shared ocean…";
     try {
       const result = await shotClient.fire({ x, y, amount: clampShotAmount(amountInput.value) });
+      if (result.error === "player_banned") accountRestricted = true;
       if (Number.isSafeInteger(result.coins) && result.coins >= 0) {
         balance.textContent = String(result.coins);
       }
