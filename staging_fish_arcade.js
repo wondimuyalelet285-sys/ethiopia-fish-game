@@ -367,11 +367,75 @@ export function startStagingFishArcade({
           ctx.beginPath();
           ctx.arc(0, 0, fontSize * 0.58, 0, Math.PI * 2);
           ctx.stroke();
+          ctx.font = `${fontSize}px system-ui`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(appearance.emoji, 0, 0);
+        } else {
+          // Draw fish as animated arcade sprites instead of static emoji.
+          const bodyLength = fontSize * 0.92;
+          const bodyHeight = fontSize * 0.52;
+          const tailSwing = Math.sin(frame * 0.18 + fishVisualOffset(item.fish_id, frame) * 0.08) * fontSize * 0.13;
+          const bodyGradient = ctx.createLinearGradient(-bodyLength * 0.45, -bodyHeight, bodyLength * 0.4, bodyHeight);
+          if (item.kind === "golden_fish") {
+            bodyGradient.addColorStop(0, "#fff4a8");
+            bodyGradient.addColorStop(0.45, "#ffc83d");
+            bodyGradient.addColorStop(1, "#d98216");
+          } else {
+            bodyGradient.addColorStop(0, "#b9f5ff");
+            bodyGradient.addColorStop(0.42, "#36b9d0");
+            bodyGradient.addColorStop(1, "#08749e");
+          }
+          ctx.fillStyle = bodyGradient;
+          ctx.strokeStyle = item.kind === "golden_fish" ? "#fff0a8" : "rgba(210,250,255,.9)";
+          ctx.lineWidth = Math.max(1.5, fontSize * 0.045);
+          ctx.beginPath();
+          ctx.moveTo(-bodyLength * 0.38, 0);
+          ctx.lineTo(-bodyLength * 0.72, -bodyHeight * 0.72 + tailSwing);
+          ctx.lineTo(-bodyLength * 0.68, tailSwing);
+          ctx.lineTo(-bodyLength * 0.72, bodyHeight * 0.72 + tailSwing);
+          ctx.lineTo(-bodyLength * 0.38, 0);
+          ctx.fill();
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.ellipse(0, 0, bodyLength * 0.48, bodyHeight, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          // Dorsal and lower fins.
+          ctx.fillStyle = item.kind === "golden_fish" ? "#f5a623" : "#168eae";
+          ctx.beginPath();
+          ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
+          ctx.lineTo(bodyLength * 0.12, -bodyHeight * 1.32);
+          ctx.lineTo(bodyLength * 0.3, -bodyHeight * 0.62);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(-bodyLength * 0.05, bodyHeight * 0.78);
+          ctx.lineTo(bodyLength * 0.18, bodyHeight * 1.18);
+          ctx.lineTo(bodyLength * 0.3, bodyHeight * 0.62);
+          ctx.closePath();
+          ctx.fill();
+          // Gill, eye and a small highlight make the sprite readable at phone size.
+          ctx.strokeStyle = item.kind === "golden_fish" ? "rgba(126,73,8,.65)" : "rgba(2,67,91,.65)";
+          ctx.lineWidth = Math.max(1, fontSize * 0.035);
+          ctx.beginPath();
+          ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48, -1.1, 1.1);
+          ctx.stroke();
+          ctx.fillStyle = "#fff";
+          ctx.beginPath();
+          ctx.arc(bodyLength * 0.29, -bodyHeight * 0.24, Math.max(2, fontSize * 0.065), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = "#09283c";
+          ctx.beginPath();
+          ctx.arc(bodyLength * 0.32, -bodyHeight * 0.24, Math.max(1, fontSize * 0.032), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = "rgba(255,255,255,.45)";
+          ctx.lineWidth = Math.max(1, fontSize * 0.025);
+          ctx.beginPath();
+          ctx.moveTo(-bodyLength * 0.22, -bodyHeight * 0.42);
+          ctx.quadraticCurveTo(0, -bodyHeight * 0.68, bodyLength * 0.2, -bodyHeight * 0.38);
+          ctx.stroke();
         }
-        ctx.font = `${fontSize}px system-ui`;
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillText(appearance.emoji, 0, 0);
         ctx.restore();
         if (!appearance.isHazard) {
           const labelWidth = item.kind === "golden_fish" ? 66 : 48;
