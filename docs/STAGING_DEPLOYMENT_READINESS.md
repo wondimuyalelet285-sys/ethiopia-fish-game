@@ -14,7 +14,7 @@ Install `requirements-staging.txt` only in a separate staging environment. It la
 
 - [ ] Create a separate staging project/environment; confirm its hostname is not the live Render hostname.
 - [ ] Provision a dedicated PostgreSQL database and Redis instance. Use private networking where supported.
-- [ ] Create separate least-privilege database roles for migrations and runtime. Apply both migrations to a disposable staging database, then grant only the permissions each service needs.
+- [ ] Create separate least-privilege database roles for migrations and runtime. Apply all ordered PostgreSQL migrations to a disposable staging database, then grant only the permissions each service needs.
 - [ ] Add a bounded PostgreSQL connection pool and TLS/credential handling; do not create an unbounded connection per WebSocket.
 - [ ] Implement the production Telegram Web App `initData` verifier using the bot token from the secret manager; validate signature, `auth_date`, user ID, and expiry. Never accept a player ID supplied by the browser.
 - [ ] Implement the ban lookup and snapshot loader against the staging PostgreSQL schema.
