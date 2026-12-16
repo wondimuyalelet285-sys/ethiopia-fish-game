@@ -143,6 +143,42 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(str(lease_token), current_token)
         self.assertIsNotNone(lease_until)
 
+    async def test_reclaimed_event_is_not_published_by_stale_batch_owner(self):
+        dispatcher = PostgresOutboxDispatcher(self.connect, lambda raw: None)
+        claimed = dispatcher._claim()
+        self.assertEqual(len(claimed), 1)
+        stale_token = claimed[0]["lease_token"]
+        replacement_token = str(uuid.uuid4())
+
+        # Simulate lease expiry and a different worker reclaiming this row.
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """UPDATE world_event_outbox
+                   SET lease_token=%s, lease_until=NOW()+INTERVAL '20 seconds'
+                   WHERE event_id=%s""",
+                (replacement_token, self.event_id),
+            )
+
+        published = []
+
+        async def publish(raw):
+            published.append(raw)
+
+        dispatcher.publish = publish
+        dispatcher._claim = lambda: [{**claimed[0], "lease_token": stale_token}]
+        result = await dispatcher.dispatch_once()
+
+        self.assertEqual(result, {"claimed": 1, "published": 0, "failed": 1})
+        self.assertEqual(published, [])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT lease_token, published_at FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            lease_token, published_at = cur.fetchone()
+        self.assertEqual(str(lease_token), replacement_token)
+        self.assertIsNone(published_at)
+
     async def test_failed_publish_is_retried_without_losing_event(self):
         async def fail_publish(raw):
             raise ConnectionError("do not persist arbitrary exception text")
