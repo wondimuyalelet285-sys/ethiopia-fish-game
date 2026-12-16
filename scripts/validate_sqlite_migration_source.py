@@ -48,6 +48,9 @@ def inspect_sqlite_database(path: str | Path) -> dict[str, Any]:
                     "players table is missing required columns: " + ", ".join(sorted(missing))
                 )
 
+            distinct_ids = conn.execute(
+                "SELECT COUNT(DISTINCT user_id) FROM players"
+            ).fetchone()[0]
             rows = conn.execute(
                 "SELECT user_id, username, coins, banned, created_at FROM players"
             )
@@ -74,11 +77,14 @@ def inspect_sqlite_database(path: str | Path) -> dict[str, Any]:
                 max_coins = coins if max_coins is None else max(max_coins, coins)
                 banned_count += banned
 
+            if distinct_ids != count:
+                raise PreflightError("players contains duplicate user_id values")
+
             return {
                 "ok": True,
                 "integrity_check": integrity,
                 "player_count": count,
-                "distinct_player_ids": count,
+                "distinct_player_ids": distinct_ids,
                 "total_virtual_coins": total_coins,
                 "min_virtual_coins": min_coins,
                 "max_virtual_coins": max_coins,
