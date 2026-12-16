@@ -164,3 +164,39 @@ test("maps server errors without retrying or leaking request data", async () => 
   );
   assert.equal(calls, 1);
 });
+
+test("aborts a shot request after the configured timeout without retrying", async () => {
+  let calls = 0;
+  let receivedSignal;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-timeout",
+    requestTimeoutMs: 1000,
+    fetchImpl: async (_url, options) => {
+      calls += 1;
+      receivedSignal = options.signal;
+      return new Promise((_resolve, reject) => {
+        options.signal.addEventListener("abort", () => reject(new Error("aborted")), { once: true });
+      });
+    },
+  });
+  await assert.rejects(
+    client.fire({ x: 0.5, y: 0.5, amount: 1 }),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "shot_service_timeout" && error.status === 408,
+  );
+  assert.equal(calls, 1);
+  assert.equal(receivedSignal.aborted, true);
+});
+
+test("bounds request timeout configuration", () => {
+  for (const requestTimeoutMs of [0, 999, 30001, 1.5]) {
+    assert.throws(() => createShotCommandClient({
+      endpoint: "https://fish-staging.example.test/api/shoot",
+      getInitData: async () => "signed-init-data",
+      fetchImpl: async () => response(200, {}),
+      requestTimeoutMs,
+    }), /requestTimeoutMs/);
+  }
+});
