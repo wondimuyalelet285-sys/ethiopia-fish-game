@@ -102,6 +102,40 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                             )
                     cur.execute("RESET ROLE")
 
+    def test_runtime_roles_have_no_undocumented_table_privileges(self):
+        tables = (
+            "players", "coin_accounts", "coin_ledger", "game_worlds",
+            "world_fish", "shot_commands", "world_event_outbox",
+        )
+        privileges = (
+            "SELECT", "INSERT", "UPDATE", "DELETE",
+            "TRUNCATE", "REFERENCES", "TRIGGER",
+        )
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                for role, policy in ROLES.items():
+                    allowed = {
+                        (table, privilege)
+                        for table, grants in policy["allow"].items()
+                        for privilege in grants
+                    }
+                    cur.execute(f'SET LOCAL ROLE "{role}"')
+                    for table in tables:
+                        for privilege in privileges:
+                            cur.execute(
+                                "SELECT has_table_privilege(current_user, %s, %s)",
+                                (table, privilege),
+                            )
+                            actual = cur.fetchone()[0]
+                            expected = (table, privilege) in allowed
+                            self.assertEqual(
+                                actual,
+                                expected,
+                                f"{role} unexpected privilege state: "
+                                f"{privilege} on {table}",
+                            )
+                    cur.execute("RESET ROLE")
+
     def test_runtime_group_roles_are_not_login_or_superuser_roles(self):
         with psycopg.connect(DATABASE_URL) as conn:
             with conn.cursor() as cur:
