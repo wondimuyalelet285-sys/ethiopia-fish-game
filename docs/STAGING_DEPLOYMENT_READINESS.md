@@ -21,7 +21,7 @@ Install `requirements-staging.txt` only in a separate staging environment. It la
 - [ ] Add an explicit staging-only FastAPI app factory that installs `install_world_websocket` with the verified auth adapter, ban lookup, snapshot loader, Redis broker, and exact allowed HTTPS origin.
 - [ ] Add a dedicated worker entrypoint that constructs the PostgreSQL outbox dispatcher and Redis publisher, runs the worker, and shuts down cleanly.
 - [ ] Add a controlled world bootstrap/seed procedure and a supervised world-tick process. Ensure only one authoritative tick scheduler owns each world.
-- [ ] Add readiness/liveness checks, structured redacted logs, metrics, graceful WebSocket draining, and backup/restore verification.
+- [ ] Configure `/healthz` as a process liveness check and `/readyz` as a dependency readiness check for PostgreSQL and (where used) Redis; verify failures return only a redacted 503. Add structured redacted logs, metrics, graceful WebSocket draining, and backup/restore verification.
 - [ ] Verify that all balances and rewards remain virtual coins only. Do not enable deposits, withdrawals, paid entry, or cash-value rewards.
 - [ ] Run the end-to-end staging smoke test before any k6 test; use dedicated test Telegram accounts and fresh initData.
 - [ ] Obtain explicit approval before any public staging exposure, paid infrastructure change, merge, or deployment.
