@@ -245,6 +245,14 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(self.service.calls[0][2:], (0.4, 0.6, 5))
         self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
 
+    def test_shot_fails_closed_if_account_provisioning_fails(self):
+        self.service.ensure_error = RuntimeError("database unavailable")
+        response = self.post_shot()
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "shot_service_unavailable")
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
+        self.assertEqual(self.service.calls, [])
+
     def test_missing_telegram_initdata_is_rejected(self):
         response = self.client.post(
             "/api/shoot",
