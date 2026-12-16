@@ -55,7 +55,7 @@ def create_staging_app(
         or origin.fragment
     ):
         raise StagingAppConfigurationError("STAGING_PUBLIC_ORIGIN must be a bare HTTPS origin")
-    if hostname.lower() == LIVE_HOST:
+    if hostname.rstrip(".").lower() == LIVE_HOST:
         raise StagingAppConfigurationError("Staging app cannot use the live Render host")
 
     origins = tuple(allowed_origins)
