@@ -10,6 +10,9 @@ const initDataRows = new SharedArray('telegram-init-data', () => {
   if (!Array.isArray(rows) || rows.some((row) => typeof row !== 'string' || !row)) {
     throw new Error('INIT_DATA_FILE must be a JSON array of non-empty initData strings');
   }
+  if (new Set(rows).size !== rows.length) {
+    throw new Error('INIT_DATA_FILE must contain unique initData strings; never reuse one across VUs');
+  }
   return rows;
 });
 
