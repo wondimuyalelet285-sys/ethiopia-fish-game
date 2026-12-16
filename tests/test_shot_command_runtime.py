@@ -26,6 +26,11 @@ class FakeShotService:
     def __init__(self, connect):
         self.connect = connect
         self.calls = []
+        self.balance_calls = []
+
+    def get_balance(self, player_id):
+        self.balance_calls.append(player_id)
+        return {"ok": True, "coins": 100, "banned": False}
 
     def fire(self, player_id, command_id, x, y, amount):
         self.calls.append((player_id, command_id, x, y, amount))
@@ -69,6 +74,37 @@ class ShotCommandRuntimeTests(unittest.TestCase):
     def test_lifespan_opens_and_closes_pool(self):
         self.assertTrue(self.pool.opened)
         self.assertFalse(self.pool.closed)
+
+    def test_balance_uses_verified_telegram_identity(self):
+        response = self.client.get(
+            "/api/balance",
+            headers={
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "coins": 100, "banned": False})
+        self.assertEqual(self.service.balance_calls, [777])
+
+    def test_balance_rejects_missing_telegram_auth(self):
+        response = self.client.get(
+            "/api/balance",
+            headers={"Origin": "https://fish-staging.example.test"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(self.service.balance_calls, [])
+
+    def test_balance_rejects_untrusted_origin(self):
+        response = self.client.get(
+            "/api/balance",
+            headers={
+                "Origin": "https://attacker.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(self.service.balance_calls, [])
 
     def test_uses_verified_telegram_identity_not_browser_user_id(self):
         response = self.post_shot()
