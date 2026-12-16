@@ -105,6 +105,12 @@ export function connectFishWorld({
         ws.close(1002, "invalid server message");
         return;
       }
+      // JSON.parse("null") is valid JSON, but dereferencing it below would
+      // throw inside the WebSocket event handler instead of closing cleanly.
+      if (!event || typeof event !== "object" || Array.isArray(event)) {
+        ws.close(1002, "invalid server message");
+        return;
+      }
       if (event.type === "pong") return;
       const allowedTypes = new Set(["snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"]);
       if (event.v !== 1 || !allowedTypes.has(event.type) ||
