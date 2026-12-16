@@ -9,12 +9,14 @@ export function normalizeFishList(value) {
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
         typeof fish.fish_id !== "string" || !fish.fish_id ||
         (fish.kind !== undefined && !entityKinds.has(fish.kind)) ||
+        (fish.entity_type !== undefined && !entityKinds.has(fish.entity_type)) ||
+        (fish.kind !== undefined && fish.entity_type !== undefined && fish.kind !== fish.entity_type) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
         fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
         fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0) {
       throw new TypeError("invalid_world_fish");
     }
-    return { ...fish, kind: fish.kind ?? "fish" };
+    return { ...fish, kind: fish.kind ?? fish.entity_type ?? "fish" };
   });
 }
 
