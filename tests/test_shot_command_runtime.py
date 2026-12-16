@@ -158,6 +158,13 @@ class ShotCommandRuntimeTests(unittest.TestCase):
                 self.assertEqual(response.status_code, 422)
         self.assertEqual(self.service.calls, [])
 
+    def test_command_id_must_be_a_canonical_uuid(self):
+        for command_id in ("bad", "x" * 36, "00000000-0000-0000-0000-00000000000g"):
+            with self.subTest(command_id=command_id):
+                response = self.post_shot(command_id=command_id)
+                self.assertEqual(response.status_code, 422)
+        self.assertEqual(self.service.calls, [])
+
     def test_unexpected_fields_are_rejected(self):
         response = self.post_shot(admin=True)
         self.assertEqual(response.status_code, 422)
