@@ -11,8 +11,9 @@ steps against production without explicit approval.
 - [ ] Four isolated staging process roles are provisioned from the same reviewed
       commit: web gateway, shot-command API, one world-tick worker, and one
       outbox worker.
-- [ ] A dedicated staging PostgreSQL database has migrations 001–006 applied
-      in order and the staging world seeded.
+- [ ] A dedicated staging PostgreSQL database has all ordered migrations 001–008 applied
+      in order and the staging world seeded. Verify the shot-command role's
+      account-provisioning INSERT grants from migration 008.
 - [ ] Four PostgreSQL LOGINs are verified against their intended group roles;
       no login is shared and no runtime login is elevated.
 - [ ] Three distinct Redis ACL users pass `tests/redis_acl_smoke.py`; no key
