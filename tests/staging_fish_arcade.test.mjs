@@ -18,6 +18,7 @@ import {
   projectilePoint,
   fishVisualOffset,
   fishTailSwing,
+  fishEyeOpenness,
   fishFinFlutter,
   fishVisualScale,
   fishFacingAngle,
@@ -394,6 +395,18 @@ test("adds a brief bounded camera shake only around confirmed impacts", () => {
   assert.deepEqual(impactShakeOffset(1180, 1000), { x: 0, y: 0 });
   assert.deepEqual(impactShakeOffset(900, 1000), { x: 0, y: 0 });
   assert.throws(() => impactShakeOffset(-1, 0), /invalid_impact_shake/);
+});
+
+test("gives each fish a stable, staggered natural blink", () => {
+  assert.equal(fishEyeOpenness("fish-a", 100), fishEyeOpenness("fish-a", 100));
+  const values = Array.from({ length: 240 }, (_, frame) => fishEyeOpenness("fish-a", frame));
+  assert.ok(values.every(value => value >= 0.16 && value <= 1));
+  assert.ok(values.some(value => value < 0.2));
+  assert.ok(values.some(value => value === 1));
+  const other = Array.from({ length: 240 }, (_, frame) => fishEyeOpenness("fish-b", frame));
+  assert.notDeepEqual(values, other);
+  assert.throws(() => fishEyeOpenness("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishEyeOpenness("fish-a", -1), /invalid_fish_animation/);
 });
 
 test("animates a bounded spring-like cannon recoil after each shot", () => {
