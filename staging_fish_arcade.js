@@ -206,6 +206,23 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   };
 }
 
+export function isSafeStagingEndpoints(shotEndpoint, worldSocket) {
+  try {
+    const shot = new URL(shotEndpoint);
+    const world = new URL(worldSocket);
+    const productionHost = "ethiopia-fish-game.onrender.com";
+    return shot.protocol === "https:" &&
+      world.protocol === "wss:" &&
+      shot.hostname !== productionHost &&
+      world.hostname !== productionHost &&
+      !shot.username && !shot.password && !world.username && !world.password &&
+      shot.pathname === "/api/shoot" && world.pathname === "/ws/world" &&
+      !shot.search && !shot.hash && !world.search && !world.hash;
+  } catch {
+    return false;
+  }
+}
+
 export function startStagingFishArcade({
   root = document,
   telegram = globalThis.Telegram?.WebApp,
@@ -227,8 +244,8 @@ export function startStagingFishArcade({
 
   const shotEndpoint = config.shotEndpoint || "";
   const worldSocket = config.worldSocket || "";
-  if (!shotEndpoint.startsWith("https://") || shotEndpoint.includes("STAGING_") ||
-      !worldSocket.startsWith("wss://") || worldSocket.includes("STAGING_")) {
+  if (shotEndpoint.includes("STAGING_") || worldSocket.includes("STAGING_") ||
+      !isSafeStagingEndpoints(shotEndpoint, worldSocket)) {
     status.textContent = "Staging services not configured";
     status.dataset.state = "unconfigured";
     return { close() {} };
