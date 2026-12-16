@@ -76,11 +76,19 @@ class PostgresShotServiceTests(unittest.TestCase):
         self.players.append(new_player)
         first = self.service.ensure_player_account(new_player, "new_player")
         second = self.service.ensure_player_account(new_player, "new_player")
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE coin_accounts SET balance=321 WHERE user_id=%s",
+                (new_player,),
+            )
+        third = self.service.ensure_player_account(new_player, "changed_username")
 
         self.assertEqual(first["coins"], 500)
         self.assertTrue(first["welcome_granted"])
         self.assertEqual(second["coins"], 500)
         self.assertFalse(second["welcome_granted"])
+        self.assertEqual(third["coins"], 321)
+        self.assertFalse(third["welcome_granted"])
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT username FROM players WHERE user_id=%s", (new_player,))
             self.assertEqual(cur.fetchone()[0], "new_player")
@@ -318,6 +326,24 @@ class PostgresShotServiceTests(unittest.TestCase):
 
 
 class PostgresShotValidationTests(unittest.TestCase):
+    def test_account_provisioning_rejects_invalid_identity_and_grant_before_database_access(self):
+        def unexpected_database_access():
+            raise AssertionError("Invalid onboarding input must be rejected before database access")
+
+        service = PostgresShotService(unexpected_database_access)
+        for player_id, username, grant in (
+            (0, "", 500),
+            (True, "", 500),
+            (9_223_372_036_854_775_808, "", 500),
+            (123, "x" * 65, 500),
+            (123, "", 0),
+            (123, "", -1),
+            (123, "", True),
+        ):
+            with self.subTest(player_id=player_id, username=username, grant=grant):
+                with self.assertRaises(ShotRejected):
+                    service.ensure_player_account(player_id, username, grant)
+
     def setUp(self):
         def unexpected_database_access():
             raise AssertionError("Invalid requests must be rejected before opening a database connection")
