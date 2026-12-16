@@ -65,7 +65,10 @@ class RedisWorldBroker:
         event = decode_world_event(raw_event)
         channel = self._channel(event["world_id"])
         payload = raw_event.encode("utf-8") if isinstance(raw_event, str) else raw_event
-        return int(await self.redis.publish(channel, payload))
+        async with self._lock:
+            if self._closed:
+                raise RedisBrokerError("Redis world broker is closed")
+            return int(await self.redis.publish(channel, payload))
 
     async def _pump(self, world_id: str, state: _WorldSubscription) -> None:
         channel = self._channel(world_id)
