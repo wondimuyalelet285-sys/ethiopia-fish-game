@@ -87,10 +87,20 @@ export function connectFishWorld({
 
     ws.addEventListener("open", () => {
       if (stopped || socket !== ws) return;
-      ws.send(JSON.stringify({ type: "auth", init_data: initData }));
+      try {
+        ws.send(JSON.stringify({ type: "auth", init_data: initData }));
+      } catch {
+        // A transport can close between the open event and the first send.
+        scheduleReconnect("auth_send_failed");
+        return;
+      }
       pingTimer = setInterval(() => {
-        if (ws.readyState === WebSocketImpl.OPEN) {
+        if (ws.readyState !== WebSocketImpl.OPEN) return;
+        try {
           ws.send(JSON.stringify({ type: "ping" }));
+        } catch {
+          // Do not let a transient send race escape the timer callback.
+          ws.close(1012, "ping send failed");
         }
       }, 20000);
       onStatus({ state: "authenticating" });
