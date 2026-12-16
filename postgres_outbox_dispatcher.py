@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import uuid
 from typing import Any, Callable
 
 from realtime_protocol import encode_world_event
@@ -62,12 +63,13 @@ class PostgresOutboxDispatcher:
                     )
                     UPDATE world_event_outbox AS outbox
                     SET lease_until = NOW() + (%s * INTERVAL '1 second'),
+                        lease_token = gen_random_uuid(),
                         attempts = attempts + 1
                     FROM candidates
                     WHERE outbox.outbox_id = candidates.outbox_id
                     RETURNING outbox.outbox_id, outbox.event_id, outbox.world_id,
                               outbox.sequence, outbox.event_type, outbox.payload,
-                              outbox.attempts
+                              outbox.attempts, outbox.lease_token
                     """,
                     (self.batch_size, self.lease_seconds),
                 )
@@ -81,23 +83,24 @@ class PostgresOutboxDispatcher:
                         "event_type": row[4],
                         "payload": row[5] if isinstance(row[5], dict) else json.loads(row[5]),
                         "attempts": int(row[6]),
+                        "lease_token": str(row[7]),
                     }
                     for row in rows
                 ]
 
-    def _ack(self, outbox_id: int) -> None:
+    def _ack(self, outbox_id: int, lease_token: str) -> None:
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     UPDATE world_event_outbox
-                    SET published_at = NOW(), lease_until = NULL, last_error = NULL
-                    WHERE outbox_id = %s AND published_at IS NULL
+                    SET published_at = NOW(), lease_until = NULL, lease_token = NULL, last_error = NULL
+                    WHERE outbox_id = %s AND lease_token = %s AND published_at IS NULL
                     """,
-                    (outbox_id,),
+                    (outbox_id, lease_token),
                 )
 
-    def _retry(self, outbox_id: int, attempts: int, error: Exception) -> None:
+    def _retry(self, outbox_id: int, lease_token: str, attempts: int, error: Exception) -> None:
         delay = min(300, 2 ** min(attempts, 8))
         # Store the exception class, not arbitrary exception text that might
         # contain credentials, hostnames, or connection details.
@@ -107,12 +110,12 @@ class PostgresOutboxDispatcher:
                 cur.execute(
                     """
                     UPDATE world_event_outbox
-                    SET lease_until = NULL,
+                    SET lease_until = NULL, lease_token = NULL,
                         available_at = NOW() + (%s * INTERVAL '1 second'),
                         last_error = %s
-                    WHERE outbox_id = %s AND published_at IS NULL
+                    WHERE outbox_id = %s AND lease_token = %s AND published_at IS NULL
                     """,
-                    (delay, error_name, outbox_id),
+                    (delay, error_name, outbox_id, lease_token),
                 )
 
     async def dispatch_once(self) -> dict[str, int]:
@@ -132,11 +135,11 @@ class PostgresOutboxDispatcher:
                     await result
                 else:
                     raise OutboxDispatchError("publish callback must be asynchronous")
-                await asyncio.to_thread(self._ack, row["outbox_id"])
+                await asyncio.to_thread(self._ack, row["outbox_id"], row["lease_token"])
                 published += 1
             except Exception as exc:
                 await asyncio.to_thread(
-                    self._retry, row["outbox_id"], row["attempts"], exc
+                    self._retry, row["outbox_id"], row["lease_token"], row["attempts"], exc
                 )
                 failed += 1
         return {"claimed": len(rows), "published": published, "failed": failed}
