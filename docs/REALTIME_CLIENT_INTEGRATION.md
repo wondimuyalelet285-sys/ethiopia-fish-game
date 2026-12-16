@@ -14,7 +14,9 @@ The module expects the versioned envelope emitted by `realtime_protocol.py`:
 - Incremental messages use `type: "fish_moved"`, `"fish_removed"`,
   `"fish_spawned"`, or `"shot_resolved"`.
 - Every world message includes `v: 1`, `world_id`, `sequence`, and an object
-  `payload`.
+  `payload`. The gateway decoder rejects duplicate object keys and non-standard
+  JSON constants such as NaN and Infinity, in addition to enforcing the envelope
+  shape and 64 KiB size limit.
 - Heartbeat replies use `{"type":"pong"}`.
 
 The client ignores duplicate/stale sequence numbers, applies only the next
