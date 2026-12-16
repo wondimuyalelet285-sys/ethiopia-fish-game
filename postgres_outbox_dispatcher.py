@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 from typing import Any, Callable
+from uuid import UUID
 
 from realtime_protocol import encode_world_event
 
@@ -97,7 +98,7 @@ class PostgresOutboxDispatcher:
                     for row in rows
                 ]
 
-    def _renew(self, outbox_id: int, lease_token: str) -> bool:
+    def _renew(self, outbox_id: int, lease_token: UUID) -> bool:
         """Renew a claimed row immediately before publishing it.
 
         Rows may wait in a claimed batch while earlier worlds are published.
@@ -117,7 +118,7 @@ class PostgresOutboxDispatcher:
                 )
                 return cur.fetchone() is not None
 
-    def _ack(self, outbox_id: int, lease_token: str) -> None:
+    def _ack(self, outbox_id: int, lease_token: UUID) -> None:
         with self.connect() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -129,7 +130,7 @@ class PostgresOutboxDispatcher:
                     (outbox_id, lease_token),
                 )
 
-    def _retry(self, outbox_id: int, lease_token: str, attempts: int, error: Exception) -> None:
+    def _retry(self, outbox_id: int, lease_token: UUID, attempts: int, error: Exception) -> None:
         delay = min(300, 2 ** min(attempts, 8))
         # Store the exception class, not arbitrary exception text that might
         # contain credentials, hostnames, or connection details.
