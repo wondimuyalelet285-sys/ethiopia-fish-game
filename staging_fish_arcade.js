@@ -176,6 +176,20 @@ export function fishGillPulse(fishId, frame) {
   return 0.78 + (Math.sin(frame * 0.11 + phase) + 1) * 0.11;
 }
 
+export function fishMouthOpenness(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Small, staggered mouth movements make swimming fish feel alive.
+  const phase = ((seed >>> 5) % 628) / 100;
+  return 0.12 + (Math.sin(frame * 0.085 + phase) + 1) * 0.19;
+}
+
 export function fishFinFlutter(fishId, frame, fontSize) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
@@ -648,6 +662,12 @@ export function startStagingFishArcade({
           const gillPulse = fishGillPulse(item.fish_id, frame);
           ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48 * gillPulse, -1.1, 1.1);
           ctx.stroke();
+          const mouthOpen = fishMouthOpenness(item.fish_id, frame);
+          ctx.fillStyle = item.kind === "golden_fish" ? "rgba(112,54,9,.82)" : "rgba(2,52,75,.82)";
+          ctx.beginPath();
+          ctx.ellipse(bodyLength * 0.445, bodyHeight * 0.16, bodyLength * 0.045,
+            bodyHeight * (0.035 + mouthOpen * 0.12), 0, 0, Math.PI * 2);
+          ctx.fill();
           const eyeOpen = fishEyeOpenness(item.fish_id, frame);
           const eyeRadius = Math.max(2, fontSize * 0.065);
           ctx.fillStyle = "#fff";

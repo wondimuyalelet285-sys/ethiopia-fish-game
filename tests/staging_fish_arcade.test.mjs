@@ -21,6 +21,7 @@ import {
   fishEyeOpenness,
   fishFinFlutter,
   fishGillPulse,
+  fishMouthOpenness,
   fishBodyBob,
   fishVisualScale,
   fishFacingAngle,
@@ -459,4 +460,14 @@ test("retries transient balance failures with bounded exponential backoff", () =
   for (const attempt of [0, 5, 1.5, "1"]) {
     assert.throws(() => balanceRetryDelay(attempt), /invalid_balance_retry_attempt/);
   }
+});
+
+test("animates subtle, staggered mouth movement for each fish", () => {
+  const values = Array.from({ length: 120 }, (_, frame) => fishMouthOpenness("fish-a", frame));
+  assert.ok(values.every((value) => value >= 0.12 && value <= 0.5));
+  assert.ok(new Set(values).size > 100);
+  assert.notDeepEqual(values, Array.from({ length: 120 }, (_, frame) => fishMouthOpenness("fish-b", frame)));
+  assert.equal(fishMouthOpenness("fish-a", 20), fishMouthOpenness("fish-a", 20));
+  assert.throws(() => fishMouthOpenness("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishMouthOpenness("fish-a", -1), /invalid_fish_animation/);
 });
