@@ -23,6 +23,70 @@ class PostgresShotService:
         self.connect = connect
         self.world_id = world_id
 
+    def ensure_player_account(
+        self, player_id: int, username: str = "", welcome_coins: int = 500
+    ) -> dict[str, Any]:
+        """Create a verified Telegram player and one welcome grant atomically.
+
+        The unique player/account keys make concurrent first logins safe:
+        only the transaction that inserts coin_accounts posts the welcome
+        ledger entry. Existing accounts are never granted coins again.
+        """
+        if type(player_id) is not int or not 1 <= player_id <= 9_223_372_036_854_775_807:
+            raise ShotRejected("player_id must be a positive PostgreSQL BIGINT")
+        if not isinstance(username, str) or len(username) > 64:
+            raise ShotRejected("username must be a string of at most 64 characters")
+        if type(welcome_coins) is not int or not 1 <= welcome_coins <= 1_000_000_000:
+            raise ShotRejected("welcome_coins must be a positive bounded integer")
+
+        with self.connect() as conn:
+            with conn.cursor() as cur:
+                # Identity comes only from the already-verified Telegram initData.
+                cur.execute(
+                    """
+                    INSERT INTO players(user_id, username)
+                    VALUES (%s, %s)
+                    ON CONFLICT (user_id) DO NOTHING
+                    """,
+                    (player_id, username),
+                )
+                cur.execute(
+                    """
+                    INSERT INTO coin_accounts(user_id, balance)
+                    VALUES (%s, %s)
+                    ON CONFLICT (user_id) DO NOTHING
+                    RETURNING balance
+                    """,
+                    (player_id, welcome_coins),
+                )
+                created_account = cur.fetchone()
+                if created_account is not None:
+                    cur.execute(
+                        """
+                        INSERT INTO coin_ledger(user_id, delta, balance_after, reason)
+                        VALUES (%s, %s, %s, 'welcome_grant')
+                        """,
+                        (player_id, welcome_coins, welcome_coins),
+                    )
+                cur.execute(
+                    """
+                    SELECT a.balance, p.banned
+                    FROM coin_accounts AS a
+                    JOIN players AS p ON p.user_id = a.user_id
+                    WHERE a.user_id=%s
+                    """,
+                    (player_id,),
+                )
+                account = cur.fetchone()
+                if account is None:
+                    raise RuntimeError("player account provisioning did not create an account")
+                return {
+                    "ok": True,
+                    "coins": int(account[0]),
+                    "banned": bool(account[1]),
+                    "welcome_granted": created_account is not None,
+                }
+
     def get_balance(self, player_id: int) -> dict[str, Any]:
         """Return the authenticated player's virtual-coin balance without mutation."""
         if type(player_id) is not int or not 1 <= player_id <= 9_223_372_036_854_775_807:
