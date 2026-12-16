@@ -53,8 +53,8 @@ ROLES = {
     },
     "fish_shot_runtime": {
         "allow": {
-            "players": ("SELECT",),
-            "coin_accounts": ("SELECT", "UPDATE"),
+            "players": ("SELECT", "INSERT"),
+            "coin_accounts": ("SELECT", "INSERT", "UPDATE"),
             "game_worlds": ("SELECT", "UPDATE"),
             "world_fish": ("SELECT", "DELETE"),
             "shot_commands": ("SELECT", "INSERT", "UPDATE"),
@@ -62,8 +62,8 @@ ROLES = {
             "world_event_outbox": ("INSERT",),
         },
         "deny": {
-            "players": ("INSERT", "UPDATE", "DELETE"),
-            "coin_accounts": ("INSERT", "DELETE"),
+            "players": ("UPDATE", "DELETE"),
+            "coin_accounts": ("DELETE",),
             "coin_ledger": ("UPDATE", "DELETE", "TRUNCATE"),
             "world_fish": ("INSERT", "UPDATE"),
             "shot_commands": ("DELETE",),
