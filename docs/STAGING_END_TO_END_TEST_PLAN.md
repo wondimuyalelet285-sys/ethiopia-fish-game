@@ -16,8 +16,10 @@ steps against production without explicit approval.
       account-provisioning INSERT grants from migration 008.
 - [ ] Four PostgreSQL LOGINs are verified against their intended group roles;
       no login is shared and no runtime login is elevated.
-- [ ] Three distinct Redis ACL users pass `tests/redis_acl_smoke.py`; no key
-      permissions are granted and channel restrictions are verified.
+- [ ] The two dedicated Redis ACL users (`fish_web` and `fish_outbox`) pass
+      `tests/redis_acl_smoke.py`; no key permissions are granted and channel
+      restrictions are verified. The world-tick and shot-command processes do
+      not receive Redis credentials.
 - [ ] All URLs use TLS. Every process has only its own role-scoped credentials.
 - [ ] `FISH_GAME_ENV=staging`; the exact HTTPS staging origin is used for both
       `STAGING_PUBLIC_ORIGIN` and `ALLOWED_ORIGINS`.
@@ -126,8 +128,9 @@ restore the service.
       outage; uncommitted events are never published.
 - [ ] Outbox retry/lease behavior recovers after worker restart without losing
       or double-applying a shot result.
-- [ ] Redis ACL checks still deny Web publish, Tick subscribe/publish, Outbox
-      subscribe, and all key GET/SET operations.
+- [ ] Redis ACL checks still deny Web publish and Outbox subscribe, and deny
+      all key GET/SET operations. The world-tick and shot-command processes
+      have no Redis connection or credentials.
 - [ ] PostgreSQL or Redis connection loss is surfaced as a bounded unhealthy
       service state and recovers after dependencies return.
 
