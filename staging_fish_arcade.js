@@ -71,6 +71,27 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+export function fishFacingAngle(vx, vy) {
+  if (![vx, vy].every(Number.isFinite) || (vx === 0 && vy === 0)) {
+    throw new TypeError("invalid_fish_direction");
+  }
+  return Math.atan2(vy, vx);
+}
+
+export function fishRenderPositions(x, y, margin, width, height) {
+  if (![x, y, margin, width, height].every(Number.isFinite) ||
+      margin < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_fish_render_position");
+  }
+  const xs = [x];
+  const ys = [y];
+  if (x < margin) xs.push(x + width);
+  else if (x > width - margin) xs.push(x - width);
+  if (y < margin) ys.push(y + height);
+  else if (y > height - margin) ys.push(y - height);
+  return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -177,38 +198,43 @@ export function startStagingFishArcade({
       const y = item.y * height + fishVisualOffset(item.fish_id, frame);
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2));
-      ctx.save();
-      ctx.translate(x, y);
-      if (item.vx < 0) ctx.scale(-1, 1);
-      if (item.kind === "golden_fish") {
-        ctx.shadowColor = "#ffd166";
-        ctx.shadowBlur = 22;
-      } else {
-        ctx.shadowColor = "rgba(0,0,0,.35)";
-        ctx.shadowBlur = 8;
-      }
-      if (appearance.isHazard) {
-        ctx.strokeStyle = "rgba(255,112,112,.72)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, fontSize * 0.58, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.font = `${fontSize}px system-ui`;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(appearance.emoji, 0, 0);
-      ctx.restore();
-      if (!appearance.isHazard) {
-        const labelWidth = item.kind === "golden_fish" ? 66 : 48;
-        ctx.fillStyle = item.kind === "golden_fish" ? "rgba(103,66,5,.88)" : "rgba(2,27,48,.72)";
-        ctx.beginPath();
-        ctx.roundRect(x - labelWidth / 2, y + fontSize * 0.48, labelWidth, 20, 9);
-        ctx.fill();
-        ctx.font = "bold 12px system-ui";
+      const margin = fontSize * 0.7;
+      const positions = fishRenderPositions(x, y, margin, width, height);
+      const angle = fishFacingAngle(item.vx, item.vy);
+      for (const point of positions) {
+        ctx.save();
+        ctx.translate(point.x, point.y);
+        ctx.rotate(angle);
+        if (item.kind === "golden_fish") {
+          ctx.shadowColor = "#ffd166";
+          ctx.shadowBlur = 22;
+        } else {
+          ctx.shadowColor = "rgba(0,0,0,.35)";
+          ctx.shadowBlur = 8;
+        }
+        if (appearance.isHazard) {
+          ctx.strokeStyle = "rgba(255,112,112,.72)";
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(0, 0, fontSize * 0.58, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.font = `${fontSize}px system-ui`;
         ctx.textAlign = "center";
-        ctx.fillStyle = item.kind === "golden_fish" ? "#ffe08a" : "#fff4c7";
-        ctx.fillText(item.kind === "golden_fish" ? `★ +${item.reward}` : `+${item.reward}`, x, y + fontSize * 0.48 + 14);
+        ctx.textBaseline = "middle";
+        ctx.fillText(appearance.emoji, 0, 0);
+        ctx.restore();
+        if (!appearance.isHazard) {
+          const labelWidth = item.kind === "golden_fish" ? 66 : 48;
+          ctx.fillStyle = item.kind === "golden_fish" ? "rgba(103,66,5,.88)" : "rgba(2,27,48,.72)";
+          ctx.beginPath();
+          ctx.roundRect(point.x - labelWidth / 2, point.y + fontSize * 0.48, labelWidth, 20, 9);
+          ctx.fill();
+          ctx.font = "bold 12px system-ui";
+          ctx.textAlign = "center";
+          ctx.fillStyle = item.kind === "golden_fish" ? "#ffe08a" : "#fff4c7";
+          ctx.fillText(item.kind === "golden_fish" ? `★ +${item.reward}` : `+${item.reward}`, point.x, point.y + fontSize * 0.48 + 14);
+        }
       }
     }
     const cannon = { x: width / 2, y: height - 28 };
