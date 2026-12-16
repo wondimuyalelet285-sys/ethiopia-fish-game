@@ -141,12 +141,17 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
             with conn.cursor() as cur:
                 for role in ROLES:
                     cur.execute(
-                        "SELECT rolcanlogin, rolsuper FROM pg_roles WHERE rolname = %s",
+                        """
+                        SELECT rolcanlogin, rolsuper, rolcreatedb,
+                               rolcreaterole, rolreplication, rolbypassrls
+                        FROM pg_roles WHERE rolname = %s
+                        """
+                        ,
                         (role,),
                     )
                     row = cur.fetchone()
                     self.assertIsNotNone(row, f"missing role {role}")
-                    self.assertEqual(row, (False, False), role)
+                    self.assertEqual(row, (False, False, False, False, False, False), role)
 
     def test_no_runtime_role_can_truncate_runtime_tables(self):
         tables = (
