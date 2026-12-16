@@ -22,7 +22,7 @@ from scripts.validate_sqlite_migration_source import (
 INSERT_BATCH_SIZE = 1000
 
 
-def import_rows(source_rows, target_cursor, *, batch_size: int = INSERT_BATCH_SIZE) -> int:
+def import_rows(source_rows, target_cursor, *, batch_size: int = INSERT_BATCH_SIZE) -> tuple[int, int]:
     """Insert source players, exact cached balances, and opening audit entries."""
     if batch_size < 1:
         raise ValueError("batch_size must be positive")
