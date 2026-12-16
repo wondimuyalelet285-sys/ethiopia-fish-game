@@ -79,12 +79,14 @@ class StagingFrontendBuildTests(unittest.TestCase):
             self.assertEqual(result, output)
             self.assertEqual(
                 {path.name for path in output.iterdir()},
-                {"staging-fish-arcade.html", "staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"},
+                {"index.html", "staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"},
             )
-            page = (output / "staging-fish-arcade.html").read_text(encoding="utf-8")
+            page = (output / "index.html").read_text(encoding="utf-8")
             self.assertIn(VALID_ENV["STAGING_SHOT_API_URL"], page)
             self.assertIn(VALID_ENV["STAGING_GATEWAY_WSS_URL"], page)
             self.assertNotIn("STAGING_", page)
+            self.assertIn('./staging_fish_arcade.js', page)
+            self.assertFalse((output / "staging-fish-arcade.html").exists())
             self.assertFalse((output / "main.py").exists())
 
     def test_rejects_missing_or_duplicated_placeholders(self):
