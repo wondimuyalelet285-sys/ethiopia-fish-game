@@ -91,6 +91,10 @@ const entityEmoji = Object.freeze({
   bomb: "💣",
 });
 
+export function shouldRenderFrame(hidden, closed) {
+  return hidden !== true && closed !== true;
+}
+
 export function entityAppearance(kind) {
   if (!entityKinds.has(kind)) throw new TypeError("invalid_entity_type");
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
@@ -366,7 +370,10 @@ export function startStagingFishArcade({
   globalThis.addEventListener?.("resize", resize);
 
   const render = () => {
-    if (closed) return;
+    if (!shouldRenderFrame(root.hidden, closed)) {
+      frameHandle = null;
+      return;
+    }
     ctx.clearRect(0, 0, width, height);
     const sky = ctx.createLinearGradient(0, 0, 0, height);
     sky.addColorStop(0, "#087ca7");
@@ -805,7 +812,16 @@ export function startStagingFishArcade({
   };
   canvas.addEventListener("pointerup", fireAt);
   fireButton?.addEventListener("click", fireFromButton);
-  frameHandle = requestFrame(render);
+  const handleVisibilityChange = () => {
+    if (root.hidden === true) {
+      if (frameHandle !== null) cancelFrame?.(frameHandle);
+      frameHandle = null;
+      return;
+    }
+    if (!closed && frameHandle === null) frameHandle = requestFrame(render);
+  };
+  root.addEventListener?.("visibilitychange", handleVisibilityChange);
+  if (root.hidden !== true) frameHandle = requestFrame(render);
 
   return {
     close() {
@@ -816,6 +832,7 @@ export function startStagingFishArcade({
       connection.close();
       if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
+      root.removeEventListener?.("visibilitychange", handleVisibilityChange);
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
       amountInput.removeEventListener("input", updateAmount);
