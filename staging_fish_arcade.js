@@ -146,6 +146,16 @@ export function worldEventErrorMessage(accountRestricted) {
   return accountRestricted ? null : "A world update could not be applied.";
 }
 
+export function balanceErrorMessage(error) {
+  if (error?.code === "telegram_auth_required") {
+    return "Please reopen the game inside Telegram.";
+  }
+  if (error?.code === "player_account_not_initialized") {
+    return "Your game account has not been created yet. Please contact the game administrator.";
+  }
+  return "Balance is temporarily unavailable. Retrying…";
+}
+
 export function shotErrorMessage(error) {
   if (error?.code === "player_banned") {
     return "This player account is restricted. Shooting is disabled.";
@@ -415,10 +425,9 @@ export function startStagingFishArcade({
       }
     } catch (error) {
       if (closed) return;
-      message.textContent = error?.code === "telegram_auth_required"
-        ? "Please reopen the game inside Telegram."
-        : "Balance is temporarily unavailable. Retrying…";
-      if (error?.code !== "telegram_auth_required" && balanceRetryAttempt < 4) {
+      message.textContent = balanceErrorMessage(error);
+      if (error?.code !== "telegram_auth_required" &&
+          error?.code !== "player_account_not_initialized" && balanceRetryAttempt < 4) {
         balanceRetryAttempt += 1;
         balanceRetryTimer = globalThis.setTimeout(loadBalance, balanceRetryDelay(balanceRetryAttempt));
       }
