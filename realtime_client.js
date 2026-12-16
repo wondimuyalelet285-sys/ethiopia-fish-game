@@ -185,7 +185,15 @@ export function connectFishWorld({
         if (handshakeTimer !== null) clearTimeout(handshakeTimer);
         handshakeTimer = null;
         retryCount = 0;
-        onSnapshot(event);
+        try {
+          if (onSnapshot(event) === false) {
+            ws.close(1002, "invalid world snapshot");
+            return;
+          }
+        } catch {
+          ws.close(1002, "invalid world snapshot");
+          return;
+        }
         onStatus({ state: "connected", worldId: event.world_id, sequence: lastSequence });
         return;
       }
