@@ -24,6 +24,7 @@ import {
   fishDisplayPosition,
   fishRenderPositions,
   shouldRenderFrame,
+  ambientBubblePosition,
 } from "../staging_fish_arcade.js";
 
 
@@ -358,6 +359,19 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
 
+
+test("animates bounded rising ambient bubbles without changing game state", () => {
+  const first = ambientBubblePosition(3, 120, 360, 640);
+  assert.deepEqual(first, ambientBubblePosition(3, 120, 360, 640));
+  assert.notDeepEqual(first, ambientBubblePosition(3, 180, 360, 640));
+  assert.ok(first.x >= 0 && first.x < 360);
+  assert.ok(first.y >= -14 && first.y <= 654);
+  assert.ok(first.radius >= 1.5 && first.radius <= 3.3);
+  assert.throws(() => ambientBubblePosition(-1, 0, 360, 640), /invalid_ambient_bubble/);
+  assert.throws(() => ambientBubblePosition(18, 0, 360, 640), /invalid_ambient_bubble/);
+  assert.throws(() => ambientBubblePosition(0, -1, 360, 640), /invalid_ambient_bubble/);
+  assert.throws(() => ambientBubblePosition(0, 0, 0, 640), /invalid_ambient_bubble/);
+});
 
 test("adds a brief bounded camera shake only around confirmed impacts", () => {
   const atImpact = impactShakeOffset(1000, 1000);
