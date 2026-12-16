@@ -104,6 +104,47 @@ test("sequence gap reconnects and fetches fresh Telegram initData", async () => 
   client.close();
 });
 
+test("preserves the applied sequence across reconnect and resumes after a fresh snapshot", async () => {
+  resetSockets();
+  const received = [];
+  let authCalls = 0;
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => `fresh-${++authCalls}`,
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 2,
+    onSnapshot: (event) => received.push(["snapshot", event.sequence]),
+    onEvent: (event) => received.push([event.type, event.sequence]),
+  });
+
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  first.message(envelope(40));
+  first.close(1006, "network lost");
+  await wait(10);
+
+  assert.equal(FakeWebSocket.instances.length, 2);
+  const second = FakeWebSocket.instances[1];
+  second.open();
+  // A fresh snapshot at the last applied sequence is valid and must not
+  // cause already-applied events to be replayed.
+  second.message(envelope(40));
+  second.message(envelope(40, "fish_moved"));
+  second.message(envelope(41, "fish_moved"));
+
+  assert.deepEqual(received, [
+    ["snapshot", 40],
+    ["snapshot", 40],
+    ["fish_moved", 41],
+  ]);
+  assert.equal(authCalls, 2);
+  client.close();
+});
+
 test("close cancels reconnect and prevents later connection attempts", async () => {
   resetSockets();
   const client = connectFishWorld({
