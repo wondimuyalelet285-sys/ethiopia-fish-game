@@ -172,12 +172,7 @@ def create_shot_command_app(
             raise HTTPException(status_code=403, detail="origin_not_allowed")
         if not init_data or len(init_data) > 16_384:
             raise HTTPException(status_code=401, detail="telegram_auth_required")
-        try:
-            user = await asyncio.wait_for(
-                asyncio.to_thread(verify_init_data, init_data), timeout=5
-            )
-        except Exception:
-            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        user = await verify_request(init_data)
         player_id = user.get("id") if isinstance(user, dict) else None
         if type(player_id) is not int or player_id <= 0:
             raise HTTPException(status_code=401, detail="telegram_auth_invalid")
