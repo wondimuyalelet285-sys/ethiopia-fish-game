@@ -26,7 +26,7 @@ def _validate_postgres_url(database_url: str) -> None:
         raise StagingAdapterConfigurationError("invalid staging PostgreSQL URL") from None
     if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
         raise StagingAdapterConfigurationError("staging PostgreSQL URL must use postgres:// or postgresql://")
-    if parsed.hostname.lower() == "ethiopia-fish-game.onrender.com":
+    if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as a database host")
     if len(ssl_modes) != 1 or ssl_modes[0] not in ("require", "verify-ca", "verify-full"):
         raise StagingAdapterConfigurationError("PostgreSQL TLS sslmode=require, verify-ca, or verify-full is required")
@@ -41,7 +41,7 @@ def _validate_redis_url(redis_url: str) -> None:
         raise StagingAdapterConfigurationError("invalid staging Redis URL") from None
     if parsed.scheme != "rediss" or not parsed.hostname:
         raise StagingAdapterConfigurationError("staging Redis URL must use rediss:// with TLS")
-    if parsed.hostname.lower() == "ethiopia-fish-game.onrender.com":
+    if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as Redis host")
     if not parsed.username or parsed.username.lower() == "default" or not parsed.password:
         raise StagingAdapterConfigurationError("Redis must use a dedicated ACL username and password")
