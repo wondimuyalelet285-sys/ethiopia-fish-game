@@ -25,6 +25,7 @@ class OutboxPublishTimeoutTests(unittest.IsolatedAsyncioTestCase):
             "lease_token": "lease-17",
         }
         dispatcher._claim = lambda: [row]
+        dispatcher._renew = lambda outbox_id, lease_token: True
         acknowledged = []
         retried = []
 
