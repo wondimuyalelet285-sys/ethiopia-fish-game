@@ -125,6 +125,22 @@ export function fishTailSwing(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * fontSize * amplitude;
 }
 
+export function fishFinFlutter(fishId, frame, fontSize) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(fontSize) || fontSize <= 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A small independent fin beat adds life without affecting movement or hitboxes.
+  const frequency = 0.19 + (seed % 7) * 0.012;
+  const phase = ((seed >>> 3) % 628) / 100;
+  return Math.sin(frame * frequency + phase) * fontSize * 0.075;
+}
+
 export function fishVisualScale(fishId) {
   if (typeof fishId !== "string" || !fishId) {
     throw new TypeError("invalid_fish_animation");
@@ -490,6 +506,14 @@ export function startStagingFishArcade({
           ctx.moveTo(-bodyLength * 0.05, bodyHeight * 0.78);
           ctx.lineTo(bodyLength * 0.18, bodyHeight * 1.18);
           ctx.lineTo(bodyLength * 0.3, bodyHeight * 0.62);
+          ctx.closePath();
+          ctx.fill();
+          // A pectoral fin flutters independently from the tail.
+          const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize);
+          ctx.fillStyle = item.kind === "golden_fish" ? "#e9a12a" : "#168eae";
+          ctx.beginPath();
+          ctx.moveTo(bodyLength * 0.02, bodyHeight * 0.12);
+          ctx.quadraticCurveTo(bodyLength * 0.25, bodyHeight * (0.62 + finFlutter / fontSize), bodyLength * 0.36, bodyHeight * 0.18);
           ctx.closePath();
           ctx.fill();
           // Gill, eye and a small highlight make the sprite readable at phone size.
