@@ -31,6 +31,7 @@ def import_rows(source_rows, target_cursor, *, batch_size: int = INSERT_BATCH_SI
     account_batch = []
     ledger_batch = []
     imported = 0
+    positive_openings = 0
 
     def flush():
         nonlocal player_batch, account_batch, ledger_batch
@@ -60,11 +61,12 @@ def import_rows(source_rows, target_cursor, *, batch_size: int = INSERT_BATCH_SI
         account_batch.append((user_id, coins))
         if coins > 0:
             ledger_batch.append((user_id, coins, coins))
+            positive_openings += 1
         imported += 1
         if len(player_batch) >= batch_size:
             flush()
     flush()
-    return imported
+    return imported, positive_openings
 
 
 def import_sqlite_to_postgres(sqlite_path: str | Path, database_url: str) -> dict[str, Any]:
@@ -101,15 +103,14 @@ def import_sqlite_to_postgres(sqlite_path: str | Path, database_url: str) -> dic
                             raise RuntimeError(
                                 "Staging import target must have empty players, coin_accounts, and coin_ledger tables"
                             )
-                        imported = import_rows(source_rows, cursor)
+                        imported, positive_openings = import_rows(source_rows, cursor)
                         if imported != summary["player_count"]:
                             raise RuntimeError("Source player count changed during import")
                 return {
                     "ok": True,
                     "players_imported": imported,
-                    "positive_balance_opening_entries": summary["player_count"]
-                    - summary["min_virtual_coins"] * 0 if False else None,
-                    "migration_writes_performed": imported > 0,
+                    "positive_balance_opening_entries": positive_openings,
+                    "migration_writes_performed": imported,
                 }
     except (sqlite3.Error, psycopg.Error) as exc:
         raise RuntimeError(
