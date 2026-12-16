@@ -96,6 +96,25 @@ test("rejects malformed spawn and batch removal events", () => {
   }), /invalid_world_fish/);
 });
 
+test("rejects an over-cap spawn atomically without mutating the current world", () => {
+  const fish = new Map();
+  for (let i = 0; i < 5000; i += 1) {
+    fish.set(`existing-${i}`, { fish_id: `existing-${i}` });
+  }
+  const before = [...fish.entries()];
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_spawned",
+    payload: {
+      entities: [{
+        fish_id: "one-too-many", kind: "fish", x: 0.5, y: 0.5,
+        vx: 0, vy: 0, radius: 0.05, reward: 1,
+      }],
+    },
+  }), /world_population_limit_exceeded/);
+  assert.equal(fish.size, 5000);
+  assert.deepEqual([...fish.entries()], before);
+});
+
 test("clamps the shot slider to the supported virtual coin range", () => {
   assert.equal(clampShotAmount("0"), 1);
   assert.equal(clampShotAmount("50"), 50);
