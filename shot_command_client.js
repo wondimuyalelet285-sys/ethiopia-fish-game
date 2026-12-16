@@ -61,7 +61,44 @@ export function createShotCommandClient({
     throw new TypeError("createCommandId must be a function");
   }
 
+  const balanceUrl = new URL(url);
+  balanceUrl.pathname = "/api/balance";
+
   return Object.freeze({
+    async getBalance() {
+      const initData = await getInitData();
+      if (typeof initData !== "string" || !initData) {
+        throw new ShotCommandClientError("telegram_auth_required", 401);
+      }
+      let response;
+      try {
+        response = await fetchImpl(balanceUrl.href, {
+          method: "GET",
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store",
+          redirect: "error",
+          headers: { "X-Telegram-Init-Data": initData },
+        });
+      } catch {
+        throw new ShotCommandClientError("balance_service_unreachable");
+      }
+      let result;
+      try {
+        result = await response.json();
+      } catch {
+        throw new ShotCommandClientError("invalid_balance_service_response", response.status);
+      }
+      if (!response.ok) {
+        const code = typeof result?.detail === "string" ? result.detail : "balance_request_failed";
+        throw new ShotCommandClientError(code, response.status);
+      }
+      if (result?.ok !== true || !Number.isSafeInteger(result.coins) || result.coins < 0 ||
+          typeof result.banned !== "boolean") {
+        throw new ShotCommandClientError("invalid_balance_service_response", response.status);
+      }
+      return result;
+    },
     async fire({ x, y, amount }) {
       validateShot({ x, y, amount });
       // Ask Telegram for the current initData for every shot; never cache it.
