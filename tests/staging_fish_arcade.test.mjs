@@ -266,7 +266,7 @@ test("rejects malformed spawn and batch removal events", () => {
   const fish = new Map();
   assert.throws(() => applyWorldEvent(fish, {
     type: "fish_spawned", payload: { entities: [{ fish_id: "bad" }] },
-  }), /invalid_world_event/);
+  }), /invalid_world_fish/);
   assert.throws(() => applyWorldEvent(fish, {
     type: "fish_removed", payload: { fish_ids: ["valid", 42] },
   }), /invalid_world_event/);
