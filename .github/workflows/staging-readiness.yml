@@ -28,6 +28,8 @@ on:
       - "tests/test_realtime_gateway.py"
       - "tests/realtime_client.test.mjs"
       - ".github/workflows/staging-readiness.yml"
+      - "scripts/validate_sqlite_migration_source.py"
+      - "tests/test_sqlite_migration_preflight.py"
       - "scripts/build_staging_frontend.py"
       - "tests/test_staging_frontend_build.py"
       - "staging_preflight.py"
@@ -147,7 +149,9 @@ jobs:
           node-version: "20"
       - name: Compile prototype Python modules
         run: |
-          python -m compileall -q scripts/build_staging_frontend.py tests/test_staging_frontend_build.py tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py shot_command_runtime.py
+          python -m compileall -q scripts/build_staging_frontend.py tests/test_staging_frontend_build.py scripts/validate_sqlite_migration_source.py tests/test_sqlite_migration_preflight.py tests/redis_acl_smoke.py tests/test_redis_acl_smoke.py main.py postgres_shot_service.py postgres_world_service.py postgres_outbox_dispatcher.py postgres_outbox_worker.py realtime_protocol.py realtime_fanout.py redis_world_broker.py realtime_gateway.py staging_preflight.py staging_app.py staging_telegram_auth.py staging_adapters.py staging_runtime.py staging_launcher.py shot_command_runtime.py
+      - name: Run read-only SQLite migration preflight tests
+        run: python -m unittest discover -s tests -p "test_sqlite_migration_preflight.py" -v
       - name: Run staging frontend package safety tests
         run: python -m unittest discover -s tests -p "test_staging_frontend_build.py" -v
       - name: Run staging environment preflight tests
