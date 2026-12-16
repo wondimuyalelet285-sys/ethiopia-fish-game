@@ -143,10 +143,43 @@ test("applies authoritative movement ticks to local interpolation", () => {
   assert.ok(Math.abs(fish.get("fish-1").y - 0.1) < 1e-9);
 });
 
-test("removes fish only when a server event names the fish", () => {
+test("applies only valid authoritative shot resolutions", () => {
   const fish = new Map([["fish-1", { fish_id: "fish-1" }]]);
-  applyWorldEvent(fish, { type: "shot_resolved", payload: { fish_id: "fish-1" } });
+  applyWorldEvent(fish, {
+    type: "shot_resolved",
+    payload: { hit: true, amount: 5, reward: 10, entity_type: "fish", fish_id: "fish-1" },
+  });
   assert.equal(fish.size, 0);
+
+  applyWorldEvent(fish, {
+    type: "shot_resolved",
+    payload: { hit: false, amount: 1, reward: 0, entity_type: null, fish_id: null },
+  });
+  assert.equal(fish.size, 0);
+});
+
+test("rejects malformed shot resolutions without mutating the world", () => {
+  const fish = new Map([["fish-1", { fish_id: "fish-1" }]]);
+  const invalidPayloads = [
+    { hit: true, amount: 5, reward: 10, entity_type: "fish", fish_id: null },
+    { hit: true, amount: 51, reward: 10, entity_type: "fish", fish_id: "fish-1" },
+    { hit: true, amount: 5, reward: 80, entity_type: "fish", fish_id: "fish-1" },
+    { hit: true, amount: 5, reward: 1, entity_type: "bomb", fish_id: "fish-1" },
+    { hit: false, amount: 1, reward: 0, entity_type: "fish", fish_id: null },
+    { hit: false, amount: 1, reward: 1, entity_type: null, fish_id: null },
+    { hit: "yes", amount: 1, reward: 0, entity_type: null, fish_id: null },
+  ];
+  for (const payload of invalidPayloads) {
+    assert.throws(() => applyWorldEvent(fish, { type: "shot_resolved", payload }), /invalid_world_event/);
+    assert.deepEqual([...fish.keys()], ["fish-1"]);
+  }
+});
+
+test("rejects unsupported world event types", () => {
+  assert.throws(
+    () => applyWorldEvent(new Map(), { type: "unknown", payload: {} }),
+    /unsupported_world_event/,
+  );
 });
 
 test("applies authoritative batch fish removals and new spawns", () => {
