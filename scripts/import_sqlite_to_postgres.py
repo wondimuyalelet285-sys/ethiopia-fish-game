@@ -129,12 +129,12 @@ def main() -> int:
     args = parser.parse_args()
     database_url = os.environ.get(args.database_url_env)
     if not database_url:
-        parser.exit(2, f"Missing required environment variable: {args.database_url_env}\\n")
+        parser.exit(2, f"Missing required environment variable: {args.database_url_env}\n")
 
     try:
         report = import_sqlite_to_postgres(args.sqlite_path, database_url)
     except (PreflightError, RuntimeError) as exc:
-        parser.exit(2, f"Import failed: {exc}\\n")
+        parser.exit(2, f"Import failed: {exc}\n")
     print(json.dumps(report, indent=2, sort_keys=True))
     return 0
 
