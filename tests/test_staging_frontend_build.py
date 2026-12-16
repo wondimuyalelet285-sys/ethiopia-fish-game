@@ -68,7 +68,9 @@ class StagingFrontendBuildTests(unittest.TestCase):
             root.mkdir()
             (root / "staging-fish-arcade.html").write_text(
                 '<div data-shot-endpoint="https://STAGING_SHOT_API_HOST/api/shoot" '
-                'data-world-socket="wss://STAGING_GATEWAY_HOST/ws/world"></div>',
+                'data-world-socket="wss://STAGING_GATEWAY_HOST/ws/world"></div>'
+                '<script type="module">import { startStagingFishArcade } from "./staging_fish_arcade.js"; '
+                'startStagingFishArcade();</script>',
                 encoding="utf-8",
             )
             for name in ("staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"):
