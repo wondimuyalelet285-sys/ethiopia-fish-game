@@ -87,7 +87,7 @@ def create_shot_command_app(
         CORSMiddleware,
         allow_origins=sorted(origins),
         allow_credentials=False,
-        allow_methods=["POST"],
+        allow_methods=["GET", "POST"],
         allow_headers=["content-type", "x-telegram-init-data"],
         max_age=300,
     )
@@ -95,6 +95,41 @@ def create_shot_command_app(
     @app.get("/healthz")
     async def healthz():
         return {"ok": True, "environment": "staging", "role": "shot-command"}
+
+    @app.get("/api/balance")
+    async def balance(
+        request: Request,
+        init_data: str = Header(default="", alias="X-Telegram-Init-Data"),
+    ):
+        origin = request.headers.get("origin", "")
+        if origin not in origins:
+            raise HTTPException(status_code=403, detail="origin_not_allowed")
+        if not init_data or len(init_data) > 16_384:
+            raise HTTPException(status_code=401, detail="telegram_auth_required")
+        try:
+            user = await asyncio.wait_for(
+                asyncio.to_thread(verify_init_data, init_data), timeout=5
+            )
+        except Exception:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        player_id = user.get("id") if isinstance(user, dict) else None
+        if type(player_id) is not int or player_id <= 0:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid")
+        try:
+            await asyncio.wait_for(slots.acquire(), timeout=0.25)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=429, detail="shot_service_busy") from None
+        try:
+            try:
+                result = await asyncio.to_thread(service.get_balance, player_id)
+            except ShotRejected:
+                raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+            except Exception as exc:
+                logger.error("Balance lookup failed: %s", type(exc).__name__)
+                raise HTTPException(status_code=503, detail="balance_service_unavailable") from None
+            return result
+        finally:
+            slots.release()
 
     @app.post("/api/shoot")
     async def shoot(
