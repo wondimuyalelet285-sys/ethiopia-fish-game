@@ -51,7 +51,7 @@ production changes, a merge, or a Render deployment.
 
 ## 3. Prepare Redis ACL users
 
-- [ ] Create separate non-default ACL users for web, world tick, and outbox.
+- [ ] Create separate non-default ACL users for web and outbox only; world tick uses PostgreSQL only.
 - [ ] Start from deny-all; grant only the exact commands and channel pattern in
       `docs/STAGING_LAUNCHER.md`.
 - [ ] Deny key reads and writes for all three users.
@@ -65,8 +65,7 @@ production changes, a merge, or a Render deployment.
 ## 4. Configure each process
 
 - [ ] Web gateway receives only `WEB_DATABASE_URL` and `WEB_REDIS_URL`.
-- [ ] World tick receives only `WORLD_TICK_DATABASE_URL` and
-      `WORLD_TICK_REDIS_URL`.
+- [ ] World tick receives only `WORLD_TICK_DATABASE_URL`; it does not need Redis.
 - [ ] Outbox worker receives only `OUTBOX_WORKER_DATABASE_URL` and
       `OUTBOX_WORKER_REDIS_URL`.
 - [ ] Shot-command API receives only `SHOT_COMMAND_DATABASE_URL`, the staging
