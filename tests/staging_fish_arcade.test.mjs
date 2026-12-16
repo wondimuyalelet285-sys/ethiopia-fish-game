@@ -272,7 +272,7 @@ test("rejects malformed spawn and batch removal events", () => {
   }), /invalid_world_event/);
   assert.throws(() => applyWorldEvent(fish, {
     type: "fish_spawned", payload: { entities: new Array(5001).fill({}) },
-  }), /invalid_world_fish/);
+  }), /invalid_world_event/);
 });
 
 test("rejects an over-cap spawn atomically without mutating the current world", () => {
