@@ -6,6 +6,8 @@ This launcher is not imported by the live Render application.
 from __future__ import annotations
 
 import argparse
+import asyncio
+import inspect
 import os
 from typing import Any
 
@@ -26,6 +28,20 @@ from realtime_gateway import MAX_AUTH_MESSAGE_BYTES
 
 
 PROCESS_ROLES = tuple(ROLE_DATABASE_SETTINGS)
+
+
+def _close_broker_resource(broker: Any) -> None:
+    close = getattr(broker, "aclose", None) or getattr(broker, "close", None)
+    if not callable(close):
+        return
+    result = close()
+    if inspect.isawaitable(result):
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            asyncio.run(result)
+        else:
+            loop.create_task(result)
 
 
 def create_app(
@@ -98,9 +114,7 @@ def create_app(
         close_pool = getattr(pool, "close", None)
         if callable(close_pool):
             close_pool()
-        close_broker = getattr(broker, "close", None)
-        if callable(close_broker):
-            close_broker()
+        _close_broker_resource(broker)
         raise
 
 
