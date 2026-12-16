@@ -20,7 +20,7 @@ from staging_app import create_staging_app
 def create_staging_runtime_app(
     *,
     pool: Any,
-    broker: Any,
+    broker: Any | None,
     verify_init_data: Callable[[str], dict[str, Any]],
     allowed_origins: tuple[str, ...],
     env: dict[str, str],
@@ -42,19 +42,24 @@ def create_staging_runtime_app(
     """
     if pool is None or not callable(getattr(pool, "open", None)) or not callable(getattr(pool, "close", None)):
         raise ValueError("an unopened staging PostgreSQL pool is required")
-    redis_client = getattr(broker, "redis", None)
-    if redis_client is None or not callable(getattr(redis_client, "ping", None)):
-        raise ValueError("a staging Redis broker with a ping-capable client is required")
+    needs_broker = enable_gateway or run_outbox_worker
+    redis_client = getattr(broker, "redis", None) if broker is not None else None
+    if needs_broker and (redis_client is None or not callable(getattr(redis_client, "ping", None))):
+        raise ValueError("a staging Redis broker with a ping-capable client is required for gateway/outbox roles")
+    if not needs_broker and broker is not None:
+        raise ValueError("world-tick-only runtime must not receive Redis credentials")
     if isinstance(tick_interval, bool) or not isinstance(tick_interval, (int, float)) or not 0.05 <= tick_interval <= 1:
         raise ValueError("tick_interval must be between 0.05 and 1 second")
 
     repository = None
     world = PostgresWorldService(lambda: pool.connection(), world_id=world_id)
-    dispatcher = PostgresOutboxDispatcher(
-        lambda: pool.connection(),
-        broker.publish,
-    )
-    worker = PostgresOutboxWorker(dispatcher)
+    worker = None
+    if run_outbox_worker:
+        dispatcher = PostgresOutboxDispatcher(
+            lambda: pool.connection(),
+            broker.publish,
+        )
+        worker = PostgresOutboxWorker(dispatcher)
     if enable_gateway:
         app = create_staging_app(
             broker=broker,
@@ -102,13 +107,14 @@ def create_staging_runtime_app(
                     tick_lock_context = None
                     tick_lock_connection = None
                     raise
-            await asyncio.wait_for(redis_client.ping(), timeout=5)
+            if redis_client is not None:
+                await asyncio.wait_for(redis_client.ping(), timeout=5)
             from staging_adapters import PostgresStagingRepository
             repository = PostgresStagingRepository(pool, world_id=world_id)
 
             stop = asyncio.Event()
             tasks = []
-            if run_outbox_worker:
+            if worker is not None:
                 tasks.append(asyncio.create_task(worker.run(stop), name="staging-outbox-worker"))
 
             async def tick_loop():
@@ -140,7 +146,8 @@ def create_staging_runtime_app(
                 tasks.append(asyncio.create_task(tick_loop(), name="staging-world-tick"))
             app.state.staging_repository = repository
             app.state.staging_world_service = world
-            app.state.staging_outbox_worker = worker
+            if worker is not None:
+                app.state.staging_outbox_worker = worker
             yield
         finally:
             if "stop" in locals():
@@ -150,7 +157,7 @@ def create_staging_runtime_app(
                 stop.set()
                 if tasks:
                     await asyncio.gather(*tasks, return_exceptions=True)
-            close_redis = getattr(redis_client, "aclose", None) or getattr(redis_client, "close", None)
+            close_redis = (getattr(redis_client, "aclose", None) or getattr(redis_client, "close", None)) if redis_client is not None else None
             try:
                 if close_redis is not None:
                     result = close_redis()
