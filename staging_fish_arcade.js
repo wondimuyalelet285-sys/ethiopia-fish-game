@@ -108,6 +108,18 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+export function fishVisualScale(fishId) {
+  if (typeof fishId !== "string" || !fishId) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Stable per-entity size variation: visual only, never changes hit radius.
+  return 0.88 + (seed % 25) / 100;
+}
+
 export function fishFacingAngle(vx, vy) {
   if (![vx, vy].every(Number.isFinite)) {
     throw new TypeError("invalid_fish_direction");
@@ -361,7 +373,7 @@ export function startStagingFishArcade({
       const x = item.x * width;
       const y = item.y * height + fishVisualOffset(item.fish_id, frame);
       const appearance = entityAppearance(item.kind);
-      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2));
+      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * fishVisualScale(item.fish_id);
       const margin = fontSize * 0.7;
       const positions = fishRenderPositions(x, y, margin, width, height);
       const angle = fishFacingAngle(item.vx, item.vy);
