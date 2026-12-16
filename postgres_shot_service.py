@@ -125,12 +125,17 @@ class PostgresShotService:
                     SELECT fish_id, entity_type, reward
                     FROM world_fish
                     WHERE world_id=%s
-                      AND POWER(x-%s, 2) + POWER(y-%s, 2) <= POWER(radius, 2)
-                    ORDER BY POWER(x-%s, 2) + POWER(y-%s, 2), spawned_at, fish_id
+                      AND POWER(LEAST(ABS(x-%s), 1-ABS(x-%s)), 2)
+                        + POWER(LEAST(ABS(y-%s), 1-ABS(y-%s)), 2)
+                        <= POWER(radius, 2)
+                    ORDER BY
+                        POWER(LEAST(ABS(x-%s), 1-ABS(x-%s)), 2)
+                        + POWER(LEAST(ABS(y-%s), 1-ABS(y-%s)), 2),
+                        spawned_at, fish_id
                     LIMIT 1
                     FOR UPDATE
                     """,
-                    (self.world_id, x, y, x, y),
+                    (self.world_id, x, x, y, y, x, x, y, y),
                 )
                 fish = cur.fetchone()
                 entity_type = str(fish[1]) if fish else None
