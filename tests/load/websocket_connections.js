@@ -32,7 +32,7 @@ if (!origin || !origin.startsWith('https://')) {
 
 // Never allow this opt-in harness to target the existing public Render demo,
 // even if a caller supplies a wss:// URL for it.
-// Block the exact public demo hostname, including explicit ports and any path.
+// Block ethiopia-fish-game.onrender.com, including explicit ports and any path.
 const liveWsTarget = /^wss:\/\/ethiopia-fish-game\.onrender\.com(?::\d+)?(?:\/|$)/i;
 const liveHttpOrigin = /^https:\/\/ethiopia-fish-game\.onrender\.com(?::\d+)?(?:\/|$)/i;
 if (liveWsTarget.test(wsUrl) || liveHttpOrigin.test(origin)) {
