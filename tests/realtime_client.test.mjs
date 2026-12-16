@@ -320,6 +320,27 @@ test("clears heartbeat timeout after receiving pong", async () => {
 });
 
 
+test("rejects world events with extra envelope fields or oversized world IDs", async () => {
+  for (const event of [
+    { ...envelope(1), injected: true },
+    envelope(1, "snapshot", "w".repeat(129)),
+  ]) {
+    resetSockets();
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+    });
+    await wait();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    socket.message(event);
+    assert.equal(socket.closeCalls[0]?.code, 1002);
+    assert.equal(socket.closeCalls[0]?.reason, "invalid world event");
+    client.close();
+  }
+});
+
 test("rejects pong control frames with unexpected fields", async () => {
   resetSockets();
   const client = connectFishWorld({
