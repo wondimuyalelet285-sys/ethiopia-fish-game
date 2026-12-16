@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeFishList,
+  isSafeStagingEndpoints,
   applyWorldEvent,
   clampShotAmount,
   entityAppearance,
@@ -16,6 +17,30 @@ import {
   fishFacingAngle,
   fishRenderPositions,
 } from "../staging_fish_arcade.js";
+
+
+test("accepts only secure staging API endpoints and rejects the live Render host", () => {
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/api/shoot",
+    "wss://staging-gateway.example.com/ws/world",
+  ), true);
+  assert.equal(isSafeStagingEndpoints(
+    "http://staging-shot.example.com/api/shoot",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://ethiopia-fish-game.onrender.com/api/shoot",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/api/shoot?token=bad",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/wrong",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+});
 
 test("normalizes authoritative fish snapshots", () => {
   const fish = normalizeFishList([{
