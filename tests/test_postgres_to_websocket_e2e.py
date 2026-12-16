@@ -62,12 +62,17 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 )
                 sequence = int(cur.fetchone()[0])
                 cur.execute(
-                    """SELECT fish_id, x, y, reward FROM world_fish
+                    """SELECT fish_id, entity_type, x, y, vx, vy, radius, reward FROM world_fish
                        WHERE world_id=%s ORDER BY spawned_at, fish_id""",
                     (self.world,),
                 )
                 fish = [
-                    {"id": str(row[0]), "x": row[1], "y": row[2], "reward": row[3]}
+                    {
+                        "fish_id": str(row[0]), "kind": str(row[1]),
+                        "x": float(row[2]), "y": float(row[3]),
+                        "vx": float(row[4]), "vy": float(row[5]),
+                        "radius": float(row[6]), "reward": int(row[7]),
+                    }
                     for row in cur.fetchall()
                 ]
             return {"world_id": self.world, "sequence": sequence, "fish": fish}
@@ -105,7 +110,8 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             snapshot = websocket.receive_json()
             self.assertEqual(snapshot["type"], "snapshot")
             self.assertEqual(snapshot["sequence"], 0)
-            self.assertEqual(snapshot["payload"]["fish"][0]["id"], self.fish_id)
+            self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
+            self.assertEqual(snapshot["payload"]["fish"][0]["kind"], "fish")
 
             shot = PostgresShotService(self.connect, world_id=self.world).fire(
                 self.player_id, self.command_id, 0.5, 0.5, 2
