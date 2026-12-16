@@ -19,6 +19,15 @@ class RealtimeProtocolTests(unittest.TestCase):
         self.assertEqual(event["world_id"], "ethiopia-public-ocean")
         self.assertEqual(event["payload"]["x"], 0.4)
 
+    def test_fish_spawned_event_round_trip(self):
+        raw = encode_world_event(
+            "ethiopia-public-ocean", 43, "fish_spawned",
+            {"entities": [{"fish_id": "f-2", "entity_type": "golden_fish", "reward": 80}]},
+        )
+        event = decode_world_event(raw)
+        self.assertEqual(event["type"], "fish_spawned")
+        self.assertEqual(event["payload"]["entities"][0]["entity_type"], "golden_fish")
+
     def test_rejects_boolean_sequence(self):
         with self.assertRaises(InvalidWorldEvent):
             encode_world_event("world", True, "snapshot", {})
