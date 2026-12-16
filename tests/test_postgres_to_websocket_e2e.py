@@ -103,15 +103,19 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
     def test_shot_event_flows_from_postgres_outbox_to_websocket_client(self):
         with self.client.websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
-        ) as websocket:
-            websocket.send_text(
-                '{"type":"auth","init_data":"valid-test-init-data"}'
-            )
-            snapshot = websocket.receive_json()
-            self.assertEqual(snapshot["type"], "snapshot")
-            self.assertEqual(snapshot["sequence"], 0)
-            self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
-            self.assertEqual(snapshot["payload"]["fish"][0]["kind"], "fish")
+        ) as first, self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as second:
+            for websocket in (first, second):
+                websocket.send_text(
+                    '{"type":"auth","init_data":"valid-test-init-data"}'
+                )
+            snapshots = [first.receive_json(), second.receive_json()]
+            for snapshot in snapshots:
+                self.assertEqual(snapshot["type"], "snapshot")
+                self.assertEqual(snapshot["sequence"], 0)
+                self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
+                self.assertEqual(snapshot["payload"]["fish"][0]["kind"], "fish")
 
             shot = PostgresShotService(self.connect, world_id=self.world).fire(
                 self.player_id, self.command_id, 0.5, 0.5, 2
@@ -136,13 +140,16 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 dispatched, {"claimed": 1, "published": 1, "failed": 0}
             )
 
-            event = websocket.receive_json()
-            self.assertEqual(event["world_id"], self.world)
-            self.assertEqual(event["sequence"], 1)
-            self.assertEqual(event["type"], "shot_resolved")
-            self.assertEqual(event["payload"]["hit"], True)
-            self.assertEqual(event["payload"]["reward"], 5)
-            self.assertEqual(event["payload"]["fish_id"], self.fish_id)
+            # Both independently authenticated players must observe the same
+            # authoritative world event and sequence from the Redis fan-out.
+            events = [first.receive_json(), second.receive_json()]
+            for event in events:
+                self.assertEqual(event["world_id"], self.world)
+                self.assertEqual(event["sequence"], 1)
+                self.assertEqual(event["type"], "shot_resolved")
+                self.assertEqual(event["payload"]["hit"], True)
+                self.assertEqual(event["payload"]["reward"], 5)
+                self.assertEqual(event["payload"]["fish_id"], self.fish_id)
 
             with self.connect() as conn, conn.cursor() as cur:
                 cur.execute(
