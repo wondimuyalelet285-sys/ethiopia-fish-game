@@ -24,6 +24,7 @@ class PostgresOutboxDispatcher:
         *,
         batch_size: int = 100,
         lease_seconds: int = 30,
+        publish_timeout: float = 5.0,
     ):
         if type(batch_size) is not int or not 1 <= batch_size <= 1000:
             raise ValueError("batch_size must be between 1 and 1000")
@@ -33,6 +34,7 @@ class PostgresOutboxDispatcher:
         self.publish = publish
         self.batch_size = batch_size
         self.lease_seconds = lease_seconds
+        self.publish_timeout = float(publish_timeout)
 
     def _claim(self) -> list[dict[str, Any]]:
         # Claim only the earliest unpublished event in each world. An earlier
@@ -131,7 +133,9 @@ class PostgresOutboxDispatcher:
                 )
                 result = self.publish(raw)
                 if hasattr(result, "__await__"):
-                    await result
+                    # A stuck Redis publish must not pin this worker forever or
+                    # outlive its database lease indefinitely.
+                    await asyncio.wait_for(result, timeout=self.publish_timeout)
                 else:
                     raise OutboxDispatchError("publish callback must be asynchronous")
                 await asyncio.to_thread(self._ack, row["outbox_id"], row["lease_token"])
