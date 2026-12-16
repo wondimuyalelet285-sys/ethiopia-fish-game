@@ -25,6 +25,7 @@ import {
   fishRenderPositions,
   shouldRenderFrame,
   ambientBubblePosition,
+  goldenFishAura,
 } from "../staging_fish_arcade.js";
 
 
@@ -359,6 +360,16 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
 
+
+test("gives golden fish a gentle bounded pulsing aura", () => {
+  const first = goldenFishAura(20, 40);
+  assert.deepEqual(first, goldenFishAura(20, 40));
+  assert.notEqual(first.radius, goldenFishAura(40, 40).radius);
+  assert.ok(first.radius >= 40 * 0.72 && first.radius <= 40 * 0.84);
+  assert.ok(first.alpha >= 0.18 && first.alpha <= 0.38);
+  assert.throws(() => goldenFishAura(-1, 40), /invalid_golden_fish_aura/);
+  assert.throws(() => goldenFishAura(1, 0), /invalid_golden_fish_aura/);
+});
 
 test("animates bounded rising ambient bubbles without changing game state", () => {
   const first = ambientBubblePosition(3, 120, 360, 640);
