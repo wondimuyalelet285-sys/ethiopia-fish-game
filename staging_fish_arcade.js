@@ -298,6 +298,25 @@ export function startStagingFishArcade({
     sky.addColorStop(1, "#031d3a");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
+    // Soft moving light shafts and layered seabed contours give the arena
+    // depth without affecting authoritative entity positions.
+    ctx.save();
+    ctx.globalAlpha = 0.12;
+    for (let i = 0; i < 5; i += 1) {
+      const rayX = ((i * width * 0.27 + frame * 0.18) % (width + 120)) - 60;
+      const ray = ctx.createLinearGradient(rayX, 0, rayX + 70, height * 0.72);
+      ray.addColorStop(0, "rgba(190,250,255,.42)");
+      ray.addColorStop(1, "rgba(190,250,255,0)");
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(rayX - 22, 0);
+      ctx.lineTo(rayX + 22, 0);
+      ctx.lineTo(rayX + 150, height * 0.72);
+      ctx.lineTo(rayX + 65, height * 0.72);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
     for (let i = 0; i < 18; i++) {
       const x = ((i * 83 + frame * 0.12) % (width + 20)) - 10;
       const y = (i * 47 + 20) % height;
@@ -306,6 +325,23 @@ export function startStagingFishArcade({
       ctx.strokeStyle = "rgba(210,245,255,.24)";
       ctx.stroke();
     }
+    ctx.save();
+    ctx.fillStyle = "rgba(1,20,37,.28)";
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.quadraticCurveTo(width * 0.22, height - 34, width * 0.48, height - 12);
+    ctx.quadraticCurveTo(width * 0.76, height - 42, width, height - 18);
+    ctx.lineTo(width, height);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(83,205,211,.22)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, height - 16);
+    ctx.quadraticCurveTo(width * 0.22, height - 50, width * 0.48, height - 28);
+    ctx.quadraticCurveTo(width * 0.76, height - 58, width, height - 34);
+    ctx.stroke();
+    ctx.restore();
     for (const item of fish.values()) {
       const x = item.x * width;
       const y = item.y * height + fishVisualOffset(item.fish_id, frame);
@@ -355,17 +391,45 @@ export function startStagingFishArcade({
     const cannonAngle = Math.atan2(target.y - cannon.y, target.x - cannon.x);
     ctx.save();
     ctx.translate(cannon.x, cannon.y);
+    // Heavy circular turret base.
+    ctx.shadowColor = "rgba(0,0,0,.55)";
+    ctx.shadowBlur = 14;
+    ctx.fillStyle = "#07304d";
+    ctx.strokeStyle = "#61dce7";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(0, 0, 21, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = "rgba(255,209,102,.7)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
+    ctx.stroke();
     ctx.rotate(cannonAngle);
     ctx.lineCap = "round";
+    ctx.strokeStyle = "#6b4512";
+    ctx.lineWidth = 19;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(31, 0);
+    ctx.stroke();
     ctx.strokeStyle = "#ffd166";
     ctx.lineWidth = 13;
     ctx.beginPath();
     ctx.moveTo(0, 0);
-    ctx.lineTo(27, 0);
+    ctx.lineTo(31, 0);
+    ctx.stroke();
+    ctx.strokeStyle = "#fff0b8";
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(25, 0);
+    ctx.lineTo(34, 0);
     ctx.stroke();
     ctx.fillStyle = "#f4fbff";
     ctx.beginPath();
-    ctx.arc(0, 0, 15, 0, Math.PI * 2);
+    ctx.arc(0, 0, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -407,12 +471,24 @@ export function startStagingFishArcade({
       }
       const point = projectilePoint(cannon, { x: shot.x * width, y: shot.y * height }, progress);
       ctx.save();
+      ctx.globalAlpha = 0.72 * (1 - progress);
+      const trail = ctx.createLinearGradient(cannon.x, cannon.y, point.x, point.y);
+      trail.addColorStop(0, "rgba(255,209,102,0)");
+      trail.addColorStop(0.72, "rgba(255,209,102,.55)");
+      trail.addColorStop(1, "rgba(255,245,190,.95)");
+      ctx.strokeStyle = trail;
+      ctx.lineWidth = 3 + (1 - progress) * 3;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(cannon.x, cannon.y);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
       ctx.globalAlpha = 1 - progress;
       ctx.shadowColor = "#fff0a8";
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 18;
       ctx.fillStyle = "#fff0a8";
       ctx.beginPath();
-      ctx.arc(point.x, point.y, 5, 0, Math.PI * 2);
+      ctx.arc(point.x, point.y, 4 + (1 - progress) * 2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
