@@ -318,3 +318,21 @@ test("clears heartbeat timeout after receiving pong", async () => {
   assert.equal(socket.closeCalls.length, 0);
   client.close();
 });
+
+
+test("rejects pong control frames with unexpected fields", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(1));
+  socket.message({ type: "pong", sequence: 999, payload: { injected: true } });
+  assert.equal(socket.closeCalls[0]?.code, 1002);
+  assert.equal(socket.closeCalls[0]?.reason, "invalid pong");
+  client.close();
+});
