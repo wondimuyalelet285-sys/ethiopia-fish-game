@@ -19,6 +19,8 @@ AUTH_TIMEOUT_SECONDS = 5
 SEND_TIMEOUT_SECONDS = 5
 MIN_PING_INTERVAL_SECONDS = 1.0
 MAX_AUTH_MESSAGE_BYTES = 8192
+MAX_CONCURRENT_AUTH_CHECKS = 64
+AUTH_SLOT_TIMEOUT_SECONDS = 1
 MAX_CONNECTIONS_PER_PROCESS = 2000
 MAX_CONNECTIONS_HARD_LIMIT = 10_000
 
@@ -105,6 +107,28 @@ def install_world_websocket(
     if type(max_connections) is not int or not 1 <= max_connections <= MAX_CONNECTIONS_HARD_LIMIT:
         raise ValueError("max_connections exceeds the per-process safety limit")
     slots = asyncio.Semaphore(max_connections)
+    # Keep blocking Telegram/ban checks from flooding asyncio's shared thread pool.
+    auth_slots = asyncio.Semaphore(min(MAX_CONCURRENT_AUTH_CHECKS, max_connections))
+
+    async def run_auth_check(function: Callable[..., Any], *args: Any) -> Any:
+        try:
+            await asyncio.wait_for(auth_slots.acquire(), timeout=AUTH_SLOT_TIMEOUT_SECONDS)
+        except asyncio.TimeoutError as exc:
+            raise GatewayRetryable("authentication service is busy") from exc
+
+        task = asyncio.create_task(asyncio.to_thread(function, *args))
+
+        def release_slot(completed: asyncio.Task) -> None:
+            # A timed-out request cannot stop its worker thread. Keep its slot
+            # occupied until that thread really finishes, then consume errors.
+            try:
+                completed.exception()
+            except asyncio.CancelledError:
+                pass
+            auth_slots.release()
+
+        task.add_done_callback(release_slot)
+        return await asyncio.wait_for(asyncio.shield(task), AUTH_TIMEOUT_SECONDS)
 
     async def send_snapshot(websocket: WebSocket, *, minimum_sequence: int = 0) -> int:
         snapshot = await asyncio.to_thread(snapshot_loader)
@@ -140,9 +164,7 @@ def install_world_websocket(
             init_data = parse_auth_message(raw_auth)
             # The injected verifier must validate Telegram HMAC and auth_date.
             try:
-                user = await asyncio.wait_for(
-                    asyncio.to_thread(verify_init_data, init_data), AUTH_TIMEOUT_SECONDS
-                )
+                user = await run_auth_check(verify_init_data, init_data)
             except Exception as exc:
                 # Invalid/expired Telegram initData is an authorization failure.
                 raise GatewayRejected("Telegram authentication failed") from exc
@@ -150,9 +172,7 @@ def install_world_websocket(
             if type(user_id) is not int or user_id <= 0:
                 raise GatewayRejected("player is not authorized")
             # Ban lookups may touch PostgreSQL; never block the event loop.
-            banned = await asyncio.wait_for(
-                asyncio.to_thread(player_is_banned, user_id), AUTH_TIMEOUT_SECONDS
-            )
+            banned = await run_auth_check(player_is_banned, user_id)
             if banned:
                 raise GatewayRejected("player is not authorized")
 
