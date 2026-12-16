@@ -150,6 +150,27 @@ export function shotResultMessage(result) {
   return `🎯 Hit! +${result.reward} virtual coins`;
 }
 
+export function createShotFeedbackEffect(result, x, y, createdAt) {
+  if (!result || typeof result !== "object" ||
+      ![x, y, createdAt].every(Number.isFinite) ||
+      x < 0 || x > 1 || y < 0 || y > 1 || createdAt < 0) {
+    throw new TypeError("invalid_shot_feedback");
+  }
+  if (!result.ok) return { label: "NOT ACCEPTED", tone: "warning", x, y, createdAt };
+  if (!result.hit) return { label: "MISS", tone: "muted", x, y, createdAt };
+  if (["shark", "scorpion", "bomb"].includes(result.entity_type)) {
+    return { label: "HAZARD CLEARED", tone: "hazard", x, y, createdAt };
+  }
+  if (!Number.isSafeInteger(result.reward) || result.reward < 0) {
+    throw new TypeError("invalid_shot_feedback");
+  }
+  return {
+    label: result.entity_type === "golden_fish" ? `GOLDEN +${result.reward}` : `+${result.reward}`,
+    tone: result.entity_type === "golden_fish" ? "gold" : "reward",
+    x, y, createdAt,
+  };
+}
+
 export function startStagingFishArcade({
   root = document,
   telegram = globalThis.Telegram?.WebApp,
@@ -194,6 +215,7 @@ export function startStagingFishArcade({
   let lastShotAt = 0;
   let aim = { x: 0.5, y: 0.5 };
   const projectiles = [];
+  const feedbackEffects = [];
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
@@ -288,6 +310,27 @@ export function startStagingFishArcade({
     ctx.restore();
 
     const now = Date.now();
+    for (let i = feedbackEffects.length - 1; i >= 0; i -= 1) {
+      const effect = feedbackEffects[i];
+      const progress = (now - effect.createdAt) / 720;
+      if (progress >= 1) {
+        feedbackEffects.splice(i, 1);
+        continue;
+      }
+      const tones = {
+        warning: "#ffd166", muted: "#e6f5ff", hazard: "#ff8b8b",
+        gold: "#ffe08a", reward: "#b8ffd0",
+      };
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, 1 - progress);
+      ctx.font = "bold 16px system-ui";
+      ctx.textAlign = "center";
+      ctx.shadowColor = "rgba(0,0,0,.65)";
+      ctx.shadowBlur = 5;
+      ctx.fillStyle = tones[effect.tone];
+      ctx.fillText(effect.label, effect.x * width, effect.y * height - progress * 34);
+      ctx.restore();
+    }
     for (let i = projectiles.length - 1; i >= 0; i -= 1) {
       const shot = projectiles[i];
       const progress = Math.min(1, (now - shot.createdAt) / 180);
@@ -374,6 +417,8 @@ export function startStagingFishArcade({
         balance.textContent = String(result.coins);
       }
       message.textContent = shotResultMessage(result);
+      feedbackEffects.push(createShotFeedbackEffect(result, x, y, Date.now()));
+      if (feedbackEffects.length > 20) feedbackEffects.shift();
     } catch (error) {
       message.textContent = error?.code === "telegram_auth_required"
         ? "Please reopen the game inside Telegram."
