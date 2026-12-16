@@ -143,7 +143,7 @@ test("does not retry terminal policy or protocol close codes", async () => {
 });
 
 test("retries service restart and overload close codes", async () => {
-  for (const code of [1012, 1013]) {
+  for (const code of [1011, 1012, 1013]) {
     resetSockets();
     const client = connectFishWorld({
       url: "wss://staging.example/ws/world",
