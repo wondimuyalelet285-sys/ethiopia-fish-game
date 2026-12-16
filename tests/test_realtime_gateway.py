@@ -184,6 +184,29 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
 
 
+    def test_rejects_missing_or_oversized_authoritative_snapshot_population(self):
+        invalid_snapshots = (
+            {"world_id": "ethiopia-public-ocean", "sequence": 7},
+            {
+                "world_id": "ethiopia-public-ocean",
+                "sequence": 7,
+                "fish": [{} for _ in range(25)],
+            },
+        )
+        for snapshot in invalid_snapshots:
+            with self.subTest(snapshot_keys=tuple(snapshot)):
+                with self.make_client(
+                    snapshot_loader=lambda snapshot=snapshot: snapshot
+                ).websocket_connect(
+                    "/ws/world", headers={"origin": "https://game.example"}
+                ) as websocket:
+                    websocket.send_text(
+                        '{"type":"auth","init_data":"valid-signed-data"}'
+                    )
+                    with self.assertRaises(WebSocketDisconnect) as caught:
+                        websocket.receive_text()
+                self.assertEqual(caught.exception.code, 1013)
+
     def test_rate_limits_realtime_ping_frames(self):
         with self.make_client().websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
