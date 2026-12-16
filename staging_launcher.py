@@ -98,6 +98,9 @@ def create_app(
         close_pool = getattr(pool, "close", None)
         if callable(close_pool):
             close_pool()
+        close_broker = getattr(broker, "close", None)
+        if callable(close_broker):
+            close_broker()
         raise
 
 
