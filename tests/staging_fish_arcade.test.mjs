@@ -40,6 +40,19 @@ test("accepts only server-defined arcade entity types", () => {
   }]), /invalid_world_fish/);
 });
 
+test("normalizes backend spawn entity_type and rejects conflicting type fields", () => {
+  const [spawned] = normalizeFishList([{
+    fish_id: "spawned-shark", entity_type: "shark",
+    x: 0.5, y: 0.5, vx: 0.01, vy: 0, radius: 0.06, reward: 0,
+  }]);
+  assert.equal(spawned.kind, "shark");
+  assert.equal(entityAppearance(spawned.kind).isHazard, true);
+  assert.throws(() => normalizeFishList([{
+    fish_id: "conflict", kind: "fish", entity_type: "bomb",
+    x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05, reward: 1,
+  }]), /invalid_world_fish/);
+});
+
 test("rejects malformed or oversized fish snapshots", () => {
   assert.throws(() => normalizeFishList({}), /invalid_world_fish/);
   assert.throws(() => normalizeFishList([{
