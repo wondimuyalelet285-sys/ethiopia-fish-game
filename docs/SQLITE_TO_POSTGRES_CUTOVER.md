@@ -71,16 +71,31 @@ contain a transaction history. The PostgreSQL design stores balances in
 6. Commit only if all validation checks pass. Otherwise roll back the entire
    import and investigate the rejected records. Never silently truncate IDs,
    balances, or usernames.
-7. Reconcile source and target before accepting staging:
+7. Reconcile source and target before accepting staging. Run the
+   read-only reconciliation utility against the same copied backup and the
+   freshly imported staging database, before any player traffic is accepted:
+
+   ```sh
+   export STAGING_RECONCILIATION_DATABASE_URL='(set this securely in the operator environment; never commit it)'
+   python scripts/reconcile_sqlite_postgres.py /path/to/copied-backup.db
+   ```
+
+   The utility opens SQLite read-only, forces the PostgreSQL transaction to
+   read-only, compares ordered player streams without printing player IDs or
+   usernames, and returns aggregate mismatch counts only. Exit code 0 means
+   the reconciliation rules passed; non-zero means stop and investigate. It
+   performs no migration writes. Its opening-ledger check assumes a fresh
+   import before player traffic; do not run it as a historical-ledger audit
+   after shots or administrative adjustments have been accepted.
+
+   Require:
    - identical player count and distinct user-ID count;
-   - identical per-player username, ban state, and balance;
-   - identical total coin balance, minimum and maximum balance;
-   - exactly one account per player;
-   - exactly one opening ledger row for every positive imported balance and
-     none for zero balances;
-   - for every account, `coin_accounts.balance` equals the sum of its imported
-     opening ledger deltas;
-   - no duplicate IDs, negative balances, or orphan accounts.
+   - identical per-player username, ban state, creation timestamp, and balance;
+   - exactly one account per player and no orphan accounts;
+   - exactly one opening `admin_adjustment` ledger row for every positive
+     imported balance and none for zero balances;
+   - opening ledger delta and `balance_after` equal the imported balance;
+   - no other ledger rows at this pre-traffic checkpoint.
 8. Test the migrated staging copy with real Telegram test accounts, ban checks,
    balance reads, first-login behavior, shot idempotency, and the role
    permission deny-tests. Verify that a returning imported player does not
