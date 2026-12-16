@@ -112,6 +112,22 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+export function fishEyeOpenness(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Stagger short blinks so nearby fish do not blink in unison.
+  const cycle = (frame + seed % 240) % 240;
+  const blinkDistance = Math.abs(cycle - 4.5);
+  if (blinkDistance >= 4.5) return 1;
+  return 0.16 + 0.84 * (blinkDistance / 4.5);
+}
+
 export function fishTailSwing(fishId, frame, fontSize) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
@@ -599,14 +615,18 @@ export function startStagingFishArcade({
           ctx.beginPath();
           ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48, -1.1, 1.1);
           ctx.stroke();
+          const eyeOpen = fishEyeOpenness(item.fish_id, frame);
+          const eyeRadius = Math.max(2, fontSize * 0.065);
           ctx.fillStyle = "#fff";
           ctx.beginPath();
-          ctx.arc(bodyLength * 0.29, -bodyHeight * 0.24, Math.max(2, fontSize * 0.065), 0, Math.PI * 2);
+          ctx.ellipse(bodyLength * 0.29, -bodyHeight * 0.24, eyeRadius, eyeRadius * eyeOpen, 0, 0, Math.PI * 2);
           ctx.fill();
-          ctx.fillStyle = "#09283c";
-          ctx.beginPath();
-          ctx.arc(bodyLength * 0.32, -bodyHeight * 0.24, Math.max(1, fontSize * 0.032), 0, Math.PI * 2);
-          ctx.fill();
+          if (eyeOpen > 0.3) {
+            ctx.fillStyle = "#09283c";
+            ctx.beginPath();
+            ctx.arc(bodyLength * 0.32, -bodyHeight * 0.24, Math.max(1, fontSize * 0.032) * eyeOpen, 0, Math.PI * 2);
+            ctx.fill();
+          }
           ctx.strokeStyle = "rgba(255,255,255,.45)";
           ctx.lineWidth = Math.max(1, fontSize * 0.025);
           ctx.beginPath();
