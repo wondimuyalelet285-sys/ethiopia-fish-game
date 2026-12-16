@@ -366,6 +366,23 @@ export function startStagingFishArcade({
     getInitData: () => telegram.initData || "",
   });
 
+  // Load the authenticated balance on entry; this read never mutates coins.
+  shotClient.getBalance().then((result) => {
+    if (closed) return;
+    balance.textContent = String(result.coins);
+    if (result.banned) {
+      message.textContent = "This player account is restricted.";
+    } else {
+      message.textContent = "Balance loaded. Connecting to the shared ocean…";
+    }
+  }).catch((error) => {
+    if (!closed) {
+      message.textContent = error?.code === "telegram_auth_required"
+        ? "Please reopen the game inside Telegram."
+        : "Balance is temporarily unavailable.";
+    }
+  });
+
   const setStatus = (value) => {
     status.textContent = ({
       connecting: "Connecting to ocean…",
