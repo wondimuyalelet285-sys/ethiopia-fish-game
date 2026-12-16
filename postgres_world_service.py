@@ -41,16 +41,26 @@ def _new_entity() -> dict[str, Any]:
         if roll < cumulative:
             kind, reward_min, reward_max, radius = candidate, low, high, size
             break
-    # Enter from a random horizontal edge, swimming across the playfield.
-    from_left = bool(secrets.randbelow(2))
+    # Spawn from any edge so the shared ocean has traffic in every direction.
+    edge = secrets.randbelow(4)  # 0=left, 1=right, 2=top, 3=bottom
     speed = 0.025 + secrets.randbelow(36) / 1000
+    drift = (secrets.randbelow(81) - 40) / 1000
+    along_edge = 0.08 + secrets.randbelow(8400) / 10000
+    if edge == 0:
+        x, y, vx, vy = 0.0, along_edge, speed, drift
+    elif edge == 1:
+        x, y, vx, vy = 1.0, along_edge, -speed, drift
+    elif edge == 2:
+        x, y, vx, vy = along_edge, 0.0, drift, speed
+    else:
+        x, y, vx, vy = along_edge, 1.0, drift, -speed
     return {
         "fish_id": str(uuid.uuid4()),
         "entity_type": kind,
-        "x": 0.0 if from_left else 1.0,
-        "y": 0.08 + secrets.randbelow(8400) / 10000,
-        "vx": speed if from_left else -speed,
-        "vy": (secrets.randbelow(41) - 20) / 1000,
+        "x": x,
+        "y": y,
+        "vx": vx,
+        "vy": vy,
         "radius": radius,
         "reward": reward_min + secrets.randbelow(reward_max - reward_min + 1),
     }
