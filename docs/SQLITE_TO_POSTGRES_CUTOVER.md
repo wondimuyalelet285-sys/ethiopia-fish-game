@@ -76,7 +76,8 @@ contain a transaction history. The PostgreSQL design stores balances in
    freshly imported staging database, before any player traffic is accepted:
 
    ```sh
-   export STAGING_RECONCILIATION_DATABASE_URL='(set this securely in the operator environment; never commit it)'
+   # Set STAGING_RECONCILIATION_DATABASE_URL securely in the operator environment first.
+   # Never paste credentials into chat, commit them, or store them in this runbook.
    python scripts/reconcile_sqlite_postgres.py /path/to/copied-backup.db
    ```
 
