@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 from realtime_gateway import GatewayRejected, install_world_websocket, parse_auth_message
+from realtime_protocol import encode_world_event
 
 
 class _IdleBroker:
@@ -15,6 +16,14 @@ class _IdleBroker:
         await __import__("asyncio").Event().wait()
         if False:
             yield b""
+
+
+class _ForeignWorldBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        yield encode_world_event("another-world", 8, "fish_moved", {"moved_fish": 1})
+        await __import__("asyncio").Event().wait()
 
 
 class RealtimeGatewayAuthTests(unittest.TestCase):
@@ -44,11 +53,11 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
-    def make_client(self, *, banned=False, verifier=None, ban_lookup=None):
+    def make_client(self, *, banned=False, verifier=None, ban_lookup=None, broker=None):
         app = FastAPI()
         install_world_websocket(
             app,
-            broker=_IdleBroker(),
+            broker=broker or _IdleBroker(),
             snapshot_loader=lambda: {
                 "world_id": "ethiopia-public-ocean",
                 "sequence": 7,
@@ -115,6 +124,16 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             websocket.send_text('{"type":"ping"}')
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
 
+
+    def test_rejects_broker_events_from_another_world(self):
+        with self.make_client(broker=_ForeignWorldBroker()).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            self.assertEqual(websocket.receive_json()["type"], "snapshot")
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
 
     def test_auth_and_ban_lookups_run_off_event_loop(self):
         worker_threads = []
