@@ -69,8 +69,11 @@ production changes, a merge, or a Render deployment.
       `OUTBOX_WORKER_REDIS_URL`.
 - [ ] Shot-command API receives only `SHOT_COMMAND_DATABASE_URL`, the staging
       bot token, and exact staging origin settings; it receives no Redis URL.
-- [ ] Each process receives `FISH_GAME_ENV=staging`, the staging bot token,
-      the exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
+- [ ] Every process receives `FISH_GAME_ENV=staging`.
+- [ ] Only web gateway and shot-command API receive the staging bot token,
+      exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
+      Private world-tick and outbox workers must not receive these client-facing
+      secrets or settings.
 - [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`.
 - [ ] Run the role-specific preflight for all four roles before startup.
 - [ ] Start exactly one world-tick process. Do not add replicas or automatic
