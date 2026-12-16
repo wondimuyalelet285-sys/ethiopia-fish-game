@@ -31,7 +31,7 @@ References:
 - Do not proceed if the provider cannot enforce separate command and channel
   ACLs, or if the selected region/network path is unsuitable.
 
-## Create three non-default ACL users in Aiven Console
+## Create two non-default ACL users in Aiven Console
 
 In the Aiven Console, open the dedicated Valkey service, select **Users**, and
 create three separate users. Use unique generated passwords and store each
@@ -52,7 +52,6 @@ Use these command rules:
 | ACL user | Commands | Intended capability |
 | --- | --- | --- |
 | `fish_web` | `-@all +ping +client|setinfo +subscribe +unsubscribe` | Subscribe only; must not publish |
-| `fish_tick` | `-@all +ping +client|setinfo` | Health check/client metadata only; no Pub/Sub |
 | `fish_outbox` | `-@all +ping +client|setinfo +publish` | Publish only; must not subscribe |
 
 The channel rule is intentionally the same namespace for all three users.
@@ -65,7 +64,6 @@ Configure each staging process with its own TLS URL in the provider's secret
 manager. Use the Aiven TLS endpoint and the exact ACL username/password:
 
 - Web gateway: `WEB_REDIS_URL=rediss://fish_web:<secret>@<host>:<port>/0`
-- World tick: `WORLD_TICK_REDIS_URL=rediss://fish_tick:<secret>@<host>:<port>/0`
 - Outbox worker: `OUTBOX_WORKER_REDIS_URL=rediss://fish_outbox:<secret>@<host>:<port>/0`
 
 These are templates only; replace placeholders inside the secret manager.
@@ -81,7 +79,7 @@ through a secret manager and run:
 RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py
 ```
 
-The combined three-credential environment is for this one-off operator test
+The combined two-credential environment is for this one-off operator test
 only. Do not deploy an application process with credentials for another role.
 
 Required outcomes:
@@ -109,7 +107,7 @@ do not grant broad permissions just to make startup pass.
 Continue with the repository checklist in
 `docs/STAGING_PROVISIONING_CHECKLIST.md`:
 
-1. Provision isolated PostgreSQL and four separately managed staging processes.
+1. Provision isolated PostgreSQL and four separately managed staging processes; only gateway and outbox use Redis.
 2. Apply migrations 001–008 to staging only and create four least-privilege
    PostgreSQL login roles.
 3. Verify positive and negative effective grants using each actual login.
