@@ -95,7 +95,7 @@ def validate_staging_environment(
     database = _parse_url(values[database_setting], database_setting)
     if database.scheme not in ("postgres", "postgresql") or not database.hostname:
         raise PreflightError(f"{database_setting} must be a PostgreSQL connection URL")
-    ssl_modes = parse_qs(database.query).get("sslmode", [])
+    ssl_modes = parse_qs(database.query, keep_blank_values=True).get("sslmode", [])
     if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
         raise PreflightError(f"{database_setting} must require TLS and contain exactly one secure sslmode")
 
