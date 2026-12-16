@@ -1,4 +1,4 @@
-"""Async Redis Pub/Sub adapter for versioned shared-world events."""
+"""Async Redis Pub/Sub adapter with one subscription per world per process."""
 from __future__ import annotations
 
 import asyncio
@@ -8,10 +8,20 @@ from typing import Any, AsyncIterator
 from realtime_protocol import decode_world_event
 
 _WORLD_ID = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
+_STOP = object()
 
 
 class RedisBrokerError(ValueError):
     """Raised for invalid world routing or broker payloads."""
+
+
+class _WorldSubscription:
+    def __init__(self, pubsub: Any):
+        self.pubsub = pubsub
+        self.ready = asyncio.Event()
+        self.subscribers: set[asyncio.Queue] = set()
+        self.error: Exception | None = None
+        self.task: asyncio.Task | None = None
 
 
 class RedisWorldBroker:
@@ -20,6 +30,8 @@ class RedisWorldBroker:
             raise RedisBrokerError("invalid channel prefix")
         self.redis = redis
         self.channel_prefix = channel_prefix
+        self._subscriptions: dict[str, _WorldSubscription] = {}
+        self._lock = asyncio.Lock()
 
     def _channel(self, world_id: str) -> str:
         if not isinstance(world_id, str) or not _WORLD_ID.fullmatch(world_id):
@@ -32,29 +44,95 @@ class RedisWorldBroker:
         payload = raw_event.encode("utf-8") if isinstance(raw_event, str) else raw_event
         return int(await self.redis.publish(channel, payload))
 
-    async def listen(
-        self, world_id: str, *, ready: asyncio.Event | None = None
-    ) -> AsyncIterator[bytes]:
+    async def _pump(self, world_id: str, state: _WorldSubscription) -> None:
         channel = self._channel(world_id)
-        pubsub = self.redis.pubsub()
         try:
-            await pubsub.subscribe(channel)
-            if ready is not None:
-                ready.set()
-            async for message in pubsub.listen():
+            await state.pubsub.subscribe(channel)
+            state.ready.set()
+            async for message in state.pubsub.listen():
                 if not isinstance(message, dict) or message.get("type") != "message":
                     continue
                 data = message.get("data")
                 event = decode_world_event(data)
                 if event["world_id"] != world_id:
                     raise RedisBrokerError("received event for a different world")
-                yield data.encode("utf-8") if isinstance(data, str) else data
+                payload = data.encode("utf-8") if isinstance(data, str) else data
+                for queue in tuple(state.subscribers):
+                    try:
+                        queue.put_nowait(payload)
+                    except asyncio.QueueFull:
+                        # Evict only the slow local subscriber; never block fan-out.
+                        while not queue.empty():
+                            try:
+                                queue.get_nowait()
+                            except asyncio.QueueEmpty:
+                                break
+                        queue.put_nowait(RedisBrokerError("realtime subscriber fell behind"))
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            state.error = exc if isinstance(exc, RedisBrokerError) else RedisBrokerError("Redis subscription failed")
         finally:
+            state.ready.set()
+            for queue in tuple(state.subscribers):
+                try:
+                    queue.put_nowait(_STOP if state.error is None else state.error)
+                except asyncio.QueueFull:
+                    while not queue.empty():
+                        try:
+                            queue.get_nowait()
+                        except asyncio.QueueEmpty:
+                            break
+                    queue.put_nowait(_STOP if state.error is None else state.error)
             try:
-                await pubsub.unsubscribe(channel)
-            finally:
-                close = getattr(pubsub, "aclose", None) or getattr(pubsub, "close", None)
-                if close is not None:
+                await state.pubsub.unsubscribe(channel)
+            except Exception:
+                pass
+            close = getattr(state.pubsub, "aclose", None) or getattr(state.pubsub, "close", None)
+            if close is not None:
+                try:
                     result = close()
                     if hasattr(result, "__await__"):
                         await result
+                except Exception:
+                    pass
+
+    async def listen(
+        self, world_id: str, *, ready: asyncio.Event | None = None
+    ) -> AsyncIterator[bytes]:
+        channel = self._channel(world_id)
+        queue: asyncio.Queue = asyncio.Queue(maxsize=128)
+        async with self._lock:
+            state = self._subscriptions.get(world_id)
+            if state is None or (state.task is not None and state.task.done()):
+                state = _WorldSubscription(self.redis.pubsub())
+                self._subscriptions[world_id] = state
+                state.task = asyncio.create_task(self._pump(world_id, state))
+            state.subscribers.add(queue)
+        try:
+            await asyncio.wait_for(state.ready.wait(), timeout=5)
+            if state.error is not None:
+                raise state.error
+            if state.task is not None and state.task.done():
+                raise RedisBrokerError("Redis subscription ended")
+            if ready is not None:
+                ready.set()
+            while True:
+                item = await queue.get()
+                if item is _STOP:
+                    return
+                if isinstance(item, Exception):
+                    raise item
+                yield item
+        finally:
+            async with self._lock:
+                state.subscribers.discard(queue)
+                if not state.subscribers and self._subscriptions.get(world_id) is state:
+                    self._subscriptions.pop(world_id, None)
+                    task = state.task
+                    if task is not None and not task.done():
+                        task.cancel()
+                    else:
+                        task = None
+            if task is not None:
+                await asyncio.gather(task, return_exceptions=True)
