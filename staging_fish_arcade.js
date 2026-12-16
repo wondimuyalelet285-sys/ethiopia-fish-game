@@ -145,6 +145,23 @@ export function fishTailSwing(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * fontSize * amplitude;
 }
 
+export function fishBodyBob(fishId, frame, fontSize) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(fontSize) || fontSize <= 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A restrained per-fish body bob adds buoyancy without changing game coordinates.
+  const frequency = 0.075 + (seed % 5) * 0.006;
+  const phase = (seed % 628) / 100;
+  const amplitude = fontSize * (0.018 + ((seed >>> 3) % 4) * 0.006);
+  return Math.sin(frame * frequency + phase) * amplitude;
+}
+
 export function fishGillPulse(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -528,6 +545,7 @@ export function startStagingFishArcade({
         ctx.save();
         ctx.translate(point.x, point.y);
         ctx.rotate(angle);
+        ctx.translate(0, fishBodyBob(item.fish_id, frame, fontSize));
         if (item.kind === "golden_fish") {
           ctx.shadowColor = "#ffd166";
           ctx.shadowBlur = 22;

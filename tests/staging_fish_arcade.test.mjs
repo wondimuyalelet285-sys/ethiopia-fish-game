@@ -21,6 +21,7 @@ import {
   fishEyeOpenness,
   fishFinFlutter,
   fishGillPulse,
+  fishBodyBob,
   fishVisualScale,
   fishFacingAngle,
   fishDisplayPosition,
@@ -396,6 +397,19 @@ test("adds a brief bounded camera shake only around confirmed impacts", () => {
   assert.deepEqual(impactShakeOffset(1180, 1000), { x: 0, y: 0 });
   assert.deepEqual(impactShakeOffset(900, 1000), { x: 0, y: 0 });
   assert.throws(() => impactShakeOffset(-1, 0), /invalid_impact_shake/);
+});
+
+test("adds subtle deterministic buoyant motion to each fish sprite", () => {
+  const first = fishBodyBob("fish-a", 20, 40);
+  assert.equal(first, fishBodyBob("fish-a", 20, 40));
+  assert.notEqual(first, fishBodyBob("fish-a", 40, 40));
+  assert.notEqual(first, fishBodyBob("fish-b", 20, 40));
+  for (let frame = 0; frame < 200; frame += 1) {
+    assert.ok(Math.abs(fishBodyBob("fish-a", frame, 40)) <= 1.2);
+  }
+  assert.throws(() => fishBodyBob("", 0, 40), /invalid_fish_animation/);
+  assert.throws(() => fishBodyBob("fish-a", -1, 40), /invalid_fish_animation/);
+  assert.throws(() => fishBodyBob("fish-a", 1, 0), /invalid_fish_animation/);
 });
 
 test("animates gentle, staggered gill breathing for each fish", () => {
