@@ -80,13 +80,13 @@ def install_world_websocket(
         raise ValueError("max_connections exceeds the per-process safety limit")
     slots = asyncio.Semaphore(max_connections)
 
-    async def send_snapshot(websocket: WebSocket) -> int:
+    async def send_snapshot(websocket: WebSocket, *, minimum_sequence: int = 0) -> int:
         snapshot = await asyncio.to_thread(snapshot_loader)
         if not isinstance(snapshot, dict) or snapshot.get("world_id") != world_id:
             raise GatewayRejected("shared-world snapshot unavailable")
         sequence = snapshot.get("sequence")
-        if type(sequence) is not int or sequence < 0:
-            raise GatewayRejected("invalid shared-world snapshot")
+        if type(sequence) is not int or sequence < minimum_sequence:
+            raise GatewayRejected("shared-world snapshot is stale")
         raw = encode_world_event(world_id, sequence, "snapshot", {
             "fish": snapshot.get("fish", []),
         })
@@ -180,7 +180,7 @@ def install_world_websocket(
                     continue
                 if sequence != last_sequence + 1:
                     # Pub/Sub may lose messages; recover from authoritative state.
-                    last_sequence = await send_snapshot(websocket)
+                    last_sequence = await send_snapshot(websocket, minimum_sequence=sequence)
                     continue
                 await asyncio.wait_for(
                     websocket.send_text(raw_event.decode("utf-8")),
