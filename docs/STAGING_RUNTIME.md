@@ -31,3 +31,18 @@ the live Render app or production databases. It is not deployed. A separate
 staging launcher, schema/migration and seed process, health/metrics, smoke tests,
 and measured load tests are still required before any capacity claim. The
 100,000-player target remains unproven.
+
+## Authoritative fish lifecycle
+
+The single world-tick process moves existing entities, expires entities older
+than 45 seconds, and creates up to two new entities at a two-second spawn
+interval while keeping the world population at or below 24. Spawned entities
+are selected server-side from a fixed staging profile: ordinary fish, golden
+fish (80 virtual coins), and non-rewarding shark, scorpion, and bomb hazards.
+The browser cannot choose entity IDs, types, positions, velocities, or rewards.
+
+Movement, removal, and spawn events are written to the transactional outbox
+with increasing per-world sequence numbers in the same PostgreSQL transaction
+as the world changes. Migration 006 expands the event allowlist and grants
+the dedicated world-tick role only the INSERT/DELETE permissions needed for
+this lifecycle. Apply migrations 001-006 only to disposable/staging databases.
