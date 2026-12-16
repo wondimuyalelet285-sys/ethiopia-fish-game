@@ -9,7 +9,7 @@ import asyncio
 from contextlib import asynccontextmanager
 from typing import Any, Callable
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 from postgres_outbox_dispatcher import PostgresOutboxDispatcher
 from postgres_outbox_worker import PostgresOutboxWorker
@@ -76,6 +76,31 @@ def create_staging_runtime_app(
         app = FastAPI(title="Ethiopia Fish Game — private staging worker")
         app.state.fish_game_environment = "staging"
         app.state.staging_process_role = "worker"
+
+    if enable_gateway:
+        app.state.staging_process_role = "web"
+
+    @app.get("/healthz")
+    async def healthz():
+        return {"ok": True, "environment": "staging", "role": app.state.staging_process_role}
+
+    @app.get("/readyz")
+    async def readyz():
+        def check_database():
+            with pool.connection() as connection:
+                with connection.cursor() as cursor:
+                    cursor.execute("SELECT 1")
+                    row = cursor.fetchone()
+            if not row or row[0] != 1:
+                raise RuntimeError("database readiness probe failed")
+
+        try:
+            await asyncio.wait_for(asyncio.to_thread(check_database), timeout=3)
+            if redis_client is not None:
+                await asyncio.wait_for(redis_client.ping(), timeout=3)
+        except Exception:
+            raise HTTPException(status_code=503, detail="staging_dependencies_unavailable") from None
+        return {"ok": True, "environment": "staging", "role": app.state.staging_process_role}
 
     @asynccontextmanager
     async def lifespan(_app):
