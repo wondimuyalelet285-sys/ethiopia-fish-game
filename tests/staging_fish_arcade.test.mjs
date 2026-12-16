@@ -13,6 +13,7 @@ import {
   balanceRetryDelay,
   createShotFeedbackEffect,
   cannonRecoil,
+  impactShakeOffset,
   impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
@@ -357,6 +358,18 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
 
+
+test("adds a brief bounded camera shake only around confirmed impacts", () => {
+  const atImpact = impactShakeOffset(1000, 1000);
+  assert.equal(atImpact.x, 0);
+  assert.equal(atImpact.y, 2.5);
+  const during = impactShakeOffset(1045, 1000);
+  assert.ok(Math.abs(during.x) <= 4);
+  assert.ok(Math.abs(during.y) <= 2.5);
+  assert.deepEqual(impactShakeOffset(1180, 1000), { x: 0, y: 0 });
+  assert.deepEqual(impactShakeOffset(900, 1000), { x: 0, y: 0 });
+  assert.throws(() => impactShakeOffset(-1, 0), /invalid_impact_shake/);
+});
 
 test("animates a bounded spring-like cannon recoil after each shot", () => {
   assert.equal(cannonRecoil(1000, 1000), 8);
