@@ -16,6 +16,7 @@ import {
   projectilePoint,
   fishVisualOffset,
   fishTailSwing,
+  fishFinFlutter,
   fishVisualScale,
   fishFacingAngle,
   fishDisplayPosition,
@@ -304,6 +305,16 @@ test("gives each fish a stable individual tail-swimming rhythm", () => {
   assert.ok(Math.abs(first) <= 40 * 0.16);
   assert.throws(() => fishTailSwing("", 1, 40), /invalid_fish_animation/);
   assert.throws(() => fishTailSwing("fish-123", 1, 0), /invalid_fish_animation/);
+});
+
+test("animates independent bounded pectoral fin flutter per fish", () => {
+  const first = fishFinFlutter("fish-123", 20, 40);
+  assert.equal(first, fishFinFlutter("fish-123", 20, 40));
+  assert.notEqual(first, fishFinFlutter("fish-123", 40, 40));
+  assert.notEqual(first, fishFinFlutter("fish-124", 20, 40));
+  assert.ok(Math.abs(first) <= 40 * 0.075);
+  assert.throws(() => fishFinFlutter("", 1, 40), /invalid_fish_animation/);
+  assert.throws(() => fishFinFlutter("fish-123", 1, 0), /invalid_fish_animation/);
 });
 
 test("assigns stable bounded cosmetic size variation to each fish", () => {
