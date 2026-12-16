@@ -5,6 +5,7 @@ on:
     paths:
       - "migrations/postgres/**"
       - "tests/postgres_schema_smoke.sql"
+      - "tests/test_postgres_world_service.py"
       - ".github/workflows/postgres-schema.yml"
   push:
     branches:
