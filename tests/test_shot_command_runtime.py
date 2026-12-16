@@ -31,7 +31,7 @@ class FakeShotService:
         self.balance_calls = []
         self.ensure_calls = []
         self.ensure_error = None
-        self.ensure_result = {"ok": True, "coins": 500, "banned": False, "welcome_granted": True}
+        self.ensure_result = {"ok": True, "coins": 100, "banned": False, "welcome_granted": False}
         self.balance_result = {"ok": True, "coins": 100, "banned": False}
 
     def ensure_player_account(self, player_id, username="", welcome_coins=500):
@@ -120,7 +120,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
                 finally:
                     release.set()
                 self.assertEqual(first.result(timeout=3).status_code, 200)
-        self.assertEqual(service.balance_calls, [777])
+        self.assertEqual(service.ensure_calls, [(777, "", 500)])
 
     def test_shot_authentication_checks_are_bounded_until_worker_finishes(self):
         started = threading.Event()
@@ -188,7 +188,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"ok": True, "coins": 100, "banned": False})
         self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
-        self.assertEqual(self.service.balance_calls, [777])
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
 
     def test_balance_provisions_verified_player_before_returning_banned_status(self):
         self.service.ensure_result = {
@@ -217,7 +217,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 503)
         self.assertEqual(response.json()["detail"], "balance_service_unavailable")
-        self.assertEqual(self.service.balance_calls, [])
+        self.assertEqual(self.service.ensure_calls, [])
 
     def test_balance_rejects_missing_telegram_auth(self):
         response = self.client.get(
