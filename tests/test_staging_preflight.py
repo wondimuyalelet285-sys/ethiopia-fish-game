@@ -87,6 +87,13 @@ class StagingPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightError, "live Render"):
             validate_staging_environment(env, role="web")
 
+    def test_rejects_live_render_hostname_with_trailing_dot(self):
+        env = valid_env()
+        env["STAGING_PUBLIC_ORIGIN"] = "https://ethiopia-fish-game.onrender.com."
+        env["ALLOWED_ORIGINS"] = env["STAGING_PUBLIC_ORIGIN"]
+        with self.assertRaisesRegex(PreflightError, "live Render"):
+            validate_staging_environment(env, role="web")
+
     def test_rejects_non_staging_environment(self):
         env = valid_env()
         env["FISH_GAME_ENV"] = "production"
