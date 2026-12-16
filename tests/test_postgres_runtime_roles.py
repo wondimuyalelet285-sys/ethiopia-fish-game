@@ -198,6 +198,13 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                 for role in ROLES:
                     cur.execute(f'SET LOCAL ROLE "{role}"')
                     cur.execute(
+                        "SELECT has_schema_privilege(current_user, 'public', 'USAGE')"
+                    )
+                    self.assertTrue(
+                        cur.fetchone()[0],
+                        f"{role} must have USAGE on public schema",
+                    )
+                    cur.execute(
                         "SELECT has_schema_privilege(current_user, 'public', 'CREATE')"
                     )
                     self.assertFalse(
@@ -205,6 +212,13 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                         f"{role} must not be able to create objects in public schema",
                     )
                     cur.execute("RESET ROLE")
+                cur.execute(
+                    "SELECT has_schema_privilege('PUBLIC', 'public', 'CREATE')"
+                )
+                self.assertFalse(
+                    cur.fetchone()[0],
+                    "PUBLIC must not be able to create objects in public schema",
+                )
 
 
 if __name__ == "__main__":
