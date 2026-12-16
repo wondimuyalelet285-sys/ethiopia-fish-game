@@ -47,9 +47,10 @@ placeholder data attributes on the hidden `#staging-config` element:
 - `data-shot-endpoint`: exact `STAGING_SHOT_API_URL`
 - `data-world-socket`: exact `STAGING_GATEWAY_WSS_URL`
 
-Do not change `index.html`. Do not copy staging endpoints into the production
-site. Keep the staging page and its imported ES modules together in the same
-static-site deployment so relative module imports resolve.
+Do not change the live production `index.html`. The packaging script publishes
+the staging page as `index.html` inside the separate staging output folder.
+Do not copy staging endpoints into the production site. Keep the staging page
+and its imported ES modules together so relative module imports resolve.
 
 The page obtains identity only from Telegram Web App `initData` at runtime.
 It must not read `initDataUnsafe`, accept a user ID from query parameters, or
@@ -72,17 +73,18 @@ python scripts/build_staging_frontend.py --output dist/staging-frontend
 
 The script validates TLS, exact endpoint paths, rejects the live Render host
 (including trailing-dot hostname forms), and injects only these public URLs.
-It copies a strict four-file browser allowlist into the output folder. It does
-not accept bot tokens, database URLs, Redis URLs, or any server credentials.
-Publish the contents of `dist/staging-frontend` as a separate static site.
+It copies a strict four-file browser allowlist into the output folder and
+renames the staging HTML entry point to `index.html`, which static hosts serve
+by default. It does not accept bot tokens, database URLs, Redis URLs, or any
+server credentials. Publish the contents of `dist/staging-frontend` as a
+separate static site.
 Do not publish the repository root.
 
 ## 5. Static-site deployment contents
 
 Publish the following reviewed files together, preserving their relative paths:
 
-- `staging-fish-arcade.html` (publish as the staging site's entry page or
-  configure a rewrite to it);
+- `index.html` (generated from the reviewed `staging-fish-arcade.html`);
 - `staging_fish_arcade.js`;
 - `realtime_client.js`;
 - `shot_command_client.js`.
