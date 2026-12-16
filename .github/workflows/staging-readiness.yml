@@ -34,6 +34,7 @@ on:
       - "tests/test_sqlite_postgres_reconciliation.py"
       - "scripts/import_sqlite_to_postgres.py"
       - "tests/test_sqlite_postgres_import.py"
+      - "tests/test_sqlite_postgres_import_integration.py"
       - "scripts/build_staging_frontend.py"
       - "tests/test_staging_frontend_build.py"
       - "staging_preflight.py"
@@ -105,6 +106,10 @@ on:
       - "tests/test_postgres_world_service.py"
       - "tests/test_postgres_outbox_redis_integration.py"
       - "tests/test_postgres_to_websocket_e2e.py"
+      - "scripts/validate_sqlite_migration_source.py"
+      - "scripts/import_sqlite_to_postgres.py"
+      - "tests/test_sqlite_postgres_import.py"
+      - "tests/test_sqlite_postgres_import_integration.py"
 
 permissions:
   contents: read
@@ -181,6 +186,8 @@ jobs:
                   conn.execute(migration.read_text(encoding="utf-8"), prepare=False)
                   print(f"Applied {migration.name} to disposable CI database")
           PY
+      - name: Run real SQLite to PostgreSQL staging import integration test
+        run: python -m unittest discover -s tests -p "test_sqlite_postgres_import_integration.py" -v
       - name: Verify PostgreSQL runtime role privileges
         run: python -m unittest discover -s tests -p "test_postgres_runtime_roles.py" -v
       - name: Run PostgreSQL shot transaction integration tests
