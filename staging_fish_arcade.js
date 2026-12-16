@@ -8,11 +8,12 @@ export function normalizeFishList(value) {
   const seenIds = new Set();
   return value.map((fish) => {
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
-        typeof fish.fish_id !== "string" || !fish.fish_id ||
+        typeof fish.fish_id !== "string" || !fish.fish_id || fish.fish_id.length > 128 ||
         (fish.kind !== undefined && !entityKinds.has(fish.kind)) ||
         (fish.entity_type !== undefined && !entityKinds.has(fish.entity_type)) ||
         (fish.kind !== undefined && fish.entity_type !== undefined && fish.kind !== fish.entity_type) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
+        Math.abs(fish.vx) > 1 || Math.abs(fish.vy) > 1 ||
         fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
         fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0 ||
         seenIds.has(fish.fish_id)) {
@@ -48,11 +49,11 @@ export function applyWorldEvent(fishMap, event) {
   } else if (event.type === "fish_removed") {
     if (Array.isArray(payload.fish_ids)) {
       if (payload.fish_ids.length > 5000 ||
-          !payload.fish_ids.every((id) => typeof id === "string" && id)) {
+          !payload.fish_ids.every((id) => typeof id === "string" && id && id.length <= 128)) {
         throw new TypeError("invalid_world_event");
       }
       for (const fishId of payload.fish_ids) fishMap.delete(fishId);
-    } else if (typeof payload.fish_id === "string" && payload.fish_id) {
+    } else if (typeof payload.fish_id === "string" && payload.fish_id && payload.fish_id.length <= 128) {
       fishMap.delete(payload.fish_id);
     } else {
       throw new TypeError("invalid_world_event");
