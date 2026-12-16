@@ -54,12 +54,11 @@ production changes, a merge, or a Render deployment.
 - [ ] Create separate non-default ACL users for web and outbox only; world tick uses PostgreSQL only.
 - [ ] Start from deny-all; grant only the exact commands and channel pattern in
       `docs/STAGING_LAUNCHER.md`.
-- [ ] Deny key reads and writes for all three users.
+- [ ] Deny key reads and writes for both users.
 - [ ] Run `RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py` from a
       controlled operator environment using staging credentials only.
-- [ ] Confirm the web user can subscribe but cannot publish, the tick user can
-      neither subscribe nor publish, and the outbox user can publish but cannot
-      subscribe. Confirm GET/SET are denied for all.
+- [ ] Confirm the web user can subscribe but cannot publish, and the outbox user
+      can publish but cannot subscribe. Confirm GET/SET are denied for both.
 - [ ] Do not proceed if any denied operation succeeds.
 
 ## 4. Configure each process
