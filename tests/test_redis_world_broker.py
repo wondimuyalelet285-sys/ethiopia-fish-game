@@ -130,6 +130,26 @@ class RedisWorldBrokerTests(unittest.TestCase):
             self.assertTrue(redis.instances[0].closed)
         asyncio.run(run())
 
+    def test_slow_subscriber_is_evicted_without_blocking_fanout(self):
+        async def run():
+            redis = StreamingRedis()
+            broker = RedisWorldBroker(redis)
+            listener = broker.listen("ocean")
+            first_task = asyncio.create_task(anext(listener))
+            for _ in range(20):
+                if redis.instances and redis.instances[0].subscribed:
+                    break
+                await asyncio.sleep(0)
+            pubsub = redis.instances[0]
+            for sequence in range(1, 130):
+                raw = encode_world_event("ocean", sequence, "fish_moved", {"x": sequence / 130})
+                await pubsub.messages.put({"type": "message", "data": raw})
+            with self.assertRaises(RedisBrokerError):
+                await asyncio.wait_for(first_task, 1)
+            await listener.aclose()
+            self.assertTrue(pubsub.closed)
+        asyncio.run(run())
+
     def test_listen_rejects_cross_world_message_and_still_closes(self):
         async def run():
             raw = encode_world_event("other", 4, "fish_moved", {"x": 0.4})
