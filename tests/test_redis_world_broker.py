@@ -61,6 +61,10 @@ class StreamingRedis(FakeRedis):
     def __init__(self):
         super().__init__()
         self.instances = []
+        self.closed = False
+
+    async def aclose(self):
+        self.closed = True
 
     def pubsub(self):
         instance = StreamingPubSub()
@@ -208,6 +212,26 @@ class RedisWorldBrokerTests(unittest.TestCase):
             broker = RedisWorldBroker(redis)
             await broker.aclose()
             self.assertTrue(redis.closed)
+
+        asyncio.run(run())
+
+    def test_aclose_stops_active_listeners_and_closes_redis(self):
+        async def run():
+            redis = StreamingRedis()
+            broker = RedisWorldBroker(redis)
+            listener = broker.listen("ocean")
+            pending = asyncio.create_task(anext(listener))
+            for _ in range(20):
+                if redis.instances and redis.instances[0].subscribed:
+                    break
+                await asyncio.sleep(0)
+            self.assertEqual(len(redis.instances), 1)
+            await broker.aclose()
+            with self.assertRaises(StopAsyncIteration):
+                await asyncio.wait_for(pending, 1)
+            self.assertTrue(redis.instances[0].closed)
+            self.assertTrue(redis.closed)
+            await listener.aclose()
 
         asyncio.run(run())
 
