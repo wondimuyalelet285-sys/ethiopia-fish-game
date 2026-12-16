@@ -5,6 +5,7 @@ export function normalizeFishList(value) {
   if (!Array.isArray(value) || value.length > 5000) {
     throw new TypeError("invalid_world_fish");
   }
+  const seenIds = new Set();
   return value.map((fish) => {
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
         typeof fish.fish_id !== "string" || !fish.fish_id ||
@@ -13,9 +14,11 @@ export function normalizeFishList(value) {
         (fish.kind !== undefined && fish.entity_type !== undefined && fish.kind !== fish.entity_type) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
         fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
-        fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0) {
+        fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0 ||
+        seenIds.has(fish.fish_id)) {
       throw new TypeError("invalid_world_fish");
     }
+    seenIds.add(fish.fish_id);
     return { ...fish, kind: fish.kind ?? fish.entity_type ?? "fish" };
   });
 }
@@ -51,7 +54,10 @@ export function applyWorldEvent(fishMap, event) {
     const spawned = normalizeFishList(payload.entities);
     const newIds = new Set();
     for (const item of spawned) {
-      if (!fishMap.has(item.fish_id)) newIds.add(item.fish_id);
+      if (fishMap.has(item.fish_id)) {
+        throw new TypeError("duplicate_world_fish_id");
+      }
+      newIds.add(item.fish_id);
     }
     if (fishMap.size + newIds.size > 5000) {
       throw new TypeError("world_population_limit_exceeded");
