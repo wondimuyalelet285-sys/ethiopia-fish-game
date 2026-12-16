@@ -194,6 +194,18 @@ export function fishRenderPositions(x, y, margin, width, height) {
   return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
 }
 
+export function goldenFishAura(frame, fontSize) {
+  if (!Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(fontSize) || fontSize <= 0) {
+    throw new TypeError("invalid_golden_fish_aura");
+  }
+  const pulse = (Math.sin(frame * 0.075) + 1) / 2;
+  return {
+    radius: fontSize * (0.72 + pulse * 0.12),
+    alpha: 0.18 + pulse * 0.2,
+  };
+}
+
 export function ambientBubblePosition(index, frame, width, height) {
   if (!Number.isInteger(index) || index < 0 || index >= 18 ||
       ![frame, width, height].every(Number.isFinite) ||
@@ -492,6 +504,17 @@ export function startStagingFishArcade({
         } else {
           ctx.shadowColor = "rgba(0,0,0,.35)";
           ctx.shadowBlur = 8;
+        }
+        if (item.kind === "golden_fish") {
+          const aura = goldenFishAura(frame, fontSize);
+          ctx.save();
+          ctx.globalAlpha = aura.alpha;
+          ctx.strokeStyle = "#ffe58a";
+          ctx.lineWidth = Math.max(1.5, fontSize * 0.045);
+          ctx.beginPath();
+          ctx.arc(0, 0, aura.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
         }
         if (appearance.isHazard) {
           const hazardColors = { shark: "#70eaff", scorpion: "#d9a0ff", bomb: "#ff9b55" };
