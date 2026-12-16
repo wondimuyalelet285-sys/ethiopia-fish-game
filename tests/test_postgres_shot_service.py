@@ -71,6 +71,47 @@ class PostgresShotServiceTests(unittest.TestCase):
             {"ok": False, "error": "account_not_found"},
         )
 
+    def test_first_login_creates_player_account_and_one_500_coin_welcome_grant(self):
+        new_player = max(self.players) + 101
+        self.players.append(new_player)
+        first = self.service.ensure_player_account(new_player, "new_player")
+        second = self.service.ensure_player_account(new_player, "new_player")
+
+        self.assertEqual(first["coins"], 500)
+        self.assertTrue(first["welcome_granted"])
+        self.assertEqual(second["coins"], 500)
+        self.assertFalse(second["welcome_granted"])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT username FROM players WHERE user_id=%s", (new_player,))
+            self.assertEqual(cur.fetchone()[0], "new_player")
+            cur.execute(
+                "SELECT delta, balance_after, reason FROM coin_ledger WHERE user_id=%s",
+                (new_player,),
+            )
+            self.assertEqual(cur.fetchall(), [(500, 500, "welcome_grant")])
+
+    def test_concurrent_first_logins_grant_welcome_coins_exactly_once(self):
+        new_player = max(self.players) + 202
+        self.players.append(new_player)
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            results = list(pool.map(
+                lambda _: self.service.ensure_player_account(new_player, "racer"),
+                range(8),
+            ))
+
+        self.assertEqual(sum(1 for result in results if result["welcome_granted"]), 1)
+        self.assertTrue(all(result["coins"] == 500 for result in results))
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT balance FROM coin_accounts WHERE user_id=%s", (new_player,))
+            self.assertEqual(cur.fetchone()[0], 500)
+            cur.execute(
+                """SELECT COUNT(*), COALESCE(SUM(delta), 0)
+                   FROM coin_ledger WHERE user_id=%s AND reason='welcome_grant'""",
+                (new_player,),
+            )
+            self.assertEqual(cur.fetchone(), (1, 500))
+
     def test_hit_charges_rewards_and_retry_is_exactly_idempotent(self):
         self.add_fish(12)
         command = str(uuid.uuid4())
