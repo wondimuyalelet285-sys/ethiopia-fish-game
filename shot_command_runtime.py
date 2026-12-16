@@ -41,6 +41,26 @@ class ShotCommandBody(BaseModel):
         return float(value)
 
 
+async def _run_bounded_database_call(slots: asyncio.Semaphore, operation: Callable[..., Any], *args: Any) -> Any:
+    """Hold a DB concurrency slot until its worker thread actually exits."""
+    task = asyncio.create_task(asyncio.to_thread(operation, *args))
+
+    def release_slot(completed: asyncio.Task) -> None:
+        try:
+            completed.exception()
+        except asyncio.CancelledError:
+            pass
+        slots.release()
+
+    try:
+        return await asyncio.shield(task)
+    finally:
+        if task.done():
+            release_slot(task)
+        else:
+            task.add_done_callback(release_slot)
+
+
 def create_shot_command_app(
     *,
     pool: Any,
@@ -167,7 +187,8 @@ def create_shot_command_app(
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
         try:
             try:
-                result = await asyncio.to_thread(
+                result = await _run_bounded_database_call(
+                    slots,
                     service.ensure_player_account,
                     player_id,
                     user.get("username", "") if isinstance(user.get("username", ""), str) else "",
@@ -194,8 +215,6 @@ def create_shot_command_app(
             if isinstance(result, dict) and result.get("error") == "account_not_found":
                 raise HTTPException(status_code=404, detail="player_account_not_initialized")
             return result
-        finally:
-            slots.release()
 
     @app.post("/api/shoot")
     async def shoot(
@@ -217,28 +236,27 @@ def create_shot_command_app(
             await asyncio.wait_for(slots.acquire(), timeout=0.25)
         except asyncio.TimeoutError:
             raise HTTPException(status_code=429, detail="shot_service_busy") from None
+        def provision_and_fire():
+            service.ensure_player_account(
+                player_id,
+                user.get("username", "") if isinstance(user.get("username", ""), str) else "",
+            )
+            return service.fire(
+                player_id,
+                body.command_id,
+                body.x,
+                body.y,
+                body.amount,
+            )
+
         try:
             try:
-                await asyncio.to_thread(
-                    service.ensure_player_account,
-                    player_id,
-                    user.get("username", "") if isinstance(user.get("username", ""), str) else "",
-                )
-                result = await asyncio.to_thread(
-                    service.fire,
-                    player_id,
-                    body.command_id,
-                    body.x,
-                    body.y,
-                    body.amount,
-                )
+                result = await _run_bounded_database_call(slots, provision_and_fire)
             except ShotRejected:
                 raise HTTPException(status_code=422, detail="invalid_shot_command") from None
             except Exception as exc:
                 logger.error("Shot command failed: %s", type(exc).__name__)
                 raise HTTPException(status_code=503, detail="shot_service_unavailable") from None
             return result
-        finally:
-            slots.release()
 
     return app
