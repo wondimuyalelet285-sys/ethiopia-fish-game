@@ -123,6 +123,16 @@ test("rejects entity rewards outside the authoritative arcade profile", () => {
   }])[0].reward, 1000);
 });
 
+test("bounds authoritative fish identifiers and movement velocities", () => {
+  const base = {
+    fish_id: "bounded-fish", x: 0.5, y: 0.5, vx: 0.06, vy: -0.04, radius: 0.05, reward: 1,
+  };
+  assert.equal(normalizeFishList([base])[0].fish_id, "bounded-fish");
+  assert.throws(() => normalizeFishList([{ ...base, fish_id: "x".repeat(129) }]), /invalid_world_fish/);
+  assert.throws(() => normalizeFishList([{ ...base, vx: Number.MAX_VALUE }]), /invalid_world_fish/);
+  assert.throws(() => normalizeFishList([{ ...base, vy: -1.01 }]), /invalid_world_fish/);
+});
+
 test("rejects malformed, oversized, or duplicate-ID fish snapshots", () => {
   assert.throws(() => normalizeFishList({}), /invalid_world_fish/);
   const duplicate = {
