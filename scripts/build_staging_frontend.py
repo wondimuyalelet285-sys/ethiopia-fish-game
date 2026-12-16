@@ -88,10 +88,10 @@ def build_frontend_package(
     """Copy a strict browser-asset allowlist and inject validated public URLs."""
     root = Path(repository_root).resolve()
     output = Path(output_dir).resolve()
-    if output == root or root in output.parents:
-        # Output inside the checkout is allowed; output equal to repo root is not.
-        if output == root:
-            raise FrontendBuildError("output directory must not be the repository root")
+    if output == root:
+        raise FrontendBuildError("output directory must not be the repository root")
+    if output.exists() and (not output.is_dir() or any(output.iterdir())):
+        raise FrontendBuildError("output directory must be absent or empty; refusing to leave stale files")
     config = validate_frontend_config(env)
 
     sources = {name: root / name for name in ASSETS}
