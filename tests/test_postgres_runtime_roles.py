@@ -192,6 +192,35 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                 )
                 self.assertEqual(cur.fetchall(), [], "runtime tables must not grant privileges to PUBLIC")
 
+    def test_runtime_sequences_have_no_public_grants(self):
+        sequences = (
+            "coin_ledger_ledger_id_seq",
+            "world_event_outbox_outbox_id_seq",
+        )
+        with psycopg.connect(DATABASE_URL) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT relation.relname, acl.privilege_type
+                    FROM pg_class AS relation
+                    JOIN pg_namespace AS namespace
+                      ON namespace.oid = relation.relnamespace
+                    CROSS JOIN LATERAL aclexplode(
+                        COALESCE(relation.relacl, acldefault('S', relation.relowner))
+                    ) AS acl
+                    WHERE namespace.nspname = 'public'
+                      AND relation.relkind = 'S'
+                      AND relation.relname = ANY(%s)
+                      AND acl.grantee = 0
+                    """,
+                    (list(sequences),),
+                )
+                self.assertEqual(
+                    cur.fetchall(),
+                    [],
+                    "runtime identity sequences must not grant privileges to PUBLIC",
+                )
+
     def test_runtime_roles_cannot_create_objects_in_public_schema(self):
         with psycopg.connect(DATABASE_URL) as conn:
             with conn.cursor() as cur:
