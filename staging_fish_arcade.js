@@ -137,6 +137,21 @@ export function fishVisualScale(fishId) {
   return 0.88 + (seed % 25) / 100;
 }
 
+export function fishDisplayPosition(fish, elapsedSeconds) {
+  if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, elapsedSeconds].every(Number.isFinite) ||
+      fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
+      elapsedSeconds < 0 || elapsedSeconds > 0.2) {
+    throw new TypeError("invalid_fish_display_position");
+  }
+  // Render-only extrapolation smooths movement between authoritative server ticks.
+  // The stored fish coordinates remain untouched and are reset by each server event.
+  const wrap = (value) => ((value % 1) + 1) % 1;
+  return {
+    x: wrap(fish.x + fish.vx * elapsedSeconds),
+    y: wrap(fish.y + fish.vy * elapsedSeconds),
+  };
+}
+
 export function fishFacingAngle(vx, vy) {
   if (![vx, vy].every(Number.isFinite)) {
     throw new TypeError("invalid_fish_direction");
@@ -315,6 +330,7 @@ export function startStagingFishArcade({
   let height = 0;
   let frame = 0;
   let frameHandle = null;
+  let lastWorldMoveAt = Date.now();
   let closed = false;
   let lastShotAt = 0;
   let aim = { x: 0.5, y: 0.5 };
@@ -386,9 +402,11 @@ export function startStagingFishArcade({
     ctx.quadraticCurveTo(width * 0.76, height - 58, width, height - 34);
     ctx.stroke();
     ctx.restore();
+    const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     for (const item of fish.values()) {
-      const x = item.x * width;
-      const y = item.y * height + fishVisualOffset(item.fish_id, frame);
+      const displayPosition = fishDisplayPosition(item, visualElapsed);
+      const x = displayPosition.x * width;
+      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame);
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * fishVisualScale(item.fish_id);
       const margin = fontSize * 0.7;
@@ -694,6 +712,7 @@ export function startStagingFishArcade({
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
         for (const item of next) fish.set(item.fish_id, item);
+        lastWorldMoveAt = Date.now();
         if (balanceReady && !accountRestricted) {
           message.textContent = "The shared ocean is ready. Tap the water to shoot.";
         }
@@ -706,6 +725,7 @@ export function startStagingFishArcade({
     onEvent(event) {
       try {
         applyWorldEvent(fish, event);
+        if (event.type === "fish_moved") lastWorldMoveAt = Date.now();
       } catch {
         const errorMessage = worldEventErrorMessage(accountRestricted);
         if (errorMessage) message.textContent = errorMessage;
