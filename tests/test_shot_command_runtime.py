@@ -30,11 +30,15 @@ class FakeShotService:
         self.calls = []
         self.balance_calls = []
         self.ensure_calls = []
+        self.ensure_error = None
+        self.ensure_result = {"ok": True, "coins": 500, "banned": False, "welcome_granted": True}
         self.balance_result = {"ok": True, "coins": 100, "banned": False}
 
     def ensure_player_account(self, player_id, username="", welcome_coins=500):
         self.ensure_calls.append((player_id, username, welcome_coins))
-        return {"ok": True, "coins": 500, "banned": False, "welcome_granted": True}
+        if self.ensure_error is not None:
+            raise self.ensure_error
+        return self.ensure_result
 
     def get_balance(self, player_id):
         self.balance_calls.append(player_id)
@@ -49,7 +53,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
     def setUp(self):
         self.pool = FakePool()
         self.service = FakeShotService(None)
-        self.verifier = Mock(return_value={"id": 777, "first_name": "Player"})
+        self.verifier = Mock(return_value={"id": 777, "first_name": "Player", "username": "fish_player"})
         self.app = create_shot_command_app(
             pool=self.pool,
             verify_init_data=self.verifier,
@@ -183,10 +187,14 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json(), {"ok": True, "coins": 100, "banned": False})
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
         self.assertEqual(self.service.balance_calls, [777])
 
-    def test_balance_reports_uninitialized_player_account_without_success_body(self):
-        self.service.balance_result = {"ok": False, "error": "account_not_found"}
+    def test_balance_provisions_verified_player_before_returning_banned_status(self):
+        self.service.ensure_result = {
+            "ok": True, "coins": 500, "banned": True, "welcome_granted": True
+        }
+        self.service.balance_result = {"ok": True, "coins": 500, "banned": True}
         response = self.client.get(
             "/api/balance",
             headers={
@@ -194,8 +202,22 @@ class ShotCommandRuntimeTests(unittest.TestCase):
                 "X-Telegram-Init-Data": "signed-telegram-init-data",
             },
         )
-        self.assertEqual(response.status_code, 404)
-        self.assertEqual(response.json()["detail"], "player_account_not_initialized")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"ok": True, "coins": 500, "banned": True})
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
+
+    def test_balance_fails_closed_when_account_provisioning_fails(self):
+        self.service.ensure_error = RuntimeError("database unavailable")
+        response = self.client.get(
+            "/api/balance",
+            headers={
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.json()["detail"], "balance_service_unavailable")
+        self.assertEqual(self.service.balance_calls, [])
 
     def test_balance_rejects_missing_telegram_auth(self):
         response = self.client.get(
@@ -221,7 +243,7 @@ class ShotCommandRuntimeTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(self.service.calls[0][0], 777)
         self.assertEqual(self.service.calls[0][2:], (0.4, 0.6, 5))
-        self.assertEqual(self.service.ensure_calls, [(777, "", 500)])
+        self.assertEqual(self.service.ensure_calls, [(777, "fish_player", 500)])
 
     def test_missing_telegram_initdata_is_rejected(self):
         response = self.client.post(
