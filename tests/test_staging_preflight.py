@@ -17,10 +17,13 @@ def valid_env(role="web"):
     env = {
         "FISH_GAME_ENV": "staging",
         db_setting: "postgresql://role_user:secret@db.example.test/game?sslmode=require",
-        "TELEGRAM_BOT_TOKEN": "123456:secret",
-        "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
-        "ALLOWED_ORIGINS": "https://fish-staging.example.test",
     }
+    if role in ("web", "shot-command"):
+        env.update({
+            "TELEGRAM_BOT_TOKEN": "123456:secret",
+            "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
+            "ALLOWED_ORIGINS": "https://fish-staging.example.test",
+        })
     if redis_setting:
         env[redis_setting] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
     return env
@@ -30,7 +33,7 @@ class StagingPreflightTests(unittest.TestCase):
     def test_accepts_role_scoped_tls_credentials(self):
         for role in ("web", "world-tick", "outbox-worker", "shot-command"):
             with self.subTest(role=role):
-                self.assertEqual(len(validate_staging_environment(valid_env(role), role=role)), 6)
+                self.assertGreaterEqual(len(validate_staging_environment(valid_env(role), role=role)), 3)
 
     def test_requires_explicit_role(self):
         with self.assertRaisesRegex(PreflightError, "explicit role"):
@@ -73,11 +76,20 @@ class StagingPreflightTests(unittest.TestCase):
             with self.subTest(url=url), self.assertRaisesRegex(PreflightError, "ACL username and password"):
                 validate_staging_environment(env, role="web")
 
-    def test_rejects_missing_required_secret(self):
-        env = valid_env()
-        del env["TELEGRAM_BOT_TOKEN"]
-        with self.assertRaisesRegex(PreflightError, "TELEGRAM_BOT_TOKEN"):
-            validate_staging_environment(env, role="web")
+    def test_rejects_missing_telegram_secret_for_client_facing_roles(self):
+        for role in ("web", "shot-command"):
+            env = valid_env(role)
+            del env["TELEGRAM_BOT_TOKEN"]
+            with self.subTest(role=role), self.assertRaisesRegex(PreflightError, "TELEGRAM_BOT_TOKEN"):
+                validate_staging_environment(env, role=role)
+
+    def test_private_workers_do_not_require_telegram_or_frontend_secrets(self):
+        for role in ("world-tick", "outbox-worker"):
+            env = valid_env(role)
+            for key in ("TELEGRAM_BOT_TOKEN", "STAGING_PUBLIC_ORIGIN", "ALLOWED_ORIGINS"):
+                env.pop(key, None)
+            with self.subTest(role=role):
+                validate_staging_environment(env, role=role)
 
     def test_rejects_live_render_host(self):
         env = valid_env()
