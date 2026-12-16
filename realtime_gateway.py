@@ -225,7 +225,7 @@ def install_world_websocket(
                     await websocket.close(code=1013)
                 except RuntimeError:
                     pass
-        except (GatewayRejected, WebSocketDisconnect, RuntimeError, ValueError):
+        except (GatewayRejected, WebSocketDisconnect, ValueError):
             if accepted:
                 try:
                     await websocket.close(code=1008)
