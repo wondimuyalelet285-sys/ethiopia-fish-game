@@ -152,6 +152,19 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
 
 
+    def test_rate_limits_realtime_ping_frames(self):
+        with self.make_client().websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            self.assertEqual(websocket.receive_json()["type"], "snapshot")
+            websocket.send_text('{"type":"ping"}')
+            self.assertEqual(websocket.receive_json(), {"type": "pong"})
+            websocket.send_text('{"type":"ping"}')
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+        self.assertEqual(caught.exception.code, 1008)
+
     def test_rejects_broker_events_from_another_world(self):
         with self.make_client(broker=_ForeignWorldBroker()).websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
