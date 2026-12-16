@@ -48,6 +48,7 @@ def create_shot_command_app(
     allowed_origins: tuple[str, ...],
     service_factory: Callable[[Callable[[], Any]], Any] = PostgresShotService,
     max_in_flight: int = 64,
+    max_auth_checks: int = 32,
 ) -> FastAPI:
     """Create the isolated shot API with Telegram identity as the only identity source."""
     if pool is None or not callable(getattr(pool, "open", None)) or not callable(getattr(pool, "close", None)):
@@ -67,8 +68,38 @@ def create_shot_command_app(
             raise ValueError("allowed_origins must contain valid bare HTTPS origins")
     if type(max_in_flight) is not int or not 1 <= max_in_flight <= 256:
         raise ValueError("max_in_flight must be between 1 and 256")
+    if type(max_auth_checks) is not int or not 1 <= max_auth_checks <= 128:
+        raise ValueError("max_auth_checks must be between 1 and 128")
 
     slots = asyncio.Semaphore(max_in_flight)
+    auth_slots = asyncio.Semaphore(max_auth_checks)
+
+    async def verify_request(init_data: str) -> dict[str, Any]:
+        try:
+            await asyncio.wait_for(auth_slots.acquire(), timeout=0.25)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=429, detail="authentication_service_busy") from None
+
+        task = asyncio.create_task(asyncio.to_thread(verify_init_data, init_data))
+
+        def release_auth_slot(completed: asyncio.Task) -> None:
+            # Keep capacity occupied until the underlying worker thread exits.
+            try:
+                completed.exception()
+            except asyncio.CancelledError:
+                pass
+            auth_slots.release()
+
+        task.add_done_callback(release_auth_slot)
+        try:
+            result = await asyncio.wait_for(asyncio.shield(task), timeout=5)
+        except asyncio.TimeoutError:
+            raise HTTPException(status_code=503, detail="authentication_service_unavailable") from None
+        except Exception:
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        if not isinstance(result, dict):
+            raise HTTPException(status_code=401, detail="telegram_auth_invalid")
+        return result
     service = service_factory(lambda: pool.connection())
 
     @asynccontextmanager
@@ -110,12 +141,7 @@ def create_shot_command_app(
             raise HTTPException(status_code=403, detail="origin_not_allowed")
         if not init_data or len(init_data) > 16_384:
             raise HTTPException(status_code=401, detail="telegram_auth_required")
-        try:
-            user = await asyncio.wait_for(
-                asyncio.to_thread(verify_init_data, init_data), timeout=5
-            )
-        except Exception:
-            raise HTTPException(status_code=401, detail="telegram_auth_invalid") from None
+        user = await verify_request(init_data)
         player_id = user.get("id") if isinstance(user, dict) else None
         if type(player_id) is not int or player_id <= 0:
             raise HTTPException(status_code=401, detail="telegram_auth_invalid")
