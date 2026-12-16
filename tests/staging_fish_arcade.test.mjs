@@ -15,6 +15,7 @@ import {
   impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
+  fishVisualScale,
   fishFacingAngle,
   fishRenderPositions,
 } from "../staging_fish_arcade.js";
@@ -291,6 +292,14 @@ test("adds stable cosmetic swim motion without changing server coordinates", () 
   assert.notEqual(first, fishVisualOffset("fish-123", 40));
   assert.ok(Math.abs(first) <= 3.5);
   assert.throws(() => fishVisualOffset("", 1), /invalid_fish_animation/);
+});
+
+test("assigns stable bounded cosmetic size variation to each fish", () => {
+  const first = fishVisualScale("fish-123");
+  assert.equal(first, fishVisualScale("fish-123"));
+  assert.notEqual(first, fishVisualScale("fish-124"));
+  assert.ok(first >= 0.88 && first <= 1.12);
+  assert.throws(() => fishVisualScale(""), /invalid_fish_animation/);
 });
 
 test("faces fish along server velocity and rejects a zero direction", () => {
