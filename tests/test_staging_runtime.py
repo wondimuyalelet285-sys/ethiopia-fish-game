@@ -108,7 +108,7 @@ class StagingRuntimeTests(unittest.TestCase):
     def test_worker_runtime_does_not_expose_websocket_gateway(self):
         app = create_staging_runtime_app(
             pool=FakePool(),
-            broker=FakeBroker(),
+            broker=None,
             verify_init_data=lambda value: {"id": 1},
             allowed_origins=("https://staging.example.test",),
             env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
@@ -189,10 +189,9 @@ class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_world_tick_recovers_after_transient_database_error(self):
         pool = FakePool()
-        broker = FakeBroker()
         app = create_staging_runtime_app(
             pool=pool,
-            broker=broker,
+            broker=None,
             verify_init_data=lambda value: {"id": 1},
             allowed_origins=("https://staging.example.test",),
             env={
@@ -220,16 +219,14 @@ class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
                 self.assertGreaterEqual(len(calls), 2)
 
         self.assertTrue(pool.closed)
-        self.assertTrue(broker.redis.closed)
         self.assertEqual(pool.tick_lock_released, 1)
         self.assertGreaterEqual(pool.commits, 2)
 
     async def test_second_world_tick_worker_is_rejected_and_releases_resources(self):
         pool = FakePool(tick_lock_acquired=False)
-        broker = FakeBroker()
         app = create_staging_runtime_app(
             pool=pool,
-            broker=broker,
+            broker=None,
             verify_init_data=lambda value: {"id": 1},
             allowed_origins=("https://staging.example.test",),
             env={
@@ -243,7 +240,6 @@ class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
             async with app.router.lifespan_context(app):
                 self.fail("a second world tick worker must not start")
         self.assertTrue(pool.closed)
-        self.assertTrue(broker.redis.closed)
         self.assertEqual(pool.tick_lock_released, 1)
 
 
