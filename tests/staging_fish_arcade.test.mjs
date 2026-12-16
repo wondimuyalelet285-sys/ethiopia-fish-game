@@ -243,8 +243,18 @@ test("creates short-lived visual feedback from authoritative shot results", () =
   );
   assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).label, "MISS");
   assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).impact, false);
-  assert.equal(createShotFeedbackEffect({ ok: true, hit: true, entity_type: "bomb", reward: 0 }, 0.2, 0.3, 100).tone, "hazard");
-  assert.equal(createShotFeedbackEffect({ ok: true, hit: true, entity_type: "bomb", reward: 0 }, 0.2, 0.3, 100).impact, true);
+  for (const [kind, label, tone] of [
+    ["shark", "SHARK CLEARED", "shark"],
+    ["scorpion", "SCORPION CLEARED", "scorpion"],
+    ["bomb", "BOMB CLEARED", "bomb"],
+  ]) {
+    const effect = createShotFeedbackEffect(
+      { ok: true, hit: true, entity_type: kind, reward: 0 }, 0.2, 0.3, 100,
+    );
+    assert.equal(effect.label, label);
+    assert.equal(effect.tone, tone);
+    assert.equal(effect.impact, true);
+  }
   assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).tone, "warning");
   assert.equal(createShotFeedbackEffect({ ok: false }, 0.2, 0.3, 100).impact, false);
   assert.throws(() => createShotFeedbackEffect({ ok: true, hit: true, reward: -1 }, 0.2, 0.3, 100), /invalid_shot_feedback/);
