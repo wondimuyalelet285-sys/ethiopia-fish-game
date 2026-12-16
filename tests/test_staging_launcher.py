@@ -19,10 +19,13 @@ def valid_env(role="web"):
     env = {
         "FISH_GAME_ENV": "staging",
         db: f"postgresql://{role}:secret@db.example.test/game?sslmode=require",
-        "TELEGRAM_BOT_TOKEN": "123456:secret",
-        "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
-        "ALLOWED_ORIGINS": "https://fish-staging.example.test",
     }
+    if role in ("web", "shot-command"):
+        env.update({
+            "TELEGRAM_BOT_TOKEN": "123456:secret",
+            "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
+            "ALLOWED_ORIGINS": "https://fish-staging.example.test",
+        })
     if redis:
         env[redis] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
     return env
@@ -120,6 +123,17 @@ class StagingLauncherTests(unittest.TestCase):
         verifier.assert_called_once_with(
             "signed-init-data", env["TELEGRAM_BOT_TOKEN"], max_age_seconds=3600
         )
+
+    def test_private_workers_do_not_receive_telegram_token_or_origin(self):
+        for role in ("world-tick", "outbox-worker"):
+            with self.subTest(role=role):
+                env = valid_env(role)
+                self.assertNotIn("TELEGRAM_BOT_TOKEN", env)
+                self.assertNotIn("STAGING_PUBLIC_ORIGIN", env)
+                with patch("staging_launcher.create_staging_runtime_app", return_value="app") as runtime:
+                    create_app(role, env, pool_factory=lambda url: FakePool(),
+                               broker_factory=lambda url: FakeBroker())
+                self.assertEqual(runtime.call_args.kwargs["allowed_origins"], ())
 
     def test_world_tick_role_does_not_create_or_receive_redis(self):
         env = valid_env("world-tick")
