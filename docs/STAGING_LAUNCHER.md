@@ -22,13 +22,13 @@ uses PostgreSQL only and must not receive any Redis credential. Do not set gener
 `DATABASE_URL` or `REDIS_URL`; the launcher rejects them. It also rejects
 credentials belonging to another process role.
 
-Every process also needs:
+Every process needs `FISH_GAME_ENV=staging` and its role-specific database/Redis credentials. Only the public web gateway and shot-command API need the following client-facing settings:
 
-- `FISH_GAME_ENV=staging`
 - `TELEGRAM_BOT_TOKEN`: staging bot token; never expose it to the browser
 - `STAGING_PUBLIC_ORIGIN`: exact HTTPS staging frontend origin
 - `ALLOWED_ORIGINS`: exactly the same single origin
-- `PORT`: optional service port, default 8000
+
+Private world-tick and outbox workers must not receive the Telegram bot token or frontend-origin settings. `PORT` is optional for every service and defaults to 8000.
 
 Do not paste secret values into GitHub, issues, chat, source code, or logs.
 The launcher prints only the selected role and non-secret preflight checks.
