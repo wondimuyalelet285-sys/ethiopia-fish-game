@@ -213,6 +213,20 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   };
 }
 
+export function impactParticlePosition(effect, particleIndex, progress) {
+  if (!effect || !Number.isFinite(effect.x) || !Number.isFinite(effect.y) ||
+      !Number.isInteger(particleIndex) || particleIndex < 0 || particleIndex >= 12 ||
+      !Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_impact_particle");
+  }
+  const angle = (Math.PI * 2 * particleIndex) / 12 + (effect.createdAt % 97) * 0.001;
+  const distance = 10 + progress * (24 + (particleIndex % 4) * 5);
+  return {
+    x: effect.x + Math.cos(angle) * distance,
+    y: effect.y + Math.sin(angle) * distance,
+  };
+}
+
 export function isSafeStagingEndpoints(shotEndpoint, worldSocket) {
   try {
     const shot = new URL(shotEndpoint);
@@ -512,11 +526,21 @@ export function startStagingFishArcade({
       ctx.save();
       ctx.globalAlpha = Math.max(0, 1 - progress);
       if (effect.impact) {
-        ctx.strokeStyle = effect.tone === "hazard" ? "#ff8b8b" : effect.tone === "gold" ? "#ffe08a" : "#b8ffd0";
-        ctx.lineWidth = 3;
+        const impactColor = effect.tone === "hazard" ? "#ff8b8b" : effect.tone === "gold" ? "#ffe08a" : "#b8ffd0";
+        ctx.strokeStyle = impactColor;
+        ctx.lineWidth = Math.max(1, 3 * (1 - progress));
         ctx.beginPath();
         ctx.arc(effect.x * width, effect.y * height, 8 + progress * 42, 0, Math.PI * 2);
         ctx.stroke();
+        // Twelve short sparks radiate from the confirmed hit location.
+        ctx.fillStyle = impactColor;
+        for (let particle = 0; particle < 12; particle += 1) {
+          const point = impactParticlePosition(effect, particle, progress);
+          const particleSize = Math.max(1, 3.5 * (1 - progress));
+          ctx.beginPath();
+          ctx.arc(point.x * width, point.y * height, particleSize, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.font = "bold 16px system-ui";
       ctx.textAlign = "center";
