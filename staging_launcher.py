@@ -69,7 +69,12 @@ def create_app(
             close()
         raise
 
-    verifier = lambda init_data: verify_telegram_init_data(init_data, bot_token)
+    # Use the same one-hour Telegram initData freshness window for the
+    # WebSocket gateway and shot API; do not let one entry point accept older
+    # credentials than the other.
+    verifier = lambda init_data: verify_telegram_init_data(
+        init_data, bot_token, max_age_seconds=3600
+    )
     try:
         return create_staging_runtime_app(
             pool=pool,
