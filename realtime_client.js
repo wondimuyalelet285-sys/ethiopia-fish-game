@@ -91,6 +91,10 @@ export function connectFishWorld({
         ws.send(JSON.stringify({ type: "auth", init_data: initData }));
       } catch {
         // A transport can close between the open event and the first send.
+        // Detach and close it before scheduling a retry to avoid an orphaned
+        // authenticated socket remaining open in the background.
+        if (socket === ws) socket = null;
+        try { ws.close(1012, "auth send failed"); } catch { /* already closed */ }
         scheduleReconnect("auth_send_failed");
         return;
       }
