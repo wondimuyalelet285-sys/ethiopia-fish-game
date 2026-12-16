@@ -37,6 +37,7 @@ on:
       - "docs/SHOT_COMMAND_API.md"
       - "docs/STAGING_FISH_ARCADE_FRONTEND.md"
       - "docs/STAGING_PROVISIONING_CHECKLIST.md"
+      - "docs/STAGING_END_TO_END_TEST_PLAN.md"
       - "docs/POSTGRES_MIGRATION_FOUNDATION.md"
       - "tests/test_staging_launcher.py"
       - "staging_launcher.py"
