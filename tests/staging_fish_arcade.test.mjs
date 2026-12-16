@@ -7,6 +7,7 @@ import {
   entityAppearance,
   shotResultMessage,
   worldEventErrorMessage,
+  balanceRetryDelay,
   createShotFeedbackEffect,
   projectilePoint,
   fishVisualOffset,
@@ -220,4 +221,15 @@ test("draws edge copies so wrapping fish enter smoothly from the opposite side",
     [{ x: 96, y: 4 }, { x: 96, y: 104 }, { x: -4, y: 4 }, { x: -4, y: 104 }],
   );
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
+});
+
+
+test("retries transient balance failures with bounded exponential backoff", () => {
+  assert.equal(balanceRetryDelay(1), 1000);
+  assert.equal(balanceRetryDelay(2), 2000);
+  assert.equal(balanceRetryDelay(3), 4000);
+  assert.equal(balanceRetryDelay(4), 8000);
+  for (const attempt of [0, 5, 1.5, "1"]) {
+    assert.throws(() => balanceRetryDelay(attempt), /invalid_balance_retry_attempt/);
+  }
 });
