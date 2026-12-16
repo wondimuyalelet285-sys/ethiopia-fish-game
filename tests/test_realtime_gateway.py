@@ -1,10 +1,13 @@
+import asyncio
+import json
 import threading
 import unittest
+from unittest.mock import patch
 from concurrent.futures import ThreadPoolExecutor
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from realtime_gateway import GatewayRejected, install_world_websocket, parse_auth_message
 from realtime_protocol import encode_world_event
@@ -33,6 +36,19 @@ class _GapBroker:
             ready.set()
         yield encode_world_event(world_id, 9, "fish_moved", {"moved_fish": 1})
         await __import__("asyncio").Event().wait()
+
+
+
+class _ConcurrentSendBroker:
+    def __init__(self):
+        self.pong_started = asyncio.Event()
+
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        # Force a world event to arrive while the gateway is sending pong.
+        await self.pong_started.wait()
+        yield encode_world_event(world_id, 8, "fish_moved", {"moved_fish": 1})
 
 
 class RealtimeGatewayAuthTests(unittest.TestCase):
@@ -298,6 +314,42 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect) as caught:
                 websocket.receive_text()
         self.assertEqual(caught.exception.code, 1008)
+
+
+    def test_serializes_concurrent_pong_and_world_event_writes(self):
+        broker = _ConcurrentSendBroker()
+        client = self.make_client(broker=broker)
+        original_send_text = WebSocket.send_text
+        active_sends = 0
+        maximum_concurrent_sends = 0
+
+        async def observed_send_text(websocket, data):
+            nonlocal active_sends, maximum_concurrent_sends
+            active_sends += 1
+            maximum_concurrent_sends = max(maximum_concurrent_sends, active_sends)
+            try:
+                if json.loads(data).get("type") == "pong":
+                    broker.pong_started.set()
+                # Widen the overlap window so a missing gateway send lock
+                # would permit concurrent ASGI sends.
+                await asyncio.sleep(0.03)
+                return await original_send_text(websocket, data)
+            finally:
+                active_sends -= 1
+
+        with patch.object(WebSocket, "send_text", observed_send_text):
+            with client.websocket_connect(
+                "/ws/world", headers={"origin": "https://game.example"}
+            ) as websocket:
+                websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+                self.assertEqual(websocket.receive_json()["type"], "snapshot")
+                websocket.send_text('{"type":"ping"}')
+                self.assertEqual(websocket.receive_json(), {"type": "pong"})
+                event = websocket.receive_json()
+                self.assertEqual(event["type"], "fish_moved")
+                self.assertEqual(event["sequence"], 8)
+
+        self.assertEqual(maximum_concurrent_sends, 1)
 
 
 if __name__ == "__main__":
