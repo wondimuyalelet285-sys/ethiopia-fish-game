@@ -6,6 +6,7 @@ import {
   clampShotAmount,
   entityAppearance,
   shotResultMessage,
+  worldEventErrorMessage,
   createShotFeedbackEffect,
   projectilePoint,
   fishVisualOffset,
@@ -152,6 +153,11 @@ test("clamps the shot slider to the supported virtual coin range", () => {
   assert.equal(clampShotAmount("50"), 50);
   assert.equal(clampShotAmount("75"), 50);
   assert.throws(() => clampShotAmount("2.5"), /invalid_shot_amount/);
+});
+
+test("keeps the account restriction notice above recoverable world-event errors", () => {
+  assert.equal(worldEventErrorMessage(true), null);
+  assert.match(worldEventErrorMessage(false), /world update could not be applied/);
 });
 
 test("shows distinct feedback for golden fish and arcade hazards", () => {
