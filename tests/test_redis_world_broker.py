@@ -57,6 +57,18 @@ class FakeRedis:
         return self.pubsub_instance
 
 
+class StreamingRedis(FakeRedis):
+    def __init__(self):
+        super().__init__()
+        self.instances = []
+
+    def pubsub(self):
+        instance = StreamingPubSub()
+        self.instances.append(instance)
+        self.pubsub_instance = instance
+        return instance
+
+
 class FailingPubSub(StreamingPubSub):
     async def listen(self):
         raise ConnectionError("simulated Redis disconnect")
@@ -76,18 +88,6 @@ class RecoveringRedis(StreamingRedis):
             self.pubsub_instance = instance
             return instance
         return super().pubsub()
-
-
-class StreamingRedis(FakeRedis):
-    def __init__(self):
-        super().__init__()
-        self.instances = []
-
-    def pubsub(self):
-        instance = StreamingPubSub()
-        self.instances.append(instance)
-        self.pubsub_instance = instance
-        return instance
 
 
 class RedisWorldBrokerTests(unittest.TestCase):
