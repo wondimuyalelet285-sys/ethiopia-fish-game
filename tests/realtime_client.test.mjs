@@ -115,6 +115,46 @@ test("close cancels reconnect and prevents later connection attempts", async () 
   assert.equal(FakeWebSocket.instances.length, 1);
 });
 
+test("does not retry terminal policy or protocol close codes", async () => {
+  for (const code of [1002, 1008]) {
+    resetSockets();
+    const statuses = [];
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+      baseDelayMs: 2,
+      maxDelayMs: 2,
+      onStatus: (status) => statuses.push(status),
+    });
+    await wait();
+    FakeWebSocket.instances[0].close(code, "terminal");
+    await wait(10);
+    assert.equal(FakeWebSocket.instances.length, 1);
+    assert.equal(statuses.at(-1)?.retrying, false);
+    client.close();
+  }
+});
+
+test("retries service restart and overload close codes", async () => {
+  for (const code of [1012, 1013]) {
+    resetSockets();
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+      baseDelayMs: 2,
+      maxDelayMs: 2,
+      maxRetries: 1,
+    });
+    await wait();
+    FakeWebSocket.instances[0].close(code, "temporary");
+    await wait(10);
+    assert.equal(FakeWebSocket.instances.length, 2);
+    client.close();
+  }
+});
+
 test("rejects insecure URLs and invalid retry limits", () => {
   assert.throws(() => connectFishWorld({
     url: "ws://staging.example/ws/world",
