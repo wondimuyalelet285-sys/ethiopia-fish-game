@@ -6,13 +6,12 @@ application. It refuses to start unless the full staging preflight passes.
 ## Role-specific secret/environment settings
 
 Configure secrets only in the isolated staging provider's secret manager.
-Each service must receive exactly one PostgreSQL credential and one Redis ACL
-credential, matching its role:
+Each service receives only the credentials its role actually needs:
 
 | Process | PostgreSQL setting | Redis ACL setting |
 | --- | --- | --- |
 | Web gateway | `WEB_DATABASE_URL` | `WEB_REDIS_URL` |
-| Authoritative world tick | `WORLD_TICK_DATABASE_URL` | `WORLD_TICK_REDIS_URL` |
+| Authoritative world tick | `WORLD_TICK_DATABASE_URL` | Not required |
 | Transactional outbox publisher | `OUTBOX_WORKER_DATABASE_URL` | `OUTBOX_WORKER_REDIS_URL` |
 | Shot command API | `SHOT_COMMAND_DATABASE_URL` | Not required |
 
@@ -41,12 +40,12 @@ baseline, have no key permissions, and be restricted to the channel pattern
 `&ethiopia-fish:world:*`. Use separate users and the minimum command sets:
 
 - Web gateway: `+ping +client|setinfo +subscribe +unsubscribe`
-- World tick: `+ping +client|setinfo` (the world tick writes state and events
-  to PostgreSQL; it does not publish directly to Redis)
+- World tick: no Redis credential or connection (it writes state and events
+  to PostgreSQL; the outbox worker publishes to Redis)
 - Outbox worker: `+ping +client|setinfo +publish`
 
-The Web gateway must not publish; the Outbox worker must not subscribe; the
-World Tick must neither publish nor subscribe. Deny all key reads and writes.
+The Web gateway must not publish; the Outbox worker must not subscribe. The
+World Tick has no Redis connection at all. Deny all key reads and writes.
 Do not grant broad categories such as `+@all`, `+@pubsub`, or key access.
 Redis versions differ in support for `CLIENT SETINFO`; verify the exact
 server version and redis-py 5.2.1 behavior in an isolated integration test.
@@ -149,8 +148,8 @@ reach that staging endpoint:
 RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py
 ```
 
-For this one-off check only, provide all three `WEB_REDIS_URL`,
-`WORLD_TICK_REDIS_URL`, and `OUTBOX_WORKER_REDIS_URL` values to the test
+For this one-off check only, provide the `WEB_REDIS_URL` and
+`OUTBOX_WORKER_REDIS_URL` values to the test
 process through the operator's secret manager. Do not use this combined
 environment for any deployed application role: the launcher deliberately
 rejects credentials belonging to other roles. The smoke test verifies PING,
