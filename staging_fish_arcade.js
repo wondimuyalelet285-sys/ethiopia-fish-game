@@ -1180,6 +1180,20 @@ export function projectileGlowMotion(progress) {
   };
 }
 
+export function projectileCometMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_projectile_comet_progress");
+  }
+  const fade = 1 - progress;
+  const pulse = 0.5 + Math.sin(progress * Math.PI * 10) * 0.5;
+  return {
+    tailLength: 18 + fade * 18 + pulse * 5,
+    spread: 2.5 + pulse * 2.5,
+    alpha: fade * (0.38 + pulse * 0.32),
+    width: 1.2 + fade * 1.8,
+  };
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -2605,6 +2619,37 @@ export function startStagingFishArcade({
       ctx.lineTo(point.x, point.y);
       ctx.stroke();
       const projectileGlow = projectileGlowMotion(progress);
+      const comet = projectileCometMotion(progress);
+      const travelX = point.x - origin.x;
+      const travelY = point.y - origin.y;
+      const travelLength = Math.max(1, Math.hypot(travelX, travelY));
+      const unitX = travelX / travelLength;
+      const unitY = travelY / travelLength;
+      const normalX = -unitY;
+      const normalY = unitX;
+      const tailX = point.x - unitX * comet.tailLength;
+      const tailY = point.y - unitY * comet.tailLength;
+      ctx.globalAlpha = comet.alpha;
+      ctx.strokeStyle = "#fff8d8";
+      ctx.lineWidth = comet.width;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(tailX, tailY);
+      ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      for (const side of [-1, 1]) {
+        ctx.globalAlpha = comet.alpha * 0.72;
+        ctx.fillStyle = side < 0 ? "#ffd166" : "#fff4b8";
+        ctx.beginPath();
+        ctx.arc(
+          point.x - unitX * comet.tailLength * 0.58 + normalX * comet.spread * side,
+          point.y - unitY * comet.tailLength * 0.58 + normalY * comet.spread * side,
+          1.2 + (1 - progress) * 1.2,
+          0,
+          Math.PI * 2,
+        );
+        ctx.fill();
+      }
       ctx.globalAlpha = projectileGlow.alpha;
       ctx.strokeStyle = "#fff4b8";
       ctx.lineWidth = 1.5;
