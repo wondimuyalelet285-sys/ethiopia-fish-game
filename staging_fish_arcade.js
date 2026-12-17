@@ -114,7 +114,12 @@ export function applyWorldEvent(fishMap, event) {
         : entityType === "golden_fish"
           ? reward === 80
           : reward === 0;
-      if (!validReward) throw new TypeError("invalid_world_event");
+      const targetFish = fishMap.get(fishId);
+      const targetKind = targetFish?.kind ?? targetFish?.entity_type ?? "fish";
+      if (!validReward || !targetFish || targetFish.fish_id !== fishId ||
+          targetKind !== entityType || targetFish.reward !== reward) {
+        throw new TypeError("invalid_world_event");
+      }
       fishMap.delete(fishId);
     } else if (fishId !== null || entityType !== null || reward !== 0) {
       throw new TypeError("invalid_world_event");
