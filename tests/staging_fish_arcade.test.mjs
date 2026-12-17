@@ -39,6 +39,7 @@ import {
   fishCurrentDrift,
   fishSchoolMotion,
   fishSchoolHeading,
+  smoothFishHeading,
   fishSpeciesSwimMotion,
   fishScaleShimmer,
   fishTailSwing,
@@ -69,6 +70,16 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("smooths fish turns along the shortest angular path", () => {
+  const nearPositivePi = Math.PI - 0.08;
+  const nearNegativePi = -Math.PI + 0.08;
+  const halfway = smoothFishHeading(nearPositivePi, nearNegativePi, 0.5);
+  assert.ok(Math.abs(halfway - Math.PI) < 0.001);
+  assert.equal(smoothFishHeading(0, Math.PI / 2, 0), 0);
+  assert.ok(Math.abs(smoothFishHeading(0, Math.PI / 2, 0.5) - Math.PI / 4) < 1e-12);
+  assert.throws(() => smoothFishHeading(0, 1, 1.1), /invalid_fish_heading_smoothing/);
+});
 
 test("nearby same-species fish gently align their swim heading", () => {
   const fish = { fish_id: "heading-a", kind: "fish", x: 0.4, y: 0.5, vx: 0.04, vy: 0 };
