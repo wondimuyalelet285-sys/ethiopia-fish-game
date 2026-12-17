@@ -278,6 +278,43 @@ class PostgresShotServiceTests(unittest.TestCase):
             )
             self.assertEqual(cur.fetchone()[0], 2)
 
+    def test_concurrent_command_id_reuse_with_changed_amount_charges_only_winner(self):
+        self.add_fish(9)
+        command = str(uuid.uuid4())
+
+        def fire(amount):
+            try:
+                return ("result", self.service.fire(
+                    self.players[0], command, 0.5, 0.5, amount
+                ))
+            except ShotRejected as exc:
+                return ("rejected", str(exc))
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            outcomes = list(pool.map(fire, (4, 7)))
+
+        accepted = [value for kind, value in outcomes if kind == "result"]
+        rejected = [value for kind, value in outcomes if kind == "rejected"]
+        self.assertEqual(len(accepted), 1)
+        self.assertEqual(len(rejected), 1)
+        self.assertIn("different request", rejected[0])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM shot_commands WHERE player_id=%s AND command_id=%s",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND command_id=%s AND reason='shot_cost'",
+                (self.players[0], command),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+            cur.execute(
+                "SELECT COUNT(*) FROM world_event_outbox WHERE world_id=%s",
+                (self.world,),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+
     def test_concurrent_distinct_shots_cannot_overspend_one_account(self):
         commands = [str(uuid.uuid4()), str(uuid.uuid4())]
 
