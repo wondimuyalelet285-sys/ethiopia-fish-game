@@ -1236,10 +1236,11 @@ export function createWorldShotFeedback(event, fishMap, createdAt) {
   };
 }
 
-export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
+export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0, radius = 0.05) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0 ||
       !Number.isFinite(durationMs) || durationMs < 200 || durationMs > 2000 ||
-      !Number.isFinite(vx) || !Number.isFinite(vy) || Math.abs(vx) > 0.1 || Math.abs(vy) > 0.1) {
+      !Number.isFinite(vx) || !Number.isFinite(vy) || Math.abs(vx) > 0.1 || Math.abs(vy) > 0.1 ||
+      !Number.isFinite(radius) || radius < 0 || radius > 0.2) {
     throw new TypeError("invalid_entity_spawn_time");
   }
   const progress = Math.min(1, elapsedMs / durationMs);
@@ -1249,10 +1250,11 @@ export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
   const speed = Math.hypot(vx, vy);
   const directionX = speed > 0 && vx !== 0 ? vx / speed : 0;
   const directionY = speed > 0 && vy !== 0 ? vy / speed : (speed > 0 ? 0 : -1);
-  const travelOffset = 24 * (1 - progress);
+  const isLarge = radius >= 0.075;
+  const travelOffset = (isLarge ? 34 : 24) * (1 - progress);
   return {
     alpha: Math.min(1, progress * 1.8),
-    scale: Math.max(0.35, Math.min(1.12, 0.35 + settle * 0.65)),
+    scale: Math.max(isLarge ? 0.22 : 0.35, Math.min(1.12, (isLarge ? 0.22 : 0.35) + settle * (isLarge ? 0.78 : 0.65))),
     offsetX: Object.is(-directionX * travelOffset, -0) ? 0 : -directionX * travelOffset,
     offsetY: Object.is(-directionY * travelOffset, -0) ? 0 : -directionY * travelOffset,
     lift: (1 - progress) * 9,
@@ -1738,7 +1740,7 @@ export function startStagingFishArcade({
         if (spawnedAt !== undefined) {
           const entranceDuration = item.radius >= 0.075 ? 950 : 650;
           const entrance = entitySpawnMotion(
-            Math.max(0, renderNow - spawnedAt), entranceDuration, item.vx, item.vy);
+            Math.max(0, renderNow - spawnedAt), entranceDuration, item.vx, item.vy, item.radius);
           ctx.globalAlpha *= entrance.alpha;
           ctx.scale(entrance.scale, entrance.scale);
           ctx.translate(entrance.offsetX, entrance.offsetY - entrance.lift);
