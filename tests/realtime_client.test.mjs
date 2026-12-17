@@ -566,3 +566,26 @@ test("accepts a valid server message exactly at the protocol byte limit", async 
   assert.equal(socket.closeCalls.length, 0);
   client.close();
 });
+
+test("ignores duplicate same-sequence snapshots on one socket", async () => {
+  resetSockets();
+  const snapshots = [];
+  const statuses = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    onSnapshot: (event) => snapshots.push(event.sequence),
+    onStatus: (status) => statuses.push(status),
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.message(envelope(12));
+  socket.message(envelope(12));
+  socket.message(envelope(13, "fish_moved"));
+  assert.deepEqual(snapshots, [12]);
+  assert.equal(statuses.filter((status) => status.state === "connected").length, 1);
+  client.close();
+});
+
