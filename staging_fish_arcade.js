@@ -1388,7 +1388,12 @@ export function bombExplosionMotion(progress) {
   return {
     radius: 12 + eased * 64,
     innerRadius: 5 + eased * 28,
+    rayInner: 7 + eased * 24,
+    rayOuter: 14 + eased * 82,
+    smokeRadius: 4 + eased * 48,
+    coreRadius: 3 + (1 - progress) * 15,
     alpha: Math.pow(1 - progress, 1.25),
+    smokeAlpha: Math.pow(1 - progress, 1.7) * 0.34,
     flashAlpha: Math.max(0, 1 - progress * 4),
     ringWidth: 2 + (1 - progress) * 4,
   };
@@ -2433,7 +2438,28 @@ export function startStagingFishArcade({
         if (effect.entityKind === "bomb") {
           const blast = bombExplosionMotion(progress);
           ctx.save();
+          // A soft dark plume trails the hot blast, while twelve tapered rays
+          // make the detonation read clearly even on a small phone screen.
+          ctx.globalAlpha = blast.smokeAlpha;
+          ctx.fillStyle = "#526477";
+          ctx.beginPath();
+          ctx.arc(impactX, impactY, blast.smokeRadius, 0, Math.PI * 2);
+          ctx.fill();
           ctx.globalAlpha = blast.alpha;
+          ctx.save();
+          ctx.translate(impactX, impactY);
+          for (let ray = 0; ray < 12; ray += 1) {
+            ctx.save();
+            ctx.rotate((Math.PI * 2 * ray) / 12 + 0.08);
+            ctx.strokeStyle = ray % 2 === 0 ? "#fff0a6" : "#ff7a32";
+            ctx.lineWidth = ray % 3 === 0 ? 3 : 1.8;
+            ctx.beginPath();
+            ctx.moveTo(blast.rayInner, 0);
+            ctx.lineTo(blast.rayOuter, 0);
+            ctx.stroke();
+            ctx.restore();
+          }
+          ctx.restore();
           ctx.strokeStyle = "#ffb347";
           ctx.lineWidth = blast.ringWidth;
           ctx.shadowColor = "#ff5b24";
@@ -2450,7 +2476,7 @@ export function startStagingFishArcade({
             ctx.globalAlpha = blast.flashAlpha;
             ctx.fillStyle = "#fff4c2";
             ctx.beginPath();
-            ctx.arc(impactX, impactY, 5 + blast.flashAlpha * 9, 0, Math.PI * 2);
+            ctx.arc(impactX, impactY, blast.coreRadius, 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.restore();
