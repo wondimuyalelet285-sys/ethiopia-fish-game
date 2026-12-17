@@ -523,6 +523,17 @@ export function projectileTravelDuration(origin, target, speed = 2.2) {
   return Math.max(120, Math.min(420, distance / speed));
 }
 
+export function projectileMuzzleOrigin(cannon, angle, muzzleLength = 36) {
+  if (!cannon || ![cannon.x, cannon.y, angle, muzzleLength].every(Number.isFinite) ||
+      muzzleLength < 0 || muzzleLength > 120) {
+    throw new TypeError("invalid_projectile_muzzle_origin");
+  }
+  return {
+    x: cannon.x + Math.cos(angle) * muzzleLength,
+    y: cannon.y + Math.sin(angle) * muzzleLength,
+  };
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -1234,10 +1245,13 @@ export function startStagingFishArcade({
         projectiles.splice(i, 1);
         continue;
       }
-      const point = projectilePoint(cannon, { x: shot.x * width, y: shot.y * height }, progress);
+      const origin = shot.origin
+        ? { x: shot.origin.x * width, y: shot.origin.y * height }
+        : cannon;
+      const point = projectilePoint(origin, { x: shot.x * width, y: shot.y * height }, progress);
       ctx.save();
       ctx.globalAlpha = 0.72 * (1 - progress);
-      const trail = ctx.createLinearGradient(cannon.x, cannon.y, point.x, point.y);
+      const trail = ctx.createLinearGradient(origin.x, origin.y, point.x, point.y);
       trail.addColorStop(0, "rgba(255,209,102,0)");
       trail.addColorStop(0.72, "rgba(255,209,102,.55)");
       trail.addColorStop(1, "rgba(255,245,190,.95)");
@@ -1245,7 +1259,7 @@ export function startStagingFishArcade({
       ctx.lineWidth = 3 + (1 - progress) * 3;
       ctx.lineCap = "round";
       ctx.beginPath();
-      ctx.moveTo(cannon.x, cannon.y);
+      ctx.moveTo(origin.x, origin.y);
       ctx.lineTo(point.x, point.y);
       ctx.stroke();
       ctx.globalAlpha = 1 - progress;
@@ -1422,10 +1436,12 @@ export function startStagingFishArcade({
     const x = aim.x;
     const y = aim.y;
     const shotRect = canvas.getBoundingClientRect();
-    const shotOrigin = { x: shotRect.width / 2, y: shotRect.height - 28 };
+    const cannonBase = { x: shotRect.width / 2, y: shotRect.height - 28 };
+    const shotOrigin = projectileMuzzleOrigin(cannonBase, cannonAngle);
     const shotTarget = { x: x * shotRect.width, y: y * shotRect.height };
     projectiles.push({
       x, y, createdAt: now,
+      origin: { x: shotOrigin.x / shotRect.width, y: shotOrigin.y / shotRect.height },
       durationMs: projectileTravelDuration(shotOrigin, shotTarget),
     });
     message.textContent = "Shot sent to the shared ocean…";
