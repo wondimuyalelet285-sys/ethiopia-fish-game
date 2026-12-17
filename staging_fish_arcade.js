@@ -400,6 +400,31 @@ export function fishFinFlutter(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * fontSize * 0.075;
 }
 
+export function fishColorPalette(fishId, kind = "fish") {
+  if (typeof fishId !== "string" || !fishId ||
+      !["fish", "golden_fish"].includes(kind)) {
+    throw new TypeError("invalid_fish_palette");
+  }
+  if (kind === "golden_fish") {
+    return { light: "#fff4a8", mid: "#ffc83d", dark: "#d98216",
+      fin: "#f5a623", outline: "#fff0a8", detail: "rgba(126,73,8,.65)",
+      mouth: "rgba(112,54,9,.82)" };
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const palettes = [
+    ["#b9f5ff", "#36b9d0", "#08749e", "#168eae", "#d2faff", "rgba(2,67,91,.65)", "rgba(2,52,75,.82)"],
+    ["#c9ffd6", "#42c879", "#087b56", "#15945e", "#e0ffe8", "rgba(8,75,47,.65)", "rgba(5,57,36,.82)"],
+    ["#ffd6e8", "#e96aa5", "#963b78", "#c64d91", "#ffe6f1", "rgba(92,30,69,.65)", "rgba(72,24,54,.82)"],
+    ["#dcd5ff", "#8875e8", "#493b9c", "#6c59c9", "#ece8ff", "rgba(48,35,105,.65)", "rgba(37,27,82,.82)"],
+    ["#ffe2bd", "#ed9b52", "#a94f2d", "#cf713c", "#fff0d9", "rgba(102,48,22,.65)", "rgba(79,37,17,.82)"],
+  ];
+  const [light, mid, dark, fin, outline, detail, mouth] = palettes[seed % palettes.length];
+  return { light, mid, dark, fin, outline, detail, mouth };
+}
+
 export function fishVisualScale(fishId) {
   if (typeof fishId !== "string" || !fishId) {
     throw new TypeError("invalid_fish_animation");
@@ -1148,17 +1173,12 @@ export function startStagingFishArcade({
           const bodyHeight = fontSize * 0.52;
           const tailSwing = fishTailSwing(item.fish_id, frame, fontSize);
           const bodyGradient = ctx.createLinearGradient(-bodyLength * 0.45, -bodyHeight, bodyLength * 0.4, bodyHeight);
-          if (item.kind === "golden_fish") {
-            bodyGradient.addColorStop(0, "#fff4a8");
-            bodyGradient.addColorStop(0.45, "#ffc83d");
-            bodyGradient.addColorStop(1, "#d98216");
-          } else {
-            bodyGradient.addColorStop(0, "#b9f5ff");
-            bodyGradient.addColorStop(0.42, "#36b9d0");
-            bodyGradient.addColorStop(1, "#08749e");
-          }
+          const palette = fishColorPalette(item.fish_id, item.kind);
+          bodyGradient.addColorStop(0, palette.light);
+          bodyGradient.addColorStop(0.45, palette.mid);
+          bodyGradient.addColorStop(1, palette.dark);
           ctx.fillStyle = bodyGradient;
-          ctx.strokeStyle = item.kind === "golden_fish" ? "#fff0a8" : "rgba(210,250,255,.9)";
+          ctx.strokeStyle = palette.outline;
           ctx.lineWidth = Math.max(1.5, fontSize * 0.045);
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.38, 0);
@@ -1173,7 +1193,7 @@ export function startStagingFishArcade({
           ctx.fill();
           ctx.stroke();
           // Dorsal and lower fins.
-          ctx.fillStyle = item.kind === "golden_fish" ? "#f5a623" : "#168eae";
+          ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
           ctx.lineTo(bodyLength * 0.12, -bodyHeight * 1.32);
@@ -1188,21 +1208,21 @@ export function startStagingFishArcade({
           ctx.fill();
           // A pectoral fin flutters independently from the tail.
           const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize);
-          ctx.fillStyle = item.kind === "golden_fish" ? "#e9a12a" : "#168eae";
+          ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(bodyLength * 0.02, bodyHeight * 0.12);
           ctx.quadraticCurveTo(bodyLength * 0.25, bodyHeight * (0.62 + finFlutter / fontSize), bodyLength * 0.36, bodyHeight * 0.18);
           ctx.closePath();
           ctx.fill();
           // Gill, eye and a small highlight make the sprite readable at phone size.
-          ctx.strokeStyle = item.kind === "golden_fish" ? "rgba(126,73,8,.65)" : "rgba(2,67,91,.65)";
+          ctx.strokeStyle = palette.detail;
           ctx.lineWidth = Math.max(1, fontSize * 0.035);
           ctx.beginPath();
           const gillPulse = fishGillPulse(item.fish_id, frame);
           ctx.arc(bodyLength * 0.12, 0, bodyHeight * 0.48 * gillPulse, -1.1, 1.1);
           ctx.stroke();
           const mouthOpen = fishMouthOpenness(item.fish_id, frame);
-          ctx.fillStyle = item.kind === "golden_fish" ? "rgba(112,54,9,.82)" : "rgba(2,52,75,.82)";
+          ctx.fillStyle = palette.mouth;
           ctx.beginPath();
           ctx.ellipse(bodyLength * 0.445, bodyHeight * 0.16, bodyLength * 0.045,
             bodyHeight * (0.035 + mouthOpen * 0.12), 0, 0, Math.PI * 2);
