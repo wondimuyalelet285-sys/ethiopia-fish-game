@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeFishList,
+  createArcadeSoundController,
   isSafeStagingEndpoints,
   applyWorldEvent,
   clampShotAmount,
@@ -37,6 +38,38 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("plays optional arcade shot and hit sounds only while enabled", () => {
+  const played = [];
+  const sound = createArcadeSoundController({ playTone: (kind) => played.push(kind) });
+  assert.equal(sound.isEnabled(), true);
+  sound.playShot();
+  sound.playHit();
+  assert.deepEqual(played, ["shot", "hit"]);
+  assert.equal(sound.setEnabled(false), false);
+  sound.playShot();
+  sound.playHit();
+  assert.deepEqual(played, ["shot", "hit"]);
+  assert.equal(sound.isEnabled(), false);
+  assert.equal(sound.setEnabled(true), true);
+  sound.playShot();
+  assert.deepEqual(played, ["shot", "hit", "shot"]);
+  sound.close();
+  sound.playHit();
+  assert.equal(sound.isEnabled(), false);
+  assert.deepEqual(played, ["shot", "hit", "shot"]);
+  assert.throws(() => sound.setEnabled("yes"), /invalid_arcade_sound_state/);
+});
+
+test("keeps audio failures from interrupting arcade gameplay", () => {
+  const sound = createArcadeSoundController({
+    playTone() { throw new Error("audio unavailable"); },
+  });
+  assert.doesNotThrow(() => sound.playShot());
+  assert.doesNotThrow(() => sound.playHit());
+  assert.equal(sound.isEnabled(), true);
+  assert.throws(() => createArcadeSoundController({ playTone: null }), /invalid_arcade_sound_controller/);
+});
 
 test("accepts only secure staging API endpoints and rejects the live Render host", () => {
   assert.equal(isSafeStagingEndpoints(
