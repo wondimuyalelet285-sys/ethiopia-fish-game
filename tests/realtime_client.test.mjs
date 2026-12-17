@@ -554,6 +554,37 @@ test("times out a stalled Telegram initData provider and retries with a fresh va
   client.close();
 });
 
+test("ignores a late initData result after its timeout retry has started", async () => {
+  resetSockets();
+  let authCalls = 0;
+  let resolveFirst;
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => {
+      authCalls += 1;
+      if (authCalls === 1) {
+        return new Promise((resolve) => { resolveFirst = resolve; });
+      }
+      return "fresh-after-timeout";
+    },
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+    initDataTimeoutMs: 1000,
+  });
+
+  await wait(1020);
+  assert.equal(authCalls, 2);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  resolveFirst("late-stale-init-data");
+  await wait(20);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  assert.deepEqual(FakeWebSocket.instances[0].sent, []);
+  client.close();
+});
+
 test("rejects an unbounded Telegram initData timeout", () => {
   assert.throws(() => connectFishWorld({
     url: "wss://staging.example/ws/world",
