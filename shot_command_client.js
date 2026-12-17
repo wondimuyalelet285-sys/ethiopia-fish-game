@@ -44,6 +44,31 @@ function validateShot({ x, y, amount }) {
   }
 }
 
+const SHOT_ENTITY_TYPES = new Set(["fish", "golden_fish", "shark", "scorpion", "bomb"]);
+
+function isValidShotResponse(result) {
+  if (!result || typeof result !== "object" || Array.isArray(result)) return false;
+  if (result.ok === false) {
+    return typeof result.error === "string" && result.error.length > 0 &&
+      result.charged === 0 &&
+      (result.coins === undefined || (Number.isSafeInteger(result.coins) && result.coins >= 0));
+  }
+  if (result.ok !== true ||
+      typeof result.hit !== "boolean" ||
+      !Number.isInteger(result.amount) || result.amount < 1 || result.amount > 50 ||
+      !Number.isInteger(result.reward) || result.reward < 0 || result.reward > 1000 ||
+      !Number.isSafeInteger(result.coins) || result.coins < 0 ||
+      typeof result.world_id !== "string" || !result.world_id ||
+      !Number.isSafeInteger(result.sequence) || result.sequence < 1) return false;
+
+  const validEntity = result.entity_type === null || SHOT_ENTITY_TYPES.has(result.entity_type);
+  const validFishId = result.fish_id === null ||
+    (typeof result.fish_id === "string" && result.fish_id.length > 0 && result.fish_id.length <= 64);
+  if (!validEntity || !validFishId) return false;
+  if (result.hit) return result.entity_type !== null && result.fish_id !== null;
+  return result.reward === 0 && result.entity_type === null && result.fish_id === null;
+}
+
 async function fetchWithTimeout(fetchImpl, url, options, timeoutMs, timeoutCode, unreachableCode) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -157,6 +182,9 @@ export function createShotCommandClient({
               ? result.detail
               : "shot_request_failed";
             throw new ShotCommandClientError(code, response.status);
+          }
+          if (!isValidShotResponse(result)) {
+            throw new ShotCommandClientError("invalid_shot_service_response", response.status);
           }
           return result;
         } catch (error) {
