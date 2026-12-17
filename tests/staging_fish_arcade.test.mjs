@@ -1339,7 +1339,7 @@ test("gives arcade entity classes distinct stable visual sizes", () => {
   assert.throws(() => entityVisualScale("fish", ""), /invalid_entity_visual_scale/);
 });
 
-test("gives scorpions short forward pounces with a stronger heavy variant", () {
+test("gives scorpions short forward pounces with a stronger heavy variant", () => {
   const normal = scorpionPounceMotion("scorpion-alpha", 45);
   assert.deepEqual(normal, scorpionPounceMotion("scorpion-alpha", 45));
   assert.ok(normal.surge >= 0 && normal.surge <= 1);
