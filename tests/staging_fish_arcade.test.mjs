@@ -1584,3 +1584,17 @@ test("renders deterministic subtle seabed sparkles within the arena", () => {
   assert.throws(() => seabedSparkleMotion(0, -1, 900, 600), /invalid_seabed_sparkle/);
   assert.throws(() => seabedSparkleMotion(0, 0, 0, 600), /invalid_seabed_sparkle/);
 });
+
+test("large fish use a longer, deeper entrance than small fish", () => {
+  const smallStart = entitySpawnMotion(0, 650, 0.1, 0, 0.04);
+  const largeStart = entitySpawnMotion(0, 950, 0.1, 0, 0.09);
+  const smallMid = entitySpawnMotion(325, 650, 0.1, 0, 0.04);
+  const largeMid = entitySpawnMotion(475, 950, 0.1, 0, 0.09);
+  assert.equal(smallStart.offsetX, -24);
+  assert.equal(largeStart.offsetX, -34);
+  assert.ok(largeStart.scale < smallStart.scale);
+  assert.ok(largeMid.alpha > 0 && largeMid.alpha < 1);
+  assert.ok(smallMid.alpha > 0 && smallMid.alpha < 1);
+  assert.equal(entitySpawnMotion(950, 950, 0, 0, 0.09).complete, true);
+  assert.throws(() => entitySpawnMotion(0, 950, 0, 0, 0.21), /invalid_entity_spawn_time/);
+});
