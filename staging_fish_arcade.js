@@ -323,6 +323,25 @@ export function fishBodyBob(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * amplitude;
 }
 
+export function fishBodyFlex(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A gentle per-fish body undulation gives each sprite a distinct swimming rhythm.
+  const frequency = 0.045 + (seed % 6) * 0.006;
+  const phase = (seed % 628) / 100;
+  const wave = Math.sin(frame * frequency + phase);
+  return {
+    scaleX: 1 + wave * (0.018 + (seed % 3) * 0.006),
+    scaleY: 1 - wave * (0.014 + ((seed >>> 3) % 3) * 0.005),
+  };
+}
+
 export function fishGillPulse(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -958,6 +977,10 @@ export function startStagingFishArcade({
         ctx.save();
         ctx.translate(point.x, point.y);
         ctx.rotate(angle);
+        if (!appearance.isHazard) {
+          const bodyFlex = fishBodyFlex(item.fish_id, frame);
+          ctx.scale(bodyFlex.scaleX, bodyFlex.scaleY);
+        }
         const motion = appearance.isHazard ? hazardMotion(item.kind, item.fish_id, frame) : null;
         if (motion) ctx.rotate(motion.rotation);
         ctx.translate(0, fishBodyBob(item.fish_id, frame, fontSize));
