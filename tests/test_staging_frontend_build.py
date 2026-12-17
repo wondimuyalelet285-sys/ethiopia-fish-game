@@ -77,17 +77,39 @@ class StagingFrontendBuildTests(unittest.TestCase):
                 (root / name).write_text("// browser asset", encoding="utf-8")
             (root / "main.py").write_text("SECRET = 'not published'", encoding="utf-8")
 
-            result = build_frontend_package(root, output, VALID_ENV)
+            build_env = {
+                **VALID_ENV,
+                "TELEGRAM_BOT_TOKEN": "123456:must-never-be-published",
+                "DATABASE_URL": "postgresql://private:db-secret@db.example.test/game",
+                "REDIS_URL": "rediss://private:redis-secret@redis.example.test/0",
+                "STAGING_PRIVATE_SECRET": "staging-secret-must-never-be-published",
+            }
+            result = build_frontend_package(root, output, build_env)
             self.assertEqual(result, output)
-            self.assertEqual(
-                {path.name for path in output.iterdir()},
-                {"index.html", "staging_fish_arcade.js", "realtime_client.js", "shot_command_client.js"},
-            )
+            expected_assets = {
+                "index.html", "staging_fish_arcade.js",
+                "realtime_client.js", "shot_command_client.js",
+            }
+            self.assertEqual({path.name for path in output.iterdir()}, expected_assets)
             page = (output / "index.html").read_text(encoding="utf-8")
             self.assertIn(VALID_ENV["STAGING_SHOT_API_URL"], page)
             self.assertIn(VALID_ENV["STAGING_GATEWAY_WSS_URL"], page)
             self.assertNotIn("STAGING_", page)
             self.assertIn('./staging_fish_arcade.js', page)
+            for asset in output.iterdir():
+                published = asset.read_text(encoding="utf-8")
+                for secret in (
+                    "TELEGRAM_BOT_TOKEN",
+                    "must-never-be-published",
+                    "postgresql://private",
+                    "db-secret",
+                    "rediss://private",
+                    "redis-secret",
+                    "STAGING_PRIVATE_SECRET",
+                    "staging-secret-must-never-be-published",
+                ):
+                    with self.subTest(asset=asset.name, secret=secret):
+                        self.assertNotIn(secret, published)
             self.assertFalse((output / "staging-fish-arcade.html").exists())
             self.assertFalse((output / "main.py").exists())
 
