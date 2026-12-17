@@ -433,6 +433,29 @@ test("builds shared hit feedback from the authoritative fish position", () => {
   assert.throws(() => createWorldShotFeedback(event, fish, -1), /invalid_world_shot_feedback/);
 });
 
+test("processes a shared hit before removing its fish from the local world", () => {
+  const fish = new Map([["fish-2", {
+    fish_id: "fish-2", x: 0.31, y: 0.72, kind: "fish", reward: 5,
+  }]]);
+  const event = {
+    type: "shot_resolved",
+    payload: {
+      hit: true, amount: 2, reward: 5, entity_type: "fish", fish_id: "fish-2",
+    },
+  };
+
+  const feedback = createWorldShotFeedback(event, fish, 456);
+  applyWorldEvent(fish, event);
+
+  assert.deepEqual(feedback, {
+    label: "+5", tone: "reward", impact: true,
+    x: 0.31, y: 0.72, createdAt: 456,
+  });
+  assert.equal(fish.has("fish-2"), false, "the authoritative hit removes the fish");
+  assert.equal(createWorldShotFeedback(event, fish, 457), null,
+    "a repeated hit cannot create another impact after the fish is removed");
+});
+
 test("creates deterministic radial arcade impact particles", () => {
   const effect = { x: 0.4, y: 0.6, createdAt: 123 };
   const first = impactParticlePosition(effect, 0, 0.5);
