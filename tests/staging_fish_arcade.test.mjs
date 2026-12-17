@@ -760,6 +760,10 @@ test("creates deterministic radial arcade impact particles", () => {
     x: effect.x + Math.cos((Math.PI * 2 * 3) / 12 + 0.026) * 10,
     y: effect.y + Math.sin((Math.PI * 2 * 3) / 12 + 0.026) * 10,
   });
+  const midSpark = impactParticlePosition(effect, 0, 0.5);
+  const linearDistance = 10 + 0.5 * 24;
+  assert.ok(Math.hypot(midSpark.x - effect.x, midSpark.y - effect.y) > linearDistance);
+  assert.ok(midSpark.y > effect.y, "spark should drift gently downward as it fades");
   assert.throws(() => impactParticlePosition(effect, 12, 0.5), /invalid_impact_particle/);
   assert.throws(() => impactParticlePosition(effect, 0, 1.1), /invalid_impact_particle/);
 });
