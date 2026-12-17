@@ -1211,10 +1211,13 @@ export function impactParticlePosition(effect, particleIndex, progress) {
     throw new TypeError("invalid_impact_particle");
   }
   const angle = (Math.PI * 2 * particleIndex) / 12 + (effect.createdAt % 97) * 0.001;
-  const distance = 10 + progress * (24 + (particleIndex % 4) * 5);
+  // Sparks accelerate outward, then ease into a soft downward drift like
+  // glowing fragments settling through water.
+  const easedTravel = 1 - Math.pow(1 - progress, 2);
+  const distance = 10 + easedTravel * (24 + (particleIndex % 4) * 5);
   return {
     x: effect.x + Math.cos(angle) * distance,
-    y: effect.y + Math.sin(angle) * distance,
+    y: effect.y + Math.sin(angle) * distance + progress * progress * 8,
   };
 }
 
