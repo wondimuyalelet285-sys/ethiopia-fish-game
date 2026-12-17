@@ -36,6 +36,7 @@ import {
   fishVisualScale,
   entityVisualScale,
   fishFacingAngle,
+  findAimTarget,
   fishDisplayPosition,
   hazardMotion,
   fishRenderPositions,
@@ -636,6 +637,21 @@ test("assigns stable bounded cosmetic size variation to each fish", () => {
   assert.notEqual(first, fishVisualScale("fish-124"));
   assert.ok(first >= 0.88 && first <= 1.12);
   assert.throws(() => fishVisualScale(""), /invalid_fish_animation/);
+});
+
+test("previews the nearest fish inside the authoritative hit radius", () => {
+  const fish = new Map([
+    ["far", { fish_id: "far", kind: "fish", x: 0.52, y: 0.5, vx: 0, vy: 0, radius: 0.04 }],
+    ["near", { fish_id: "near", kind: "golden_fish", x: 0.505, y: 0.5, vx: 0, vy: 0, radius: 0.04 }],
+    ["outside", { fish_id: "outside", kind: "shark", x: 0.8, y: 0.5, vx: 0, vy: 0, radius: 0.02 }],
+  ]);
+  assert.equal(findAimTarget(fish, { x: 0.5, y: 0.5 }).fishId, "near");
+  assert.equal(findAimTarget(fish, { x: 0.7, y: 0.5 }), null);
+  const moving = new Map([["edge", {
+    fish_id: "edge", kind: "fish", x: 0.99, y: 0.5, vx: 0.1, vy: 0, radius: 0.03,
+  }]]);
+  assert.equal(findAimTarget(moving, { x: 0.005, y: 0.5 }, 0.1).fishId, "edge");
+  assert.throws(() => findAimTarget(fish, { x: 2, y: 0.5 }), /invalid_aim_target/);
 });
 
 test("smooths fish display between server ticks without mutating authoritative state", () => {
