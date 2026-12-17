@@ -158,6 +158,22 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         self.assertEqual(entities[0]["entity_type"], "fish")
         self.assertEqual(entities[1]["entity_type"], "fish")
 
+    def test_wave_positions_support_line_and_fan_formations(self):
+        from postgres_world_service import _wave_positions
+
+        self.assertEqual(_wave_positions(2, 0.40, "line"), [0.40, 0.47])
+        self.assertEqual(_wave_positions(2, 0.40, "fan"), [0.365, 0.435])
+        self.assertEqual(_wave_positions(1, 0.40, "fan"), [0.40])
+        self.assertTrue(all(0.08 <= position <= 0.92 for position in _wave_positions(2, 0.90, "fan")))
+
+    def test_wave_positions_reject_invalid_patterns_and_sizes(self):
+        from postgres_world_service import _wave_positions
+
+        with self.assertRaisesRegex(ValueError, "invalid_wave_size"):
+            _wave_positions(0, 0.5)
+        with self.assertRaisesRegex(ValueError, "invalid_wave_pattern"):
+            _wave_positions(2, 0.5, "circle")
+
     def test_wave_spawn_parameters_are_bounded(self):
         from postgres_world_service import _new_entity
 
