@@ -156,3 +156,30 @@ rejects credentials belonging to other roles. The smoke test verifies PING,
 each role's allowed/denied Pub/Sub operations, and denied key GET/SET. It
 prints pass/fail labels only and never prints credential values. It requires
 a dedicated staging Redis database and must never be pointed at production.
+
+
+## Dedicated Telegram bot entry worker
+
+The staging bot entry is a separate private long-polling process. Configure only
+these environment values in that worker's secret manager:
+
+- `FISH_GAME_ENV=staging`
+- `TELEGRAM_BOT_TOKEN`: token from a separate staging Telegram bot created
+  for testing; never reuse the live bot token
+- `STAGING_PUBLIC_ORIGIN`: the exact non-live HTTPS staging origin
+- `STAGING_WEBAPP_URL`: the HTTPS game page on that exact origin, for example
+  `https://fish-staging.example.test/staging-fish-arcade.html`
+
+Install `requirements-staging.txt`, then run
+`python staging_telegram_bot_worker.py` as a private worker (not a public web
+service). The worker uses Telegram long polling, registers only the staging
+`/start` router, and does not set or replace a webhook. It rejects the live
+Render hostname, non-HTTPS URLs, cross-origin game pages, and non-staging
+environment configuration. Do not run two polling workers with the same
+staging bot token simultaneously.
+
+This entry worker only sends the Mini App launch button. The actual staging
+web gateway, shot-command API, PostgreSQL, Redis, and world/outbox workers
+must still be provisioned and configured independently before the button
+opens a playable shared ocean. The bot worker is not deployed by CI and does
+not change the live Telegram bot.
