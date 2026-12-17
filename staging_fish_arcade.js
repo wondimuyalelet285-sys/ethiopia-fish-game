@@ -241,6 +241,20 @@ export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
 
+export function sharkJawOpen(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_shark_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  // A restrained breathing/bite cycle keeps the mouth readable at small sizes.
+  return 0.5 + 0.5 * Math.max(0, Math.sin(frame * 0.045 + phase));
+}
+
 export function sharkFinSway(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1254,13 +1268,34 @@ export function startStagingFishArcade({
             ctx.beginPath();
             ctx.arc(length * 0.33, -height * 0.18, Math.max(1, fontSize * 0.027), 0, Math.PI * 2);
             ctx.fill();
+            const jawOpen = sharkJawOpen(item.fish_id, frame);
+            ctx.fillStyle = "#173f58";
+            ctx.beginPath();
+            ctx.moveTo(length * 0.43, height * 0.08);
+            ctx.quadraticCurveTo(length * 0.27, height * (0.3 + jawOpen * 0.5),
+              length * 0.13, height * (0.24 + jawOpen * 0.64));
+            ctx.quadraticCurveTo(length * 0.27, height * (0.16 + jawOpen * 0.24),
+              length * 0.43, height * 0.08);
+            ctx.closePath();
+            ctx.fill();
             ctx.strokeStyle = "#f4fbff";
             ctx.lineWidth = Math.max(1, fontSize * 0.018);
             ctx.beginPath();
             ctx.moveTo(length * 0.37, height * 0.14);
-            ctx.lineTo(length * 0.25, height * 0.2);
+            ctx.lineTo(length * 0.25, height * (0.2 + jawOpen * 0.2));
             ctx.lineTo(length * 0.36, height * 0.25);
             ctx.stroke();
+            // Tiny teeth accent the jaw without changing the server hit area.
+            ctx.fillStyle = "#f5fbff";
+            for (let tooth = 0; tooth < 3; tooth += 1) {
+              const toothX = length * (0.29 + tooth * 0.035);
+              ctx.beginPath();
+              ctx.moveTo(toothX, height * (0.17 + jawOpen * 0.12));
+              ctx.lineTo(toothX + length * 0.018, height * (0.24 + jawOpen * 0.2));
+              ctx.lineTo(toothX + length * 0.034, height * (0.17 + jawOpen * 0.12));
+              ctx.closePath();
+              ctx.fill();
+            }
           } else {
             ctx.font = `${fontSize}px system-ui`;
             ctx.textAlign = "center";
