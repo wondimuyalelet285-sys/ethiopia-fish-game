@@ -72,6 +72,26 @@ test("accepts only secure staging API endpoints and rejects the live Render host
     "https://staging-shot.example.com/wrong",
     "wss://staging-gateway.example.com/ws/world",
   ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://user:secret@staging-shot.example.com/api/shoot",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/api/shoot",
+    "wss://user:secret@staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/api/shoot#fragment",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging-shot.example.com/api/shoot",
+    "wss://staging-gateway.example.com/ws/world?token=bad",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "not-a-url",
+    "wss://staging-gateway.example.com/ws/world",
+  ), false);
 });
 
 test("normalizes authoritative fish snapshots", () => {
