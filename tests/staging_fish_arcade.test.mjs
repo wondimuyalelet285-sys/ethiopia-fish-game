@@ -807,6 +807,11 @@ test("animates a distinct bomb explosion shockwave", () => {
   assert.ok(start.flashAlpha === 1);
   assert.ok(end.alpha === 0 && end.flashAlpha === 0);
   assert.ok(start.ringWidth > end.ringWidth);
+  assert.ok(middle.rayOuter > start.rayOuter);
+  assert.ok(middle.rayInner > start.rayInner);
+  assert.ok(middle.smokeRadius > start.smokeRadius);
+  assert.ok(start.smokeAlpha > end.smokeAlpha);
+  assert.ok(start.coreRadius > end.coreRadius);
   assert.throws(() => bombExplosionMotion(-0.1), /invalid_bomb_explosion_progress/);
   assert.throws(() => bombExplosionMotion(1.1), /invalid_bomb_explosion_progress/);
 });
