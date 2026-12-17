@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 from typing import Any, Callable, Iterable
 from urllib.parse import urlsplit
 
@@ -24,6 +25,47 @@ AUTH_SLOT_TIMEOUT_SECONDS = 1
 MAX_CONNECTIONS_PER_PROCESS = 2000
 MAX_CONNECTIONS_HARD_LIMIT = 10_000
 MAX_WORLD_ENTITIES = 24
+
+WORLD_ENTITY_KINDS = frozenset({"fish", "golden_fish", "shark", "scorpion", "bomb"})
+WORLD_ENTITY_FIELDS = frozenset({
+    "fish_id", "kind", "x", "y", "vx", "vy", "radius", "reward",
+})
+
+
+def _valid_world_entity(entity: Any) -> bool:
+    """Reject malformed or impossible server snapshot entities before broadcast."""
+    if not isinstance(entity, dict) or set(entity) != WORLD_ENTITY_FIELDS:
+        return False
+    fish_id = entity["fish_id"]
+    kind = entity["kind"]
+    if not isinstance(fish_id, str) or not fish_id or len(fish_id) > 64:
+        return False
+    if not isinstance(kind, str) or kind not in WORLD_ENTITY_KINDS:
+        return False
+
+    numeric_fields = ("x", "y", "vx", "vy", "radius")
+    for field in numeric_fields:
+        value = entity[field]
+        if type(value) not in (int, float):
+            return False
+        if not math.isfinite(value):
+            return False
+    if not (0 <= entity["x"] <= 1 and 0 <= entity["y"] <= 1):
+        return False
+    if not (-0.1 <= entity["vx"] <= 0.1 and -0.1 <= entity["vy"] <= 0.1):
+        return False
+    if not (0 < entity["radius"] <= 0.1):
+        return False
+
+    reward = entity["reward"]
+    if type(reward) is not int:
+        return False
+    if kind == "fish":
+        return 1 <= reward <= 1000
+    if kind == "golden_fish":
+        return reward == 80
+    return reward == 0
+
 
 
 class GatewayRejected(ValueError):
@@ -146,8 +188,13 @@ def install_world_websocket(
         if type(sequence) is not int or sequence < minimum_sequence:
             raise GatewayRetryable("shared-world snapshot is stale")
         fish = snapshot.get("fish")
-        if not isinstance(fish, list) or len(fish) > MAX_WORLD_ENTITIES:
-            raise GatewayRetryable("shared-world snapshot has an invalid population")
+        if (
+            not isinstance(fish, list)
+            or len(fish) > MAX_WORLD_ENTITIES
+            or any(not _valid_world_entity(entity) for entity in fish)
+            or len({entity["fish_id"] for entity in fish}) != len(fish)
+        ):
+            raise GatewayRetryable("shared-world snapshot has invalid entities")
         raw = encode_world_event(world_id, sequence, "snapshot", {
             "fish": fish,
         })
