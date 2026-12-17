@@ -368,6 +368,17 @@ export function fishSchoolMotion(fish, peers, frame) {
   };
 }
 
+export function fishTurnBank(currentAngle, targetAngle) {
+  if (![currentAngle, targetAngle].every(Number.isFinite)) {
+    throw new TypeError("invalid_fish_turn_bank");
+  }
+  const delta = Math.atan2(
+    Math.sin(targetAngle - currentAngle),
+    Math.cos(targetAngle - currentAngle),
+  );
+  return Math.max(-0.16, Math.min(0.16, delta * 0.32));
+}
+
 export function smoothFishHeading(currentAngle, targetAngle, blend = 0.18) {
   if (![currentAngle, targetAngle, blend].every(Number.isFinite) ||
       blend < 0 || blend > 1) {
@@ -1536,7 +1547,7 @@ export function startStagingFishArcade({
       for (const point of positions) {
         ctx.save();
         ctx.translate(point.x, point.y);
-        ctx.rotate(angle);
+        ctx.rotate(angle + fishTurnBank(previousAngle, targetAngle));
         ctx.globalAlpha *= depthProfile.alpha;
         const spawnedAt = fishSpawnedAt.get(item.fish_id);
         if (spawnedAt !== undefined) {
