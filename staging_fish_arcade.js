@@ -1523,7 +1523,10 @@ export function startStagingFishArcade({
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
         for (const item of next) fish.set(item.fish_id, item);
-        if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
+        if (lockedFishId !== null && !fish.has(lockedFishId)) {
+          lockedFishId = null;
+          stopAutoFire();
+        }
         updateLockButton();
         lastWorldMoveAt = Date.now();
         if (balanceReady && !accountRestricted) {
