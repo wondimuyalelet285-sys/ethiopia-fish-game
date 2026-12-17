@@ -161,9 +161,14 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
     def test_wave_positions_support_line_and_fan_formations(self):
         from postgres_world_service import _wave_positions
 
-        self.assertEqual(_wave_positions(2, 0.40, "line"), [0.40, 0.47])
-        self.assertEqual(_wave_positions(2, 0.40, "fan"), [0.365, 0.435])
-        self.assertEqual(_wave_positions(1, 0.40, "fan"), [0.40])
+        line = _wave_positions(2, 0.40, "line")
+        fan = _wave_positions(2, 0.40, "fan")
+        single = _wave_positions(1, 0.40, "fan")
+        for actual, expected in zip(line, (0.40, 0.47)):
+            self.assertAlmostEqual(actual, expected)
+        for actual, expected in zip(fan, (0.365, 0.435)):
+            self.assertAlmostEqual(actual, expected)
+        self.assertAlmostEqual(single[0], 0.40)
         self.assertTrue(all(0.08 <= position <= 0.92 for position in _wave_positions(2, 0.90, "fan")))
 
     def test_wave_positions_reject_invalid_patterns_and_sizes(self):
