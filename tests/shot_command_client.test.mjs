@@ -144,6 +144,22 @@ test("bounds a stalled Telegram initData provider for balance reads", async () =
   );
 });
 
+test("normalizes a rejected Telegram auth provider during balance reads", async () => {
+  let fetchCalls = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => { throw new Error("Telegram bridge unavailable"); },
+    fetchImpl: async () => { fetchCalls += 1; return response(200, {}); },
+  });
+
+  await assert.rejects(
+    client.getBalance(),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "telegram_auth_unavailable" && error.status === 0,
+  );
+  assert.equal(fetchCalls, 0);
+});
+
 test("retries a stalled Telegram initData provider with a fresh value for shots", async () => {
   let authCalls = 0;
   let requests = 0;
