@@ -36,7 +36,7 @@ class _StaleThenFreshBroker:
             ready.set()
         # The snapshot already includes sequence 7. A delayed duplicate must
         # be ignored while the next authoritative event is delivered.
-        yield encode_world_event(world_id, 7, "fish_moved", {"moved_fish": 1})
+        yield encode_world_event(world_id, 7, "fish_moved", {"dt": 0.1, "moved_fish": 1})
         yield encode_world_event(world_id, 8, "fish_moved", {"dt": 0.1, "moved_fish": 2})
         await __import__("asyncio").Event().wait()
 
@@ -45,7 +45,7 @@ class _GapBroker:
     async def listen(self, world_id, *, ready=None):
         if ready is not None:
             ready.set()
-        yield encode_world_event(world_id, 9, "fish_moved", {"moved_fish": 1})
+        yield encode_world_event(world_id, 9, "fish_moved", {"dt": 0.1, "moved_fish": 1})
         await __import__("asyncio").Event().wait()
 
 
@@ -59,7 +59,7 @@ class _ConcurrentSendBroker:
             ready.set()
         # Force a world event to arrive while the gateway is sending pong.
         await self.pong_started.wait()
-        yield encode_world_event(world_id, 8, "fish_moved", {"moved_fish": 1})
+        yield encode_world_event(world_id, 8, "fish_moved", {"dt": 0.1, "moved_fish": 1})
 
 
 class RealtimeGatewayAuthTests(unittest.TestCase):
