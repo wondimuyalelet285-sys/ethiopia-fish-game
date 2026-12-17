@@ -83,6 +83,26 @@ test("rejects a hit with a reward outside its authoritative entity profile", asy
 });
 
 test("rejects malformed successful shot responses without retrying", async () => {
+  let calls = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-malformed",
+    fetchImpl: async () => {
+      calls += 1;
+      return response(200, {
+        ok: true, hit: true, amount: 1, reward: 5, entity_type: "fish",
+        coins: 95, world_id: "test-world", sequence: 1, fish_id: null,
+      });
+    },
+  });
+  await assert.rejects(
+    client.fire({ x: 0.5, y: 0.5, amount: 1 }),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "invalid_shot_service_response",
+  );
+  assert.equal(calls, 1);
+});
 
 test("loads the balance with fresh Telegram initData and no player ID", async () => {
   const requests = [];
