@@ -110,7 +110,10 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 "DELETE FROM shot_commands WHERE player_id = ANY(%s)",
                 ([self.player_id, self.observer_id],),
             )
-            cur.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.player_id,))
+            cur.execute(
+                "DELETE FROM coin_ledger WHERE user_id = ANY(%s)",
+                ([self.player_id, self.observer_id],),
+            )
             cur.execute(
                 "DELETE FROM coin_accounts WHERE user_id = ANY(%s)",
                 ([self.player_id, self.observer_id],),
