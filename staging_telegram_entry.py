@@ -54,8 +54,8 @@ def create_staging_telegram_router(webapp_url: str) -> Router:
             ]]
         )
         await message.answer(
-            "🇪🇹 Welcome to Ethiopia Fish Arcade!\\n"
-            "Open the shared ocean and play with 500 virtual coins.\\n"
+            "🇪🇹 Welcome to Ethiopia Fish Arcade!\n"
+            "Open the shared ocean and play with 500 virtual coins.\n"
             "Coins are for entertainment only and have no cash value.",
             reply_markup=keyboard,
         )
