@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   normalizeFishList,
   underwaterLightRayMotion,
+  seabedSparkleMotion,
   createArcadeSoundController,
   isSafeStagingEndpoints,
   applyWorldEvent,
@@ -1569,4 +1570,17 @@ test("animates underwater sunlight rays with gentle deterministic pulsing", () =
   assert.throws(() => underwaterLightRayMotion(5, 0, 800, 500), /invalid_underwater_light_ray/);
   assert.throws(() => underwaterLightRayMotion(0, -1, 800, 500), /invalid_underwater_light_ray/);
   assert.throws(() => underwaterLightRayMotion(0, 0, 0, 500), /invalid_underwater_light_ray/);
+});
+
+test("renders deterministic subtle seabed sparkles within the arena", () => {
+  const sparkle = seabedSparkleMotion(7, 42, 900, 600);
+  assert.deepEqual(sparkle, seabedSparkleMotion(7, 42, 900, 600));
+  assert.ok(sparkle.x >= 0 && sparkle.x < 900);
+  assert.ok(sparkle.y >= 0 && sparkle.y <= 600);
+  assert.ok(sparkle.radius >= 0.7 && sparkle.radius <= 1.8);
+  assert.ok(sparkle.alpha >= 0.05 && sparkle.alpha <= 0.25);
+  assert.notDeepEqual(sparkle, seabedSparkleMotion(7, 90, 900, 600));
+  assert.throws(() => seabedSparkleMotion(16, 0, 900, 600), /invalid_seabed_sparkle/);
+  assert.throws(() => seabedSparkleMotion(0, -1, 900, 600), /invalid_seabed_sparkle/);
+  assert.throws(() => seabedSparkleMotion(0, 0, 0, 600), /invalid_seabed_sparkle/);
 });
