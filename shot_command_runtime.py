@@ -147,6 +147,17 @@ def create_shot_command_app(
         max_age=300,
     )
 
+    @app.middleware("http")
+    async def prevent_private_api_caching(request: Request, call_next):
+        response = await call_next(request)
+        if request.url.path in {"/api/balance", "/api/shoot"}:
+            # Balances and shot results are player-specific. Explicitly prevent
+            # browser, proxy, and CDN caches from retaining private responses,
+            # including authentication and validation errors.
+            response.headers["Cache-Control"] = "no-store, private"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.get("/healthz")
     async def healthz():
         return {"ok": True, "environment": "staging", "role": "shot-command"}
