@@ -687,6 +687,10 @@ test("gives each fish a stable varied body silhouette", () => {
   assert.ok(golden.height > first.height);
   assert.ok(first.length >= 0.88 && first.length <= 1.08);
   assert.ok(first.height >= 0.82 && first.height <= 1.12);
+  assert.ok(first.tailFork >= 0.62 && first.tailFork <= 0.88);
+  assert.ok(first.dorsal >= 0.88 && first.dorsal <= 1.24);
+  assert.ok(first.pectoral >= 0.84 && first.pectoral <= 1.18);
+  assert.notEqual(first.tailFork, fishBodyProfile("fish-c").tailFork);
   assert.throws(() => fishBodyProfile(""), /invalid_fish_body_profile/);
   assert.throws(() => fishBodyProfile("fish-a", "shark"), /invalid_fish_body_profile/);
 });
