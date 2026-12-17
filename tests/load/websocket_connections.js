@@ -33,9 +33,19 @@ if (!origin || !origin.startsWith('https://')) {
 // Never allow this opt-in harness to target the existing public Render demo,
 // even if a caller supplies a wss:// URL for it.
 // Block ethiopia-fish-game.onrender.com, including explicit ports and any path.
-const liveWsTarget = /^wss:\/\/ethiopia-fish-game\.onrender\.com\.?(?::\d+)?(?:\/|$)/i;
-const liveHttpOrigin = /^https:\/\/ethiopia-fish-game\.onrender\.com\.?(?::\d+)?(?:\/|$)/i;
-if (liveWsTarget.test(wsUrl) || liveHttpOrigin.test(origin)) {
+const liveRenderHost = 'ethiopia-fish-game.onrender.com';
+function targetsLiveRender(value, expectedProtocol) {
+  try {
+    const parsed = new URL(value);
+    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+    return parsed.protocol !== expectedProtocol ||
+      hostname === liveRenderHost ||
+      hostname.endsWith('.' + liveRenderHost);
+  } catch (_) {
+    return true;
+  }
+}
+if (targetsLiveRender(wsUrl, 'wss:') || targetsLiveRender(origin, 'https:')) {
   throw new Error('The live Render demo is forbidden; use an isolated staging host');
 }
 if (!Number.isInteger(targetVUs) || targetVUs < 1 || targetVUs > initDataRows.length) {
