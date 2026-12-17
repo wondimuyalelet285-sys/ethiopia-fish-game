@@ -192,6 +192,26 @@ class PostgresShotServiceTests(unittest.TestCase):
                     )
                     self.assertEqual(cur.fetchone(), (reward, "fish_reward"))
 
+    def test_strong_scorpion_awards_300_times_server_validated_shot_amount(self):
+        for player_index, amount in enumerate((1, 2, 3, 4, 50)):
+            with self.subTest(amount=amount):
+                player_id = self.players[player_index % len(self.players)]
+                self.add_fish(reward=0, entity_type="strong_scorpion")
+                result = self.service.fire(
+                    player_id, str(uuid.uuid4()), 0.5, 0.5, amount
+                )
+                expected_reward = amount * 300
+                self.assertTrue(result["hit"])
+                self.assertEqual(result["entity_type"], "strong_scorpion")
+                self.assertEqual(result["reward"], expected_reward)
+                self.assertEqual(result["coins"], 500 - amount + expected_reward)
+                with self.connect() as conn, conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT delta FROM coin_ledger WHERE user_id=%s AND reason='fish_reward' ORDER BY ledger_id DESC LIMIT 1",
+                        (player_id,),
+                    )
+                    self.assertEqual(cur.fetchone()[0], expected_reward)
+
     def test_non_shark_hazards_still_award_no_virtual_coins(self):
         for player_index, kind in enumerate(("scorpion", "bomb")):
             with self.subTest(kind=kind):
