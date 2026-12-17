@@ -28,6 +28,7 @@ import {
   impactBurstMotion,
   bombExplosionMotion,
   entityDespawnMotion,
+  entitySpawnMotion,
   rewardPopupMotion,
   coinCounterValue,
   projectileMuzzleOrigin,
@@ -1296,4 +1297,20 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.ok(Math.abs(motion.x) <= 2.85);
   assert.ok(Math.abs(motion.y) <= 2.75);
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
+});
+
+
+test("animates newly spawned fish with a short soft entrance", () => {
+  const start = entitySpawnMotion(0);
+  const middle = entitySpawnMotion(325);
+  const complete = entitySpawnMotion(650);
+  assert.equal(start.alpha, 0);
+  assert.ok(start.scale >= 0.35);
+  assert.ok(middle.alpha > 0 && middle.alpha < 1);
+  assert.ok(middle.scale > 0.35);
+  assert.equal(complete.alpha, 1);
+  assert.equal(complete.complete, true);
+  assert.equal(complete.lift, 0);
+  assert.throws(() => entitySpawnMotion(-1), /invalid_entity_spawn_time/);
+  assert.throws(() => entitySpawnMotion(0, 100), /invalid_entity_spawn_time/);
 });
