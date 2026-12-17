@@ -656,6 +656,21 @@ export function entityDespawnMotion(progress) {
   };
 }
 
+export function impactBurstMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_impact_burst_progress");
+  }
+  const remaining = 1 - progress;
+  return {
+    outerRadius: 9 + progress * 46,
+    innerRadius: 4 + progress * 25,
+    outerAlpha: remaining * 0.82,
+    innerAlpha: remaining * remaining * 0.9,
+    coreAlpha: Math.max(0, 1 - progress * 5),
+    glowRadius: 5 + progress * 20,
+  };
+}
+
 export function impactParticlePosition(effect, particleIndex, progress) {
   if (!effect || !Number.isFinite(effect.x) || !Number.isFinite(effect.y) ||
       !Number.isInteger(particleIndex) || particleIndex < 0 || particleIndex >= 12 ||
@@ -1139,11 +1154,33 @@ export function startStagingFishArcade({
           bomb: "#ff9b55", gold: "#ffe08a", reward: "#b8ffd0",
         };
         const impactColor = impactColors[effect.tone] || "#b8ffd0";
+        const burst = impactBurstMotion(progress);
+        const impactX = effect.x * width;
+        const impactY = effect.y * height;
+        // Two expanding shockwaves and a brief central flash create a punchier
+        // arcade-style burst while remaining tied to the authoritative hit.
         ctx.strokeStyle = impactColor;
         ctx.lineWidth = Math.max(1, 3 * (1 - progress));
+        ctx.globalAlpha = burst.outerAlpha;
         ctx.beginPath();
-        ctx.arc(effect.x * width, effect.y * height, 8 + progress * 42, 0, Math.PI * 2);
+        ctx.arc(impactX, impactY, burst.outerRadius, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.globalAlpha = burst.innerAlpha;
+        ctx.lineWidth = Math.max(1, 2 * (1 - progress));
+        ctx.beginPath();
+        ctx.arc(impactX, impactY, burst.innerRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        if (burst.coreAlpha > 0) {
+          ctx.globalAlpha = burst.coreAlpha;
+          ctx.fillStyle = "#fff4c2";
+          ctx.shadowColor = impactColor;
+          ctx.shadowBlur = burst.glowRadius;
+          ctx.beginPath();
+          ctx.arc(impactX, impactY, 3 + burst.glowRadius * 0.18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+        }
+        ctx.globalAlpha = Math.max(0, 1 - progress);
         // The hit entity briefly shrinks, rises and spins away before fading.
         if (effect.entityKind && Number.isFinite(effect.entityRadius)) {
           const pop = entityDespawnMotion(progress);
