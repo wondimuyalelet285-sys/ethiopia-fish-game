@@ -2101,22 +2101,26 @@ export function startStagingFishArcade({
             }
             ctx.restore();
           }
-          // Dorsal and lower fins.
+          // Dorsal and lower fins flex gently with the swimming stroke.
+          const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize, item.radius);
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
-          ctx.lineTo(bodyLength * 0.12, -bodyHeight * (0.92 + bodyProfile.dorsal * 0.36));
-          ctx.lineTo(bodyLength * 0.3, -bodyHeight * 0.62);
+          ctx.quadraticCurveTo(
+            bodyLength * 0.02, -bodyHeight * (1.02 + bodyProfile.dorsal * 0.36) - finFlutter * 0.12,
+            bodyLength * 0.3, -bodyHeight * 0.62,
+          );
           ctx.closePath();
           ctx.fill();
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.05, bodyHeight * 0.78);
-          ctx.lineTo(bodyLength * 0.18, bodyHeight * 1.18);
-          ctx.lineTo(bodyLength * 0.3, bodyHeight * 0.62);
+          ctx.quadraticCurveTo(
+            bodyLength * 0.04, bodyHeight * 1.18 + finFlutter * 0.16,
+            bodyLength * 0.3, bodyHeight * 0.62,
+          );
           ctx.closePath();
           ctx.fill();
           // A pectoral fin flutters independently from the tail.
-          const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize, item.radius);
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(bodyLength * 0.02, bodyHeight * 0.12);
