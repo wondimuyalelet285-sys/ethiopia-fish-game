@@ -25,7 +25,7 @@ import {
   cannonMuzzleFlash,
   impactShakeOffset,
   impactParticlePosition,
-  impactBurstMotion,
+  impactBurstMotion,\n  impactColorForEntity,
   bombExplosionMotion,
   entityDespawnMotion,
   entitySpawnMotion,
@@ -749,6 +749,15 @@ test("animates a distinct bomb explosion shockwave", () => {
   assert.ok(start.ringWidth > end.ringWidth);
   assert.throws(() => bombExplosionMotion(-0.1), /invalid_bomb_explosion_progress/);
   assert.throws(() => bombExplosionMotion(1.1), /invalid_bomb_explosion_progress/);
+});
+
+test("uses distinct readable impact colors for each arcade entity", () => {
+  const kinds = ["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"];
+  const colors = kinds.map(impactColorForEntity);
+  assert.equal(new Set(colors).size, kinds.length);
+  assert.equal(impactColorForEntity("golden_fish"), "#ffe08a");
+  assert.equal(impactColorForEntity("strong_scorpion"), "#ff79d1");
+  assert.throws(() => impactColorForEntity("unknown"), /invalid_impact_entity_kind/);
 });
 
 test("creates deterministic radial arcade impact particles", () => {
