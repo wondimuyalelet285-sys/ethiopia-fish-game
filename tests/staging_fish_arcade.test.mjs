@@ -80,6 +80,7 @@ import {
   ambientBubblePosition,
   ambientPlanktonPosition,
   waterCausticPatch,
+  waterLightBloomMotion,
   reefAnemoneMotion,
   reefBranchMotion,
   goldenFishAura,
@@ -92,6 +93,8 @@ test("scales soft underwater shadows with fish depth", () => {
   assert.ok(near.radiusX > far.radiusX);
   assert.ok(near.alpha > far.alpha);
   assert.ok(near.y > far.y);
+  assert.ok(near.blur > far.blur);
+  assert.ok(near.offsetY > far.offsetY);
   assert.equal(fishShadowProfile(40, -1).alpha, fishShadowProfile(40, 0).alpha);
   assert.throws(() => fishShadowProfile(0, 0.5), /invalid_fish_shadow_profile/);
 });
@@ -195,6 +198,19 @@ test("individual fish current drift is subtle and deterministic", () => {
   assert.ok(Math.abs(first.y) <= 1.5);
   assert.throws(() => fishCurrentDrift("", 0), /invalid_fish_animation/);
   assert.throws(() => fishCurrentDrift("current-fish-1", -1), /invalid_fish_animation/);
+});
+
+test("adds soft underwater light blooms with bounded deterministic motion", () => {
+  const first = waterLightBloomMotion(2, 40, 800, 500);
+  assert.deepEqual(first, waterLightBloomMotion(2, 40, 800, 500));
+  assert.notDeepEqual(first, waterLightBloomMotion(2, 100, 800, 500));
+  assert.ok(first.x >= 0 && first.x <= 800);
+  assert.ok(first.y >= 0 && first.y <= 500);
+  assert.ok(first.radius > 0);
+  assert.ok(first.alpha >= 0.025 && first.alpha <= 0.05);
+  assert.throws(() => waterLightBloomMotion(4, 0, 800, 500), /invalid_water_light_bloom/);
+  assert.throws(() => waterLightBloomMotion(0, -1, 800, 500), /invalid_water_light_bloom/);
+  assert.throws(() => waterLightBloomMotion(0, 0, 0, 500), /invalid_water_light_bloom/);
 });
 
 test("underwater caustic light patches drift and shimmer deterministically", () => {
