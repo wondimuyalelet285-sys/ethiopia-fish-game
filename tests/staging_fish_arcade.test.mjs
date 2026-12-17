@@ -41,7 +41,7 @@ import {
   fishSchoolHeading,
   smoothFishHeading,
   fishSpeciesSwimMotion,
-  fishDartMotion,
+  fishDartMotion,\n  fishDartLean,
   fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
@@ -82,6 +82,15 @@ test("scales soft underwater shadows with fish depth", () => {
   assert.ok(near.y > far.y);
   assert.equal(fishShadowProfile(40, -1).alpha, fishShadowProfile(40, 0).alpha);
   assert.throws(() => fishShadowProfile(0, 0.5), /invalid_fish_shadow_profile/);
+});
+
+test("banks small fish into their brief dart turns", () => {
+  assert.ok(fishDartLean({ x: 2.4, y: 0, intensity: 1 }) > 0);
+  assert.ok(fishDartLean({ x: -2.4, y: 0, intensity: 1 }) < 0);
+  assert.equal(fishDartLean({ x: 0, y: 0, intensity: 0 }), 0);
+  assert.ok(Math.abs(fishDartLean({ x: 8, y: 0, intensity: 1 })) <= 0.12);
+  assert.throws(() => fishDartLean(null), /invalid_fish_dart_lean/);
+  assert.throws(() => fishDartLean({ x: 1, y: 0, intensity: 2 }), /invalid_fish_dart_lean/);
 });
 
 test("adds brief size-sensitive individual fish dart bursts", () => {
