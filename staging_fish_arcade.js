@@ -175,7 +175,7 @@ export function shouldRenderFrame(hidden, closed) {
 
 export function entityAppearance(kind) {
   if (!entityKinds.has(kind)) throw new TypeError("invalid_entity_type");
-  return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "bomb" };
+  return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "strong_scorpion" || kind === "bomb" };
 }
 
 export function fishVisualOffset(fishId, frame) {
