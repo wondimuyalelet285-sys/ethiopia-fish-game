@@ -1367,7 +1367,8 @@ export function startStagingFishArcade({
     const schoolPeers = [...fish.values()];
     for (const item of schoolPeers) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
-      const currentDrift = fishCurrentDrift(item.fish_id, frame);\n      const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
+      const currentDrift = fishCurrentDrift(item.fish_id, frame);
+      const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
       const schoolMotion = appearanceIsSchoolEligible(item.kind)
         ? fishSchoolMotion(item, schoolPeers, frame)
         : { x: 0, y: 0, count: 0 };
