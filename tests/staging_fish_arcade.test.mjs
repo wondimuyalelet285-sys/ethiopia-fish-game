@@ -8,6 +8,7 @@ import {
   clampShotAmount,
   sharkFinSway,
   sharkThreatPulse,
+  scorpionClawSnap,
   sharkJawOpen,
   entityAppearance,
   shotResultMessage,
@@ -693,6 +694,15 @@ test("assigns stable distinct color palettes to fish without changing golden fis
   assert.ok(first.light.startsWith("#"));
   assert.throws(() => fishColorPalette(""), /invalid_fish_palette/);
   assert.throws(() => fishColorPalette("fish-a", "shark"), /invalid_fish_palette/);
+});
+
+test("animates deterministic scorpion claw snaps", () => {
+  const first = scorpionClawSnap("scorpion-1", 12);
+  assert.equal(first, scorpionClawSnap("scorpion-1", 12));
+  assert.notEqual(first, scorpionClawSnap("scorpion-1", 30));
+  assert.ok(first >= 0 && first <= 1);
+  assert.throws(() => scorpionClawSnap("", 1), /invalid_scorpion_animation/);
+  assert.throws(() => scorpionClawSnap("scorpion-1", -1), /invalid_scorpion_animation/);
 });
 
 test("animates a bounded shark danger warning pulse", () => {
