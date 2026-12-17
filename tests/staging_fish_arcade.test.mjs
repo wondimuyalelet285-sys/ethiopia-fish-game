@@ -20,6 +20,7 @@ import {
   cannonMuzzleFlash,
   impactShakeOffset,
   impactParticlePosition,
+  impactBurstMotion,
   entityDespawnMotion,
   projectilePoint,
   fishVisualOffset,
@@ -943,4 +944,19 @@ test("smooths cannon aiming with shortest-path angle interpolation", () => {
   assert.ok(Math.abs(Math.atan2(Math.sin(settled - target), Math.cos(settled - target))) < 0.001);
   assert.throws(() => smoothCannonAngle(0, 1, -1), /invalid_cannon_angle_smoothing/);
   assert.throws(() => smoothCannonAngle(0, 1, 1001), /invalid_cannon_angle_smoothing/);
+});
+
+test("creates a layered arcade hit burst that expands and fades", () => {
+  const start = impactBurstMotion(0);
+  const middle = impactBurstMotion(0.5);
+  const end = impactBurstMotion(1);
+  assert.ok(middle.outerRadius > start.outerRadius);
+  assert.ok(middle.innerRadius > start.innerRadius);
+  assert.ok(middle.outerAlpha < start.outerAlpha);
+  assert.ok(middle.innerAlpha < start.innerAlpha);
+  assert.equal(start.coreAlpha, 1);
+  assert.equal(end.coreAlpha, 0);
+  assert.equal(end.outerAlpha, 0);
+  assert.throws(() => impactBurstMotion(-0.01), /invalid_impact_burst_progress/);
+  assert.throws(() => impactBurstMotion(1.01), /invalid_impact_burst_progress/);
 });
