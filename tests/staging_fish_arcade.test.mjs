@@ -19,6 +19,7 @@ import {
   impactParticlePosition,
   projectilePoint,
   fishVisualOffset,
+  fishHorizontalOffset,
   fishTailSwing,
   fishEyeOpenness,
   fishFinFlutter,
@@ -840,4 +841,14 @@ test("animates hazard classes with stable, bounded motion personalities", () => 
     hazardMotion("shark", "hazard-1", 31).rotation);
   assert.throws(() => hazardMotion("fish", "hazard-1", 1), /invalid_hazard_motion/);
   assert.throws(() => hazardMotion("bomb", "", 1), /invalid_hazard_motion/);
+});
+
+test("adds subtle deterministic horizontal swimming motion without server mutation", () => {
+  const fish = { fish_id: "swimmer-7", x: 0.25, y: 0.4, vx: 0.03, vy: 0.01 };
+  const first = fishHorizontalOffset(fish.fish_id, 40);
+  assert.equal(first, fishHorizontalOffset(fish.fish_id, 40));
+  assert.notEqual(first, fishHorizontalOffset(fish.fish_id, 41));
+  assert.ok(Math.abs(first) <= 2.75);
+  assert.deepEqual(fish, { fish_id: "swimmer-7", x: 0.25, y: 0.4, vx: 0.03, vy: 0.01 });
+  assert.throws(() => fishHorizontalOffset("", 1), /invalid_fish_animation/);
 });
