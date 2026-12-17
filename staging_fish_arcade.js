@@ -693,7 +693,12 @@ export function createWorldShotFeedback(event, fishMap, createdAt) {
     entity_type: payload.entity_type,
     reward: payload.reward,
   }, fish.x, fish.y, createdAt);
-  return { ...effect, entityKind: fish.kind, entityRadius: fish.radius };
+  return {
+    ...effect,
+    entityKind: fish.kind,
+    entityRadius: fish.radius,
+    rewardAmount: payload.reward,
+  };
 }
 
 export function entityDespawnMotion(progress) {
@@ -706,6 +711,18 @@ export function entityDespawnMotion(progress) {
     alpha: remaining * remaining,
     lift: progress * 22,
     rotation: progress * Math.PI * 0.7,
+  };
+}
+
+export function rewardPopupMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_reward_popup_progress");
+  }
+  const eased = 1 - Math.pow(1 - progress, 2);
+  return {
+    lift: eased * 52,
+    alpha: Math.pow(1 - progress, 1.35),
+    scale: 0.78 + Math.sin(Math.min(1, progress * 3) * Math.PI / 2) * 0.32,
   };
 }
 
@@ -1265,12 +1282,23 @@ export function startStagingFishArcade({
           ctx.fill();
         }
       }
-      ctx.font = "bold 16px system-ui";
+      const rewardPopup = Number.isSafeInteger(effect.rewardAmount) && effect.rewardAmount > 0
+        ? rewardPopupMotion(progress)
+        : null;
+      ctx.globalAlpha = rewardPopup ? rewardPopup.alpha : Math.max(0, 1 - progress);
+      ctx.font = rewardPopup ? "900 19px system-ui" : "bold 16px system-ui";
       ctx.textAlign = "center";
-      ctx.shadowColor = "rgba(0,0,0,.65)";
-      ctx.shadowBlur = 5;
-      ctx.fillStyle = tones[effect.tone];
-      ctx.fillText(effect.label, effect.x * width, effect.y * height - progress * 34);
+      ctx.shadowColor = rewardPopup ? "#ffe08a" : "rgba(0,0,0,.65)";
+      ctx.shadowBlur = rewardPopup ? 12 : 5;
+      ctx.fillStyle = rewardPopup ? "#fff0a8" : tones[effect.tone];
+      const popupY = effect.y * height - (rewardPopup ? rewardPopup.lift : progress * 34);
+      if (rewardPopup) {
+        ctx.translate(effect.x * width, popupY);
+        ctx.scale(rewardPopup.scale, rewardPopup.scale);
+        ctx.fillText(effect.label, 0, 0);
+      } else {
+        ctx.fillText(effect.label, effect.x * width, popupY);
+      }
       ctx.restore();
     }
     for (let i = projectiles.length - 1; i >= 0; i -= 1) {
