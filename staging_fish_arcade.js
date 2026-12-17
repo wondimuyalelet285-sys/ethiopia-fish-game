@@ -1111,6 +1111,9 @@ export function startStagingFishArcade({
     invalidateBalanceRead();
     try {
       const result = await shotClient.fire({ x, y, amount: clampShotAmount(amountInput.value) });
+      // A reconnect may have started another balance read while the shot was
+      // in flight. Invalidate it again before applying the committed result.
+      invalidateBalanceRead();
       if (result.error === "player_banned") accountRestricted = true;
       if (Number.isSafeInteger(result.coins) && result.coins >= 0) {
         balance.textContent = String(result.coins);
