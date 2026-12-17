@@ -22,6 +22,7 @@ import {
   impactParticlePosition,
   impactBurstMotion,
   entityDespawnMotion,
+  rewardPopupMotion,
   projectileMuzzleOrigin,
   projectilePoint,
   projectileTravelDuration,
@@ -591,6 +592,22 @@ test("launches each projectile from the cannon muzzle in its fired direction", (
   assert.ok(Math.abs(upward.y - 160) < 1e-10);
   assert.throws(() => projectileMuzzleOrigin({ x: 0, y: 0 }, 0, -1), /invalid_projectile_muzzle_origin/);
   assert.throws(() => projectileMuzzleOrigin({ x: 0, y: 0 }, Infinity), /invalid_projectile_muzzle_origin/);
+});
+
+
+test("animates confirmed virtual coin rewards with a rising glowing popup", () => {
+  const start = rewardPopupMotion(0);
+  const middle = rewardPopupMotion(0.5);
+  const end = rewardPopupMotion(1);
+  assert.equal(start.lift, 0);
+  assert.equal(start.alpha, 1);
+  assert.ok(middle.lift > 0 && middle.lift < 52);
+  assert.ok(middle.alpha > 0 && middle.alpha < 1);
+  assert.ok(middle.scale > 0.78);
+  assert.equal(end.lift, 52);
+  assert.equal(end.alpha, 0);
+  assert.throws(() => rewardPopupMotion(-0.1), /invalid_reward_popup_progress/);
+  assert.throws(() => rewardPopupMotion(1.1), /invalid_reward_popup_progress/);
 });
 
 test("animates a cosmetic projectile along the aimed path", () => {
