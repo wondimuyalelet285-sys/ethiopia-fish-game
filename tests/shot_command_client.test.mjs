@@ -263,4 +263,3 @@ test("bounds request timeout configuration", () => {
     }), /requestTimeoutMs/);
   }
 });
-\n  let calls = 0;\n  const client = createShotCommandClient({\n    endpoint: "https://fish-staging.example.test/api/shoot",\n    getInitData: async () => "signed-init-data",\n    createCommandId: () => "command-invalid-response",\n    fetchImpl: async () => { calls += 1; return response(200, { ok: true, hit: true, coins: -1 }); },\n  });\n  await assert.rejects(\n    client.fire({ x: 0.5, y: 0.5, amount: 1 }),\n    (error) => error instanceof ShotCommandClientError &&\n      error.code === "invalid_shot_service_response" && error.status === 200,\n  );\n  assert.equal(calls, 1);\n});\n\n
