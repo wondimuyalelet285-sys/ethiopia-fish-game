@@ -425,6 +425,29 @@ export function fishColorPalette(fishId, kind = "fish") {
   return { light, mid, dark, fin, outline, detail, mouth };
 }
 
+export function fishBodyProfile(fishId, kind = "fish") {
+  if (typeof fishId !== "string" || !fishId ||
+      !["fish", "golden_fish"].includes(kind)) {
+    throw new TypeError("invalid_fish_body_profile");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const profiles = [
+    { length: 0.94, height: 0.88, tail: 0.92 },
+    { length: 1.08, height: 0.82, tail: 1.12 },
+    { length: 0.88, height: 1.12, tail: 0.96 },
+    { length: 1.02, height: 1.04, tail: 1.08 },
+    { length: 0.98, height: 0.94, tail: 0.84 },
+  ];
+  const profile = profiles[seed % profiles.length];
+  // Golden fish keep a slightly fuller silhouette while retaining their own seed.
+  return kind === "golden_fish"
+    ? { length: profile.length * 1.04, height: profile.height * 1.06, tail: profile.tail * 1.08 }
+    : { ...profile };
+}
+
 export function fishVisualScale(fishId) {
   if (typeof fishId !== "string" || !fishId) {
     throw new TypeError("invalid_fish_animation");
@@ -1169,8 +1192,9 @@ export function startStagingFishArcade({
           ctx.fillText(appearance.emoji, 0, 0);
         } else {
           // Draw fish as animated arcade sprites instead of static emoji.
-          const bodyLength = fontSize * 0.92;
-          const bodyHeight = fontSize * 0.52;
+          const bodyProfile = fishBodyProfile(item.fish_id, item.kind);
+          const bodyLength = fontSize * 0.92 * bodyProfile.length;
+          const bodyHeight = fontSize * 0.52 * bodyProfile.height;
           const tailSwing = fishTailSwing(item.fish_id, frame, fontSize);
           const bodyGradient = ctx.createLinearGradient(-bodyLength * 0.45, -bodyHeight, bodyLength * 0.4, bodyHeight);
           const palette = fishColorPalette(item.fish_id, item.kind);
@@ -1182,9 +1206,9 @@ export function startStagingFishArcade({
           ctx.lineWidth = Math.max(1.5, fontSize * 0.045);
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.38, 0);
-          ctx.lineTo(-bodyLength * 0.72, -bodyHeight * 0.72 + tailSwing);
-          ctx.lineTo(-bodyLength * 0.68, tailSwing);
-          ctx.lineTo(-bodyLength * 0.72, bodyHeight * 0.72 + tailSwing);
+          ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.06), -bodyHeight * 0.72 + tailSwing);
+          ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.02), tailSwing);
+          ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.06), bodyHeight * 0.72 + tailSwing);
           ctx.lineTo(-bodyLength * 0.38, 0);
           ctx.fill();
           ctx.stroke();
