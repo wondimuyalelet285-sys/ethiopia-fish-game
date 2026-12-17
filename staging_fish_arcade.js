@@ -241,6 +241,21 @@ export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
 
+export function scorpionStingerSwing(fishId, frame, kind = "scorpion") {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !["scorpion", "strong_scorpion"].includes(kind)) {
+    throw new TypeError("invalid_scorpion_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  const amplitude = kind === "strong_scorpion" ? 0.34 : 0.24;
+  return Math.sin(frame * 0.052 + phase) * amplitude;
+}
+
 export function scorpionClawSnap(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1388,6 +1403,24 @@ export function startStagingFishArcade({
                 ctx.lineTo(side * (spread - fontSize * 0.12), -fontSize * (0.43 - snap * 0.08));
                 ctx.stroke();
               }
+              // Animated tail and raised stinger complete the scorpion silhouette.
+              const sting = scorpionStingerSwing(item.fish_id, frame, item.kind);
+              ctx.beginPath();
+              ctx.strokeStyle = item.kind === "strong_scorpion" ? "#ff8e83" : "#c99be8";
+              ctx.lineWidth = Math.max(2.2, fontSize * 0.075);
+              ctx.lineCap = "round";
+              ctx.moveTo(0, -fontSize * 0.24);
+              ctx.bezierCurveTo(fontSize * (0.12 + sting), -fontSize * 0.52,
+                fontSize * (0.24 + sting), -fontSize * 0.72,
+                fontSize * (0.08 + sting * 0.7), -fontSize * 0.82);
+              ctx.stroke();
+              ctx.fillStyle = "#ffb36b";
+              ctx.beginPath();
+              ctx.moveTo(fontSize * (0.08 + sting * 0.7), -fontSize * 0.82);
+              ctx.lineTo(fontSize * (0.02 + sting * 0.7), -fontSize * 0.69);
+              ctx.lineTo(fontSize * (0.16 + sting * 0.7), -fontSize * 0.73);
+              ctx.closePath();
+              ctx.fill();
               ctx.restore();
             }
           }
