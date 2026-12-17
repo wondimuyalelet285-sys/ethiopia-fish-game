@@ -1189,6 +1189,21 @@ export function bombExplosionMotion(progress) {
   };
 }
 
+export function impactColorForEntity(kind) {
+  const palette = {
+    fish: "#b8ffd0",
+    golden_fish: "#ffe08a",
+    shark: "#70eaff",
+    scorpion: "#d9a0ff",
+    strong_scorpion: "#ff79d1",
+    bomb: "#ff9b55",
+  };
+  if (!Object.prototype.hasOwnProperty.call(palette, kind)) {
+    throw new TypeError("invalid_impact_entity_kind");
+  }
+  return palette[kind];
+}
+
 export function impactBurstMotion(progress) {
   if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
     throw new TypeError("invalid_impact_burst_progress");
@@ -2046,7 +2061,7 @@ export function startStagingFishArcade({
           hazard: "#ff8b8b", shark: "#70eaff", scorpion: "#d9a0ff",
           bomb: "#ff9b55", gold: "#ffe08a", reward: "#b8ffd0",
         };
-        const impactColor = impactColors[effect.tone] || "#b8ffd0";
+        const impactColor = effect.entityKind && Object.prototype.hasOwnProperty.call(impactColors, effect.entityKind)\n          ? impactColorForEntity(effect.entityKind)\n          : impactColors[effect.tone] || "#b8ffd0";
         const burst = impactBurstMotion(progress);
         const impactX = effect.x * width;
         const impactY = effect.y * height;
