@@ -34,9 +34,11 @@ and measured load tests are still required before any capacity claim. The
 
 ## Authoritative fish lifecycle
 
-The single world-tick process moves existing entities, expires entities older
-than 45 seconds, and creates up to two new entities at a two-second spawn
-interval while keeping the world population at or below 24. Spawned entities
+The single world-tick process moves existing entities continuously (without
+wrapping them to the opposite edge), removes entities after they leave a small
+off-screen margin or expire after 45 seconds, and creates up to two new
+entities at a two-second spawn interval while keeping the world population
+at or below 24. Spawned entities
 are selected server-side from a fixed staging profile: ordinary fish, golden
 fish (80 virtual coins), and non-rewarding shark, scorpion, and bomb hazards.
 The browser cannot choose entity IDs, types, positions, velocities, or rewards.
