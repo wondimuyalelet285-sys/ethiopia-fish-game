@@ -1183,7 +1183,10 @@ export function startStagingFishArcade({
       }
     }
     const cannon = { x: width / 2, y: height - 28 };
-    const target = { x: aim.x * width, y: aim.y * height };
+    const cannonLockTarget = lockedAimPoint(fish, lockedFishId, visualElapsed);
+    const target = cannonLockTarget
+      ? { x: cannonLockTarget.x * width, y: cannonLockTarget.y * height }
+      : { x: aim.x * width, y: aim.y * height };
     const targetAngle = Math.atan2(target.y - cannon.y, target.x - cannon.x);
     const angleDelta = Math.min(1000, Math.max(0, renderNow - lastCannonAngleAt));
     cannonAngle = smoothCannonAngle(cannonAngle, targetAngle, angleDelta);
