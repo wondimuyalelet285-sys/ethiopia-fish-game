@@ -26,7 +26,7 @@ MAX_CONNECTIONS_PER_PROCESS = 2000
 MAX_CONNECTIONS_HARD_LIMIT = 10_000
 MAX_WORLD_ENTITIES = 24
 
-WORLD_ENTITY_KINDS = frozenset({"fish", "golden_fish", "shark", "scorpion", "bomb"})
+WORLD_ENTITY_KINDS = frozenset({"fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"})
 WORLD_ENTITY_FIELDS = frozenset({
     "fish_id", "kind", "x", "y", "vx", "vy", "radius", "reward",
 })
@@ -66,7 +66,7 @@ def _valid_world_entity(entity: Any) -> bool:
         return reward == 80
     if kind == "shark":
         return 30 <= reward <= 400
-    return kind in {"scorpion", "bomb"} and reward == 0
+    return kind in {"scorpion", "strong_scorpion", "bomb"} and reward == 0
 
 
 
@@ -121,7 +121,7 @@ def _valid_broker_event(event: dict[str, Any]) -> bool:
         if (
             type(hit) is not bool
             or type(amount) is not int or not 1 <= amount <= 50
-            or type(reward) is not int or not 0 <= reward <= 1000
+            or type(reward) is not int or not 0 <= reward <= 15000
         ):
             return False
         if not hit:
@@ -134,6 +134,8 @@ def _valid_broker_event(event: dict[str, Any]) -> bool:
             return reward == 80
         if kind == "shark":
             return 30 <= reward <= 400
+        if kind == "strong_scorpion":
+            return reward == amount * 300
         return kind in {"scorpion", "bomb"} and reward == 0
     return False
 
