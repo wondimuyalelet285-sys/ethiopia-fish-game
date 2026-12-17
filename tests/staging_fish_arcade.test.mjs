@@ -16,6 +16,7 @@ import {
   createShotFeedbackEffect,
   createWorldShotFeedback,
   cannonRecoil,
+  smoothCannonAngle,
   cannonMuzzleFlash,
   impactShakeOffset,
   impactParticlePosition,
@@ -929,4 +930,17 @@ test("shows a brief expanding and fading cannon muzzle flash", () => {
   assert.deepEqual(expired, { alpha: 0, radius: 0 });
   assert.deepEqual(cannonMuzzleFlash(900, 1000), { alpha: 0, radius: 0 });
   assert.throws(() => cannonMuzzleFlash(-1, 0), /invalid_cannon_muzzle_flash_time/);
+});
+
+test("smooths cannon aiming with shortest-path angle interpolation", () => {
+  const current = 3.1;
+  const target = -3.1;
+  const first = smoothCannonAngle(current, target, 0);
+  const halfway = smoothCannonAngle(current, target, 65);
+  const settled = smoothCannonAngle(current, target, 1000);
+  assert.equal(first, current);
+  assert.ok(halfway > current, "must rotate across the PI boundary, not through zero");
+  assert.ok(Math.abs(Math.atan2(Math.sin(settled - target), Math.cos(settled - target))) < 0.001);
+  assert.throws(() => smoothCannonAngle(0, 1, -1), /invalid_cannon_angle_smoothing/);
+  assert.throws(() => smoothCannonAngle(0, 1, 1001), /invalid_cannon_angle_smoothing/);
 });
