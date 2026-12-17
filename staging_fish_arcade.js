@@ -392,6 +392,15 @@ export function balanceRetryDelay(attempt) {
   return Math.min(8000, 1000 * (2 ** (attempt - 1)));
 }
 
+export function shouldRefreshBalanceOnConnection(hasConnectedOnce, balanceReady) {
+  if (typeof hasConnectedOnce !== "boolean" || typeof balanceReady !== "boolean") {
+    throw new TypeError("invalid_balance_connection_state");
+  }
+  // Refresh on every reconnect, and also on the first successful connection
+  // if the initial private balance request has not completed yet.
+  return hasConnectedOnce || !balanceReady;
+}
+
 export function worldEventErrorMessage(accountRestricted) {
   return accountRestricted ? null : "A world update could not be applied.";
 }
@@ -1055,7 +1064,7 @@ export function startStagingFishArcade({
     },
     onStatus(value) {
       if (value.state === "connected") {
-        if (hasConnectedOnce) loadBalance();
+        if (shouldRefreshBalanceOnConnection(hasConnectedOnce, balanceReady)) loadBalance();
         hasConnectedOnce = true;
       }
       setStatus(value);
