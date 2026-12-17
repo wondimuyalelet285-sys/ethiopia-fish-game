@@ -132,10 +132,16 @@ class RealtimeBrokerEventValidationTests(unittest.TestCase):
             "x": 0.5, "y": 0.5, "vx": 0.02, "vy": -0.01,
             "radius": 0.045, "reward": 80,
         }
+        strong_scorpion = {
+            "fish_id": "spawn-2", "entity_type": "strong_scorpion",
+            "x": 0.6, "y": 0.5, "vx": -0.02, "vy": 0.01,
+            "radius": 0.055, "reward": 0,
+        }
         cases = (
             ("fish_moved", {"dt": 0.1, "moved_fish": 24}),
             ("fish_removed", {"fish_ids": ["fish-1", "fish-2"]}),
             ("fish_spawned", {"entities": [entity]}),
+            ("fish_spawned", {"entities": [strong_scorpion]}),
             ("shot_resolved", {
                 "hit": True, "amount": 5, "reward": 80,
                 "entity_type": "golden_fish", "fish_id": "fish-1",
