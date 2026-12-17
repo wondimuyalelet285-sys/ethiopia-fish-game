@@ -808,6 +808,9 @@ test("animates confirmed virtual coin rewards with a rising glowing popup", () =
   assert.ok(middle.lift > 0 && middle.lift < 52);
   assert.ok(middle.alpha > 0 && middle.alpha < 1);
   assert.ok(middle.scale > 0.78);
+  const bounce = rewardPopupMotion(0.2);
+  assert.ok(bounce.scale > 1.1, "reward popup should briefly overshoot before settling");
+  assert.ok(end.scale > 1.09 && end.scale < 1.11);
   assert.equal(end.lift, 52);
   assert.equal(end.alpha, 0);
   assert.throws(() => rewardPopupMotion(-0.1), /invalid_reward_popup_progress/);
