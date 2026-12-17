@@ -196,6 +196,7 @@ class PostgresShotServiceTests(unittest.TestCase):
         for player_index, amount in enumerate((1, 2, 3, 4, 50)):
             with self.subTest(amount=amount):
                 player_id = self.players[player_index % len(self.players)]
+                balance_before = self.service.get_balance(player_id)["coins"]
                 self.add_fish(reward=0, entity_type="strong_scorpion")
                 result = self.service.fire(
                     player_id, str(uuid.uuid4()), 0.5, 0.5, amount
@@ -204,7 +205,7 @@ class PostgresShotServiceTests(unittest.TestCase):
                 self.assertTrue(result["hit"])
                 self.assertEqual(result["entity_type"], "strong_scorpion")
                 self.assertEqual(result["reward"], expected_reward)
-                self.assertEqual(result["coins"], 500 - amount + expected_reward)
+                self.assertEqual(result["coins"], balance_before - amount + expected_reward)
                 with self.connect() as conn, conn.cursor() as cur:
                     cur.execute(
                         "SELECT delta FROM coin_ledger WHERE user_id=%s AND reason='fish_reward' ORDER BY ledger_id DESC LIMIT 1",
