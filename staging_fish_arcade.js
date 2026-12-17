@@ -2459,7 +2459,6 @@ export function startStagingFishArcade({
         // Thin, flattened water ripples spread around each confirmed catch.
         ctx.save();
         ctx.translate(impactX, impactY);
-        ctx.scale(1, 0.58);
         ctx.strokeStyle = "#a8efff";
         ctx.lineCap = "round";
         for (let ring = 0; ring < 3; ring += 1) {
@@ -2468,9 +2467,21 @@ export function startStagingFishArcade({
           ctx.globalAlpha = ripple.alpha;
           ctx.lineWidth = Math.max(0.5, ripple.lineWidth);
           ctx.beginPath();
-          ctx.arc(0, 0, ripple.radiusX, 0, Math.PI * 2);
+          // True elliptical rings spread through the water instead of
+          // stretching a circle with the canvas transform.
+          ctx.ellipse(0, 0, ripple.radiusX, ripple.radiusY, 0, 0, Math.PI * 2);
           ctx.stroke();
         }
+        // A brief cyan shimmer sits at the impact point and fades with the hit.
+        const shimmer = ctx.createRadialGradient(0, 0, 1, 0, 0, burst.glowRadius);
+        shimmer.addColorStop(0, "rgba(224,255,255,0.72)");
+        shimmer.addColorStop(0.42, "rgba(105,224,255,0.24)");
+        shimmer.addColorStop(1, "rgba(105,224,255,0)");
+        ctx.globalAlpha = burst.coreAlpha;
+        ctx.fillStyle = shimmer;
+        ctx.beginPath();
+        ctx.arc(0, 0, burst.glowRadius, 0, Math.PI * 2);
+        ctx.fill();
         ctx.restore();
         if (effect.entityKind === "bomb") {
           const blast = bombExplosionMotion(progress);
