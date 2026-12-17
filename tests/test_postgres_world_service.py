@@ -83,6 +83,19 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
             self.assertEqual(entity["entity_type"], "fish")
             self.assertEqual(entity["reward"], expected_reward)
 
+    def test_strong_scorpion_spawns_with_zero_stored_reward(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        with patch(
+            "postgres_world_service.secrets.randbelow",
+            side_effect=[94, 0, 0, 40, 4200, 0],
+        ):
+            entity = _new_entity()
+        self.assertEqual(entity["entity_type"], "strong_scorpion")
+        self.assertEqual(entity["reward"], 0)
+        self.assertEqual(entity["radius"], 0.055)
+
     def test_shark_virtual_coin_reward_uses_easy_medium_and_hard_tiers(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
