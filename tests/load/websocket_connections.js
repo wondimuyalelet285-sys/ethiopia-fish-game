@@ -35,14 +35,11 @@ if (!origin || !origin.startsWith('https://')) {
 // Block ethiopia-fish-game.onrender.com, including explicit ports and any path.
 const liveRenderHost = 'ethiopia-fish-game.onrender.com';
 function targetsLiveRender(value) {
-  try {
-    const parsed = new URL(value);
-    const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
-    return hostname === liveRenderHost ||
-      hostname.endsWith('.' + liveRenderHost);
-  } catch (_) {
-    return true;
-  }
+  const match = /^(?:wss|https):\\/\\/([^/?#]+)(?:[/?#]|$)/i.exec(value);
+  if (!match) return true;
+  const authority = match[1].toLowerCase();
+  const hostname = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\\d+$/, '').replace(/\\.$/, '');
+  return hostname === liveRenderHost || hostname.endsWith('.' + liveRenderHost);
 }
 if (targetsLiveRender(wsUrl) || targetsLiveRender(origin)) {
   throw new Error('The live Render demo is forbidden; use an isolated staging host');
