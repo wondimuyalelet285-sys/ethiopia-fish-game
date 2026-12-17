@@ -705,11 +705,11 @@ export function startStagingFishArcade({
           ctx.restore();
         }
         if (appearance.isHazard) {
-          const hazardColors = { shark: "#70eaff", scorpion: "#d9a0ff", bomb: "#ff9b55" };
+          const hazardColors = { shark: "#70eaff", scorpion: "#d9a0ff", strong_scorpion: "#ff6b6b", bomb: "#ff9b55" };
           const hazardColor = hazardColors[item.kind];
           ctx.strokeStyle = hazardColor;
           ctx.lineWidth = 2.5;
-          ctx.setLineDash(item.kind === "scorpion" ? [5, 4] : []);
+          ctx.setLineDash(item.kind === "scorpion" || item.kind === "strong_scorpion" ? [5, 4] : []);
           ctx.beginPath();
           ctx.arc(0, 0, fontSize * (item.kind === "bomb" ? 0.68 : 0.58), 0, Math.PI * 2);
           ctx.stroke();
