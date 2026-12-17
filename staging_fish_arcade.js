@@ -494,6 +494,17 @@ export function impactShakeOffset(now, impactAt) {
   };
 }
 
+export function smoothCannonAngle(current, target, deltaMs) {
+  if (![current, target, deltaMs].every(Number.isFinite) || deltaMs < 0 || deltaMs > 1000) {
+    throw new TypeError("invalid_cannon_angle_smoothing");
+  }
+  // Follow the shortest path across the -PI / PI boundary and remain
+  // frame-rate independent by using elapsed milliseconds.
+  const difference = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  const blend = 1 - Math.exp(-deltaMs / 65);
+  return current + difference * blend;
+}
+
 export function cannonRecoil(now, firedAt) {
   if (![now, firedAt].every(Number.isFinite) || now < 0 || firedAt < 0 || now < firedAt) {
     throw new TypeError("invalid_cannon_recoil");
@@ -725,6 +736,8 @@ export function startStagingFishArcade({
   let lastShotAt = 0;
   let lastImpactAt = 0;
   let aim = { x: 0.5, y: 0.5 };
+  let cannonAngle = -Math.PI / 2;
+  let lastCannonAngleAt = Date.now();
   const projectiles = [];
   const feedbackEffects = [];
   const soundButton = root.querySelector("#sound-toggle");
@@ -1002,7 +1015,10 @@ export function startStagingFishArcade({
     }
     const cannon = { x: width / 2, y: height - 28 };
     const target = { x: aim.x * width, y: aim.y * height };
-    const cannonAngle = Math.atan2(target.y - cannon.y, target.x - cannon.x);
+    const targetAngle = Math.atan2(target.y - cannon.y, target.x - cannon.x);
+    const angleDelta = Math.min(1000, Math.max(0, renderNow - lastCannonAngleAt));
+    cannonAngle = smoothCannonAngle(cannonAngle, targetAngle, angleDelta);
+    lastCannonAngleAt = renderNow;
     ctx.save();
     ctx.translate(cannon.x, cannon.y);
     // Heavy circular turret base.
