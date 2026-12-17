@@ -12,6 +12,7 @@ import {
   sharkLungeMotion,
   sharkThreatPulse,
   scorpionClawSnap,
+  scorpionPounceMotion,
   scorpionStingerSwing,
   sharkJawOpen,
   entityAppearance,
@@ -1330,6 +1331,23 @@ test("gives arcade entity classes distinct stable visual sizes", () => {
   assert.deepEqual(scales, kinds.map((kind) => entityVisualScale(kind, "entity-visual-1")));
   assert.throws(() => entityVisualScale("unknown", "entity-1"), /invalid_entity_visual_scale/);
   assert.throws(() => entityVisualScale("fish", ""), /invalid_entity_visual_scale/);
+});
+
+test("gives scorpions short forward pounces with a stronger heavy variant", () {
+  const normal = scorpionPounceMotion("scorpion-alpha", 45);
+  assert.deepEqual(normal, scorpionPounceMotion("scorpion-alpha", 45));
+  assert.ok(normal.surge >= 0 && normal.surge <= 1);
+  const normalSamples = Array.from({ length: 156 }, (_, frame) =>
+    scorpionPounceMotion("scorpion-alpha", frame).surge);
+  const strongSamples = Array.from({ length: 156 }, (_, frame) =>
+    scorpionPounceMotion("scorpion-alpha", frame, "strong_scorpion").surge);
+  assert.ok(Math.max(...normalSamples) > 0.9);
+  assert.ok(Math.min(...normalSamples) < 0.01);
+  assert.ok(Math.max(...strongSamples) > 0.9);
+  assert.notDeepEqual(normalSamples, strongSamples);
+  assert.throws(() => scorpionPounceMotion("", 1), /invalid_scorpion_animation/);
+  assert.throws(() => scorpionPounceMotion("scorpion-alpha", -1), /invalid_scorpion_animation/);
+  assert.throws(() => scorpionPounceMotion("scorpion-alpha", 1, "shark"), /invalid_scorpion_animation/);
 });
 
 test("gives sharks short, deterministic forward attack lunges", () => {
