@@ -444,15 +444,26 @@ export function fishSpeciesSwimMotion(fishId, kind, radius, frame) {
   for (let i = 0; i < fishId.length; i += 1) {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
-  // Small fish dart more quickly; large fish glide with slower, wider turns.
+  // Small fish dart, ordinary fish weave, and golden fish glide in a
+  // slower, wider, gently looping path so their movement feels distinctive.
   const size = radius < 0.035 ? "small" : radius >= 0.075 ? "large" : "medium";
+  const phase = (seed % 628) / 100;
+  if (kind === "golden_fish") {
+    const orbit = frame * 0.021 + phase;
+    return {
+      x: Math.sin(orbit) * 2.35 + Math.sin(orbit * 0.43) * 0.7,
+      y: Math.cos(orbit * 0.78) * 1.25 + Math.sin(orbit * 0.37) * 0.42,
+      size: "golden",
+      shimmer: 0.5 + 0.5 * Math.sin(frame * 0.095 + phase),
+    };
+  }
   const speed = size === "small" ? 0.082 : size === "large" ? 0.026 : 0.048;
   const amplitude = size === "small" ? 2.8 : size === "large" ? 1.35 : 2.0;
-  const phase = (seed % 628) / 100;
   return {
     x: Math.sin(frame * speed + phase) * amplitude,
     y: Math.cos(frame * speed * 0.71 + phase * 1.3) * amplitude * 0.58,
     size,
+    shimmer: 0,
   };
 }
 
@@ -1758,7 +1769,7 @@ export function startStagingFishArcade({
       const displayPosition = fishDisplayPosition(item, visualElapsed);
       const currentDrift = fishCurrentDrift(item.fish_id, frame);
       const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
-      const dartMotion = appearanceIsSchoolEligible(item.kind) && ["fish", "golden_fish"].includes(item.kind)
+      const dartMotion = appearanceIsSchoolEligible(item.kind) && item.kind === "fish"
         ? fishDartMotion(item.fish_id, item.radius, frame)
         : { x: 0, y: 0, active: false };
       const schoolMotion = appearanceIsSchoolEligible(item.kind)
