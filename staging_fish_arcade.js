@@ -66,8 +66,8 @@ export function applyWorldEvent(fishMap, event) {
       if (!fish || typeof fish !== "object" || fish.fish_id !== id ||
           !Number.isFinite(fish.x) || fish.x < 0 || fish.x > 1 ||
           !Number.isFinite(fish.y) || fish.y < 0 || fish.y > 1 ||
-          !Number.isFinite(fish.vx) || Math.abs(fish.vx) > 1 ||
-          !Number.isFinite(fish.vy) || Math.abs(fish.vy) > 1) {
+          !Number.isFinite(fish.vx) || Math.abs(fish.vx) > 0.1 ||
+          !Number.isFinite(fish.vy) || Math.abs(fish.vy) > 0.1) {
         throw new TypeError("invalid_world_event");
       }
       updates.push([fish, ((fish.x + fish.vx * dt) % 1 + 1) % 1,
