@@ -41,6 +41,7 @@ import {
   fishSchoolHeading,
   smoothFishHeading,
   fishSpeciesSwimMotion,
+  fishDartMotion,
   fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
@@ -81,6 +82,17 @@ test("scales soft underwater shadows with fish depth", () => {
   assert.ok(near.y > far.y);
   assert.equal(fishShadowProfile(40, -1).alpha, fishShadowProfile(40, 0).alpha);
   assert.throws(() => fishShadowProfile(0, 0.5), /invalid_fish_shadow_profile/);
+});
+
+test("adds brief size-sensitive individual fish dart bursts", () => {
+  const tiny = fishDartMotion("dart-fish-a", 0.02, 0);
+  const medium = fishDartMotion("dart-fish-a", 0.05, 0);
+  const large = fishDartMotion("dart-fish-a", 0.09, 0);
+  assert.deepEqual(tiny, fishDartMotion("dart-fish-a", 0.02, 0));
+  assert.ok(Math.abs(tiny.x) >= Math.abs(medium.x));
+  assert.ok(Math.abs(medium.x) >= Math.abs(large.x));
+  assert.ok(Math.abs(tiny.x) <= 2.4);
+  assert.throws(() => fishDartMotion("", 0.02, 0), /invalid_fish_dart_motion/);
 });
 
 test("gives fish a stable depth scale, opacity, and draw-order key", () => {
