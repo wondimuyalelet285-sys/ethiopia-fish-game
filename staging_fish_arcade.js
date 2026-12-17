@@ -707,12 +707,30 @@ export function startStagingFishArcade({
         if (appearance.isHazard) {
           const hazardColors = { shark: "#70eaff", scorpion: "#d9a0ff", strong_scorpion: "#ff6b6b", bomb: "#ff9b55" };
           const hazardColor = hazardColors[item.kind];
+          const strongPulse = item.kind === "strong_scorpion"
+            ? 0.5 + (Math.sin(frame * 0.12 + item.fish_id.length) + 1) * 0.25
+            : 0;
+          if (item.kind === "strong_scorpion") {
+            // A pulsing red aura makes the high-value hazard instantly recognizable.
+            ctx.shadowColor = hazardColor;
+            ctx.shadowBlur = 10 + strongPulse * 18;
+          }
           ctx.strokeStyle = hazardColor;
-          ctx.lineWidth = 2.5;
+          ctx.lineWidth = item.kind === "strong_scorpion" ? 3 + strongPulse * 2 : 2.5;
           ctx.setLineDash(item.kind === "scorpion" || item.kind === "strong_scorpion" ? [5, 4] : []);
           ctx.beginPath();
           ctx.arc(0, 0, fontSize * (item.kind === "bomb" ? 0.68 : 0.58), 0, Math.PI * 2);
           ctx.stroke();
+          if (item.kind === "strong_scorpion") {
+            ctx.setLineDash([]);
+            ctx.globalAlpha = 0.45 + strongPulse * 0.35;
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.arc(0, 0, fontSize * (0.78 + strongPulse * 0.12), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.globalAlpha = 1;
+            ctx.shadowBlur = 0;
+          }
           ctx.setLineDash([]);
           if (item.kind === "shark") {
             ctx.globalAlpha = 0.72;
