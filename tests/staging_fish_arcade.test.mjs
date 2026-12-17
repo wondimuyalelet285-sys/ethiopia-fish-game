@@ -42,6 +42,7 @@ import {
   fishSwimSway,
   findAimTarget,
   assistedAimPoint,
+  lockedAimPoint,
   fishDisplayPosition,
   hazardMotion,
   fishRenderPositions,
@@ -1070,4 +1071,21 @@ test("scales projectile travel time with target distance and clamps extremes", (
   assert.equal(projectileTravelDuration(origin, { x: 200, y: -5000 }), 420);
   assert.throws(() => projectileTravelDuration(origin, { x: 0, y: 0 }, 0), /invalid_projectile_travel/);
   assert.throws(() => projectileTravelDuration(origin, { x: 0, y: 0 }, 21), /invalid_projectile_travel/);
+});
+
+
+test("tracks a locked fish using its latest authoritative position", () => {
+  const fish = new Map([["target-1", {
+    fish_id: "target-1", kind: "golden_fish",
+    x: 0.98, y: 0.4, vx: 0.1, vy: -0.05, radius: 0.04,
+  }]]);
+  assert.deepEqual(lockedAimPoint(fish, "target-1", 0.1), {
+    x: 0.99, y: 0.395, fishId: "target-1", kind: "golden_fish",
+  });
+  assert.equal(lockedAimPoint(fish, "missing-target"), null);
+  fish.delete("target-1");
+  assert.equal(lockedAimPoint(fish, "target-1"), null);
+  assert.equal(lockedAimPoint(fish, null), null);
+  assert.throws(() => lockedAimPoint(fish, "x".repeat(65)), /invalid_locked_aim_target/);
+  assert.throws(() => lockedAimPoint(fish, "target-1", 0.21), /invalid_locked_aim_target/);
 });
