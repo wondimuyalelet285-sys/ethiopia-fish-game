@@ -81,7 +81,7 @@ export function applyWorldEvent(fishMap, event) {
     if (Object.keys(payload).length !== 1 ||
         !Object.hasOwn(payload, "fish_ids") ||
         !Array.isArray(payload.fish_ids) || payload.fish_ids.length > 24 ||
-        !payload.fish_ids.every((id) => typeof id === "string" && id && id.length <= 128) ||
+        !payload.fish_ids.every((id) => typeof id === "string" && id && id.length <= 64) ||
         new Set(payload.fish_ids).size !== payload.fish_ids.length) {
       throw new TypeError("invalid_world_event");
     }
@@ -114,7 +114,7 @@ export function applyWorldEvent(fishMap, event) {
       throw new TypeError("invalid_world_event");
     }
     if (hit) {
-      if (typeof fishId !== "string" || !fishId || fishId.length > 128 ||
+      if (typeof fishId !== "string" || !fishId || fishId.length > 64 ||
           !entityKinds.has(entityType)) {
         throw new TypeError("invalid_world_event");
       }
