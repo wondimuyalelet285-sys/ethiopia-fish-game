@@ -37,6 +37,7 @@ import {
   entityVisualScale,
   fishFacingAngle,
   findAimTarget,
+  assistedAimPoint,
   fishDisplayPosition,
   hazardMotion,
   fishRenderPositions,
@@ -652,6 +653,20 @@ test("previews the nearest fish inside the authoritative hit radius", () => {
   }]]);
   assert.equal(findAimTarget(moving, { x: 0.005, y: 0.5 }, 0.1).fishId, "edge");
   assert.throws(() => findAimTarget(fish, { x: 2, y: 0.5 }), /invalid_aim_target/);
+});
+
+test("assists shots toward the nearest fish only when the aim is inside its hit radius", () => {
+  const fish = new Map([["target", {
+    fish_id: "target", kind: "golden_fish", x: 0.52, y: 0.5,
+    vx: 0.1, vy: -0.05, radius: 0.04,
+  }]]);
+  assert.deepEqual(assistedAimPoint(fish, { x: 0.51, y: 0.5 }, 0.1), {
+    x: 0.53, y: 0.495, fishId: "target",
+  });
+  assert.deepEqual(assistedAimPoint(fish, { x: 0.8, y: 0.5 }, 0.1), {
+    x: 0.8, y: 0.5, fishId: null,
+  });
+  assert.throws(() => assistedAimPoint(fish, { x: -1, y: 0.5 }), /invalid_aim_target/);
 });
 
 test("smooths fish display between server ticks without mutating authoritative state", () => {
