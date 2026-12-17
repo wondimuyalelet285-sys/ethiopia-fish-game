@@ -109,7 +109,7 @@ test("accepts only server-defined arcade entity types", () => {
   for (const kind of entities) {
     const [item] = normalizeFishList([{
       fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05,
-      reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : 0,
+      reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : kind === "shark" ? 30 : 0,
     }]);
     assert.equal(item.kind, kind);
     assert.ok(entityAppearance(kind).emoji);
@@ -127,7 +127,7 @@ test("accepts only server-defined arcade entity types", () => {
 test("normalizes backend spawn entity_type and rejects conflicting type fields", () => {
   const [spawned] = normalizeFishList([{
     fish_id: "spawned-shark", entity_type: "shark",
-    x: 0.5, y: 0.5, vx: 0.01, vy: 0, radius: 0.06, reward: 0,
+    x: 0.5, y: 0.5, vx: 0.01, vy: 0, radius: 0.06, reward: 30,
   }]);
   assert.equal(spawned.kind, "shark");
   assert.equal(entityAppearance(spawned.kind).isHazard, true);
@@ -142,7 +142,8 @@ test("rejects entity rewards outside the authoritative arcade profile", () => {
   for (const [kind, reward] of [
     ["fish", 0], ["fish", 1001], ["fish", 1.5],
     ["golden_fish", 79], ["golden_fish", 81],
-    ["shark", 1], ["scorpion", 1], ["bomb", 1],
+    ["shark", 0], ["shark", 1], ["shark", 401],
+    ["scorpion", 1], ["bomb", 1],
   ]) {
     assert.throws(() => normalizeFishList([{
       ...base, fish_id: `bad-${kind}-${reward}`, kind, reward,
@@ -150,7 +151,12 @@ test("rejects entity rewards outside the authoritative arcade profile", () => {
   }
   assert.equal(normalizeFishList([{
     ...base, fish_id: "max-fish", kind: "fish", reward: 1000,
-  }])[0].reward, 1000);
+  }])[0].reward, 1000);  assert.equal(normalizeFishList([{
+    ...base, fish_id: "min-shark", kind: "shark", reward: 30,
+  }])[0].reward, 30);
+  assert.equal(normalizeFishList([{
+    ...base, fish_id: "max-shark", kind: "shark", reward: 400,
+  }])[0].reward, 400);
 });
 
 test("bounds authoritative fish identifiers and movement velocities", () => {
@@ -377,7 +383,7 @@ test("shows a permanent account restriction when the shot API rejects a newly ba
 
 test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }), /Golden fish.*80/);
-  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 0 }), /Shark cleared.*no coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 30 }), /Shark defeated.*30.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
@@ -392,8 +398,13 @@ test("creates short-lived visual feedback from authoritative shot results", () =
   );
   assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).label, "MISS");
   assert.equal(createShotFeedbackEffect({ ok: true, hit: false }, 0.2, 0.3, 100).impact, false);
+  const sharkEffect = createShotFeedbackEffect(
+    { ok: true, hit: true, entity_type: "shark", reward: 30 }, 0.2, 0.3, 100,
+  );
+  assert.equal(sharkEffect.label, "SHARK +30");
+  assert.equal(sharkEffect.tone, "shark");
+  assert.equal(sharkEffect.impact, true);
   for (const [kind, label, tone] of [
-    ["shark", "SHARK CLEARED", "shark"],
     ["scorpion", "SCORPION CLEARED", "scorpion"],
     ["bomb", "BOMB CLEARED", "bomb"],
   ]) {
@@ -456,9 +467,8 @@ test("processes a shared hit before removing its fish from the local world", () 
     "a repeated hit cannot create another impact after the fish is removed");
 });
 
-test("shows synchronized zero-reward impacts for shared hazard hits", () => {
+test("shows synchronized zero-reward impacts for non-shark hazards", () => {
   for (const [kind, label] of [
-    ["shark", "SHARK CLEARED"],
     ["scorpion", "SCORPION CLEARED"],
     ["bomb", "BOMB CLEARED"],
   ]) {
@@ -703,7 +713,8 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "fish", reward: 1 },
     { entity_type: "fish", reward: 1000 },
     { entity_type: "golden_fish", reward: 80 },
-    { entity_type: "shark", reward: 0 },
+    { entity_type: "shark", reward: 30 },
+    { entity_type: "shark", reward: 400 },
     { entity_type: "scorpion", reward: 0 },
     { entity_type: "bomb", reward: 0 },
   ];
@@ -720,7 +731,9 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "fish", reward: 1001 },
     { entity_type: "golden_fish", reward: 79 },
     { entity_type: "golden_fish", reward: 81 },
+    { entity_type: "shark", reward: 0 },
     { entity_type: "shark", reward: 1 },
+    { entity_type: "shark", reward: 401 },
     { entity_type: "scorpion", reward: 1 },
     { entity_type: "bomb", reward: 1 },
   ];
