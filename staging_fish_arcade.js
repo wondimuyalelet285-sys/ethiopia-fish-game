@@ -959,15 +959,18 @@ export function startStagingFishArcade({
   let accountRestricted = false;
   let balanceRetryTimer = null;
   let balanceRetryAttempt = 0;
+  let balanceLoadVersion = 0;
 
-  // Load the authenticated balance on entry; retry transient failures without
-  // ever enabling shots before the server confirms the account state.
+  // Load the authenticated balance on entry and after every established
+  // multiplayer reconnect. A newer request supersedes any older in-flight
+  // response so stale balances can never overwrite the latest server state.
   const loadBalance = async () => {
+    const requestVersion = ++balanceLoadVersion;
+    if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
+    balanceRetryTimer = null;
     try {
       const result = await shotClient.getBalance();
-      if (closed) return;
-      if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
-      balanceRetryTimer = null;
+      if (closed || requestVersion !== balanceLoadVersion) return;
       balanceRetryAttempt = 0;
       balance.textContent = String(result.coins);
       balanceReady = true;
@@ -975,10 +978,10 @@ export function startStagingFishArcade({
       if (accountRestricted) {
         message.textContent = "This player account is restricted. Shooting is disabled.";
       } else {
-        message.textContent = "Balance loaded. Connecting to the shared ocean…";
+        message.textContent = "Account balance verified from the server.";
       }
     } catch (error) {
-      if (closed) return;
+      if (closed || requestVersion !== balanceLoadVersion) return;
       message.textContent = balanceErrorMessage(error);
       if (error?.code !== "telegram_auth_required" &&
           error?.code !== "player_account_not_initialized" && balanceRetryAttempt < 4) {
@@ -1001,6 +1004,7 @@ export function startStagingFishArcade({
     status.dataset.state = value.state;
   };
 
+  let hasConnectedOnce = false;
   const connection = connectFishWorld({
     url: worldSocket,
     getInitData: () => telegram.initData || "",
@@ -1040,7 +1044,13 @@ export function startStagingFishArcade({
         return false;
       }
     },
-    onStatus: setStatus,
+    onStatus(value) {
+      if (value.state === "connected") {
+        if (hasConnectedOnce) loadBalance();
+        hasConnectedOnce = true;
+      }
+      setStatus(value);
+    },
   });
 
   const updateAmount = () => {
