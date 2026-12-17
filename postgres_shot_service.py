@@ -239,6 +239,10 @@ class PostgresShotService:
                 fish = cur.fetchone()
                 entity_type = str(fish[1]) if fish else None
                 reward = int(fish[2]) if fish else 0
+                if fish and str(fish[1]) == "strong_scorpion":
+                    # The spawned entity stores zero; the trusted shot amount
+                    # determines the kill reward inside this transaction.
+                    reward = amount * 300
                 hit = fish is not None
 
                 after_cost = balance - amount
