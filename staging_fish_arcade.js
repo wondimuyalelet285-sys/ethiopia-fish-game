@@ -417,6 +417,30 @@ export function hazardMotion(kind, fishId, frame) {
   };
 }
 
+export function findAimTarget(fishMap, aim, elapsedSeconds = 0) {
+  if (!(fishMap instanceof Map) || !aim ||
+      ![aim.x, aim.y, elapsedSeconds].every(Number.isFinite) ||
+      aim.x < 0 || aim.x > 1 || aim.y < 0 || aim.y > 1 ||
+      elapsedSeconds < 0 || elapsedSeconds > 0.2) {
+    throw new TypeError("invalid_aim_target");
+  }
+  let nearest = null;
+  for (const fish of fishMap.values()) {
+    if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, fish.radius].every(Number.isFinite) ||
+        fish.radius <= 0) continue;
+    const position = fishDisplayPosition(fish, elapsedSeconds);
+    const dxRaw = Math.abs(position.x - aim.x);
+    const dyRaw = Math.abs(position.y - aim.y);
+    const dx = Math.min(dxRaw, 1 - dxRaw);
+    const dy = Math.min(dyRaw, 1 - dyRaw);
+    const distance = Math.hypot(dx, dy);
+    if (distance <= fish.radius && (!nearest || distance < nearest.distance)) {
+      nearest = { fishId: fish.fish_id, kind: fish.kind, distance, radius: fish.radius };
+    }
+  }
+  return nearest;
+}
+
 export function fishDisplayPosition(fish, elapsedSeconds) {
   if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, elapsedSeconds].every(Number.isFinite) ||
       fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
@@ -1127,11 +1151,15 @@ export function startStagingFishArcade({
       ctx.restore();
     }
 
-    // A light target reticle follows pointer movement and remains readable on touch screens.
+    // The reticle previews the same normalized hit radius used by the server.
+    // This is visual guidance only; the server remains authoritative for hits.
+    const aimTarget = findAimTarget(fish, aim, visualElapsed);
     ctx.save();
     ctx.translate(target.x, target.y);
-    ctx.globalAlpha = 0.82;
-    ctx.strokeStyle = "rgba(220,250,255,.95)";
+    ctx.globalAlpha = 0.9;
+    ctx.strokeStyle = aimTarget
+      ? (aimTarget.kind === "golden_fish" ? "#ffe08a" : "#8dffc1")
+      : "rgba(220,250,255,.95)";
     ctx.lineWidth = 1.5;
     ctx.setLineDash([4, 4]);
     ctx.beginPath();
