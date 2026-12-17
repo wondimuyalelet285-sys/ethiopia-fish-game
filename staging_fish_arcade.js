@@ -987,6 +987,21 @@ export function reefAnemoneMotion(index, frame) {
   };
 }
 
+export function underwaterLightRayMotion(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 5 ||
+      ![frame, width, height].every(Number.isFinite) ||
+      frame < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_underwater_light_ray");
+  }
+  const phase = index * 1.47;
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.018 + phase);
+  return {
+    alpha: 0.07 + pulse * 0.07,
+    width: 54 + pulse * 24,
+    drift: Math.sin(frame * 0.009 + phase) * 16,
+  };
+}
+
 export function waterCausticPatch(index, frame, width, height) {
   if (!Number.isInteger(index) || index < 0 || index >= 10 ||
       ![frame, width, height].every(Number.isFinite) ||
@@ -1497,10 +1512,11 @@ export function startStagingFishArcade({
     // Soft moving light shafts and layered seabed contours give the arena
     // depth without affecting authoritative entity positions.
     ctx.save();
-    ctx.globalAlpha = 0.12;
     for (let i = 0; i < 5; i += 1) {
-      const rayX = ((i * width * 0.27 + frame * 0.18) % (width + 120)) - 60;
-      const ray = ctx.createLinearGradient(rayX, 0, rayX + 70, height * 0.72);
+      const motion = underwaterLightRayMotion(i, frame, width, height);
+      const rayX = ((i * width * 0.27 + frame * 0.18 + motion.drift) % (width + 120)) - 60;
+      ctx.globalAlpha = motion.alpha;
+      const ray = ctx.createLinearGradient(rayX, 0, rayX + motion.width, height * 0.72);
       ray.addColorStop(0, "rgba(190,250,255,.42)");
       ray.addColorStop(1, "rgba(190,250,255,0)");
       ctx.fillStyle = ray;
