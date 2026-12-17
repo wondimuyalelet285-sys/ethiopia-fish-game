@@ -542,3 +542,27 @@ test("ignores duplicate close notifications and schedules only one reconnect", a
   assert.equal(statuses.filter((status) => status.state === "reconnecting").length, 1);
   client.close();
 });
+
+
+test("accepts a valid server message exactly at the protocol byte limit", async () => {
+  resetSockets();
+  const snapshots = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    onSnapshot: (event) => snapshots.push(event.sequence),
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  const validJson = JSON.stringify(envelope(7));
+  const paddingBytes = 64 * 1024 - new TextEncoder().encode(validJson).byteLength;
+  assert.ok(paddingBytes >= 0);
+  const exactLimitMessage = validJson + " ".repeat(paddingBytes);
+  assert.equal(new TextEncoder().encode(exactLimitMessage).byteLength, 64 * 1024);
+  socket.rawMessage(exactLimitMessage);
+  assert.deepEqual(snapshots, [7]);
+  assert.equal(socket.closeCalls.length, 0);
+  client.close();
+});
