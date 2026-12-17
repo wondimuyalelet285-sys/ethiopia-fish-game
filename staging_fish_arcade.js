@@ -454,18 +454,20 @@ export function fishScaleShimmer(fishId, frame) {
   return 0.18 + (Math.sin(frame * 0.045 + phase) + 1) * 0.19;
 }
 
-export function fishTailSwing(fishId, frame, fontSize) {
+export function fishTailSwing(fishId, frame, fontSize, radius = 0.05) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
-      !Number.isFinite(fontSize) || fontSize <= 0) {
+      !Number.isFinite(fontSize) || fontSize <= 0 ||
+      !Number.isFinite(radius) || radius <= 0 || radius > 0.2) {
     throw new TypeError("invalid_fish_animation");
   }
   let seed = 0;
   for (let i = 0; i < fishId.length; i += 1) {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
-  // Each fish gets a stable, slightly different tail rhythm and amplitude.
-  const frequency = 0.14 + (seed % 9) * 0.01;
+  // Small fish beat their tails faster; large fish use slower, weightier strokes.
+  const sizeFrequency = radius < 0.035 ? 1.32 : radius >= 0.075 ? 0.72 : 1;
+  const frequency = (0.14 + (seed % 9) * 0.01) * sizeFrequency;
   const amplitude = 0.10 + ((seed >>> 4) % 7) * 0.01;
   const phase = (seed % 628) / 100;
   return Math.sin(frame * frequency + phase) * fontSize * amplitude;
@@ -1607,7 +1609,7 @@ export function startStagingFishArcade({
           const bodyProfile = fishBodyProfile(item.fish_id, item.kind);
           const bodyLength = fontSize * 0.92 * bodyProfile.length;
           const bodyHeight = fontSize * 0.52 * bodyProfile.height;
-          const tailSwing = fishTailSwing(item.fish_id, frame, fontSize);
+          const tailSwing = fishTailSwing(item.fish_id, frame, fontSize, item.radius);
           const bodyGradient = ctx.createLinearGradient(-bodyLength * 0.45, -bodyHeight, bodyLength * 0.4, bodyHeight);
           const palette = fishColorPalette(item.fish_id, item.kind);
           bodyGradient.addColorStop(0, palette.light);
