@@ -76,6 +76,7 @@ import {
   aimReticleRadius,
   shouldRenderFrame,
   ambientBubblePosition,
+  ambientPlanktonPosition,
   waterCausticPatch,
   goldenFishAura,
 } from "../staging_fish_arcade.js";
@@ -1450,6 +1451,20 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("adds deterministic drifting plankton specks through the water", () => {
+  const first = ambientPlanktonPosition(7, 120, 800, 500);
+  const repeated = ambientPlanktonPosition(7, 120, 800, 500);
+  const later = ambientPlanktonPosition(7, 240, 800, 500);
+  assert.deepEqual(first, repeated);
+  assert.ok(first.x >= 0 && first.x < 800);
+  assert.ok(first.y >= 0 && first.y < 500);
+  assert.ok(first.alpha >= 0.08 && first.alpha <= 0.30);
+  assert.ok(first.radius > 0);
+  assert.notDeepEqual(first, later);
+  assert.throws(() => ambientPlanktonPosition(32, 0, 800, 500), /invalid_ambient_plankton/);
+  assert.throws(() => ambientPlanktonPosition(0, 0, 0, 500), /invalid_ambient_plankton/);
+});
 
 test("creates staggered expanding underwater hit ripples", () => {
   const first = impactWaterRipple(0.1, 0);
