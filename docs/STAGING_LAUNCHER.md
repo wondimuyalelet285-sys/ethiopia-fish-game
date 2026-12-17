@@ -168,7 +168,7 @@ these environment values in that worker's secret manager:
   for testing; never reuse the live bot token
 - `STAGING_PUBLIC_ORIGIN`: the exact non-live HTTPS staging origin
 - `STAGING_WEBAPP_URL`: the HTTPS game page on that exact origin, for example
-  `https://fish-staging.example.test/staging-fish-arcade.html`
+  `https://fish-staging.example.test/` (the staging frontend build publishes its game page as `index.html` at the site root)
 
 Install `requirements-staging.txt`, then run
 `python staging_telegram_bot_worker.py` as a private worker (not a public web
