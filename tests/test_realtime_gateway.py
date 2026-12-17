@@ -61,6 +61,18 @@ class _GapThenFreshBroker:
         await __import__("asyncio").Event().wait()
 
 
+class _OverflowBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        for sequence in range(1, 130):
+            yield encode_world_event(
+                world_id, sequence, "fish_moved",
+                {"dt": 0.1, "moved_fish": 1},
+            )
+        await __import__("asyncio").Event().wait()
+
+
 class _ConcurrentSendBroker:
     def __init__(self):
         self.pong_started = asyncio.Event()
@@ -412,6 +424,20 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(event["payload"]["moved_fish"], 2)
 
         self.assertEqual(len(calls), 2)
+
+    def test_disconnects_client_when_broker_queue_overflows(self):
+        with self.make_client(broker=_OverflowBroker()).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            initial = websocket.receive_json()
+            self.assertEqual(initial["type"], "snapshot")
+            with self.assertRaises(WebSocketDisconnect) as caught:
+                websocket.receive_text()
+
+        # A bounded queue must shed a slow consumer rather than allow
+        # unbounded memory growth or silently skip world events.
+        self.assertEqual(caught.exception.code, 1013)
 
     def test_rejects_stale_snapshot_during_sequence_gap_recovery(self):
         calls = []
