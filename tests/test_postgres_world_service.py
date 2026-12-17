@@ -82,6 +82,7 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
                 entity = _new_entity()
             self.assertEqual(entity["entity_type"], "fish")
             self.assertEqual(entity["reward"], expected_reward)
+
     def test_shark_virtual_coin_reward_spans_thirty_to_four_hundred(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
