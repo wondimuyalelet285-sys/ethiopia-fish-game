@@ -4,6 +4,8 @@
  * Not wired into index.html or the live app. The staging launcher must expose
  * /ws/world and the caller must provide fresh Telegram Web App initData.
  */
+const MAX_SERVER_MESSAGE_BYTES = 64 * 1024;
+
 export function connectFishWorld({
   url,
   getInitData,
@@ -137,6 +139,13 @@ export function connectFishWorld({
 
     ws.addEventListener("message", (message) => {
       if (stopped || socket !== ws || typeof message.data !== "string") return;
+      // Mirror the protocol's 64 KiB server-side limit before parsing JSON.
+      // Check UTF-16 length first to avoid encoding obviously oversized input.
+      if (message.data.length > MAX_SERVER_MESSAGE_BYTES ||
+          new TextEncoder().encode(message.data).byteLength > MAX_SERVER_MESSAGE_BYTES) {
+        ws.close(1002, "server message too large");
+        return;
+      }
       let event;
       try {
         event = JSON.parse(message.data);
