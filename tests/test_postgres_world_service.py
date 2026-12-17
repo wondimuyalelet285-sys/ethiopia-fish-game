@@ -23,6 +23,23 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         self.assertAlmostEqual(wide[1] - wide[0], 0.16)
         self.assertTrue(all(0.08 <= point <= 0.92 for point in wide))
 
+    def test_sweep_wave_assigns_opposite_lateral_drift(self):
+        from postgres_world_service import _wave_drift
+
+        for edge in range(4):
+            first = _wave_drift(edge, 0, 2, "sweep")
+            second = _wave_drift(edge, 1, 2, "sweep")
+            self.assertLess(first, 0)
+            self.assertGreater(second, 0)
+            self.assertAlmostEqual(first, -second)
+        self.assertEqual(_wave_drift(0, 0, 2, "line"), 0.0)
+
+    def test_sweep_wave_rejects_invalid_member_index(self):
+        from postgres_world_service import _wave_drift
+
+        with self.assertRaises(ValueError):
+            _wave_drift(0, 2, 2, "sweep")
+
     def test_wave_formation_rejects_unknown_pattern(self):
         from postgres_world_service import _wave_positions
 
