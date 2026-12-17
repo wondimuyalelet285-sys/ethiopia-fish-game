@@ -45,8 +45,9 @@ class FakeCursor:
     def __exit__(self, *_args):
         return None
 
-    def execute(self, query, _params=None):
+    def execute(self, query, params=None):
         self.query = query
+        self.pool.executed.append((query, params))
 
     def fetchone(self):
         if self.query.strip() == "SELECT 1":
@@ -84,6 +85,7 @@ class FakePool:
         self.tick_lock_acquired = tick_lock_acquired
         self.tick_lock_released = 0
         self.commits = 0
+        self.executed = []
 
     def open(self, *, wait=False):
         self.opened = True
@@ -242,10 +244,29 @@ class StagingWorldTickRecoveryTests(unittest.IsolatedAsyncioTestCase):
                         break
                     await asyncio.sleep(0.01)
                 self.assertGreaterEqual(len(calls), 2)
+                self.assertEqual(pool.tick_lock_released, 0)
+                lock_calls = [
+                    (query, params) for query, params in pool.executed
+                    if "pg_try_advisory_lock" in query
+                ]
+                self.assertEqual(len(lock_calls), 1)
+                self.assertEqual(
+                    lock_calls[0][1],
+                    ("ethiopia-fish-world-tick:ethiopia-public-ocean",),
+                )
 
         self.assertTrue(pool.closed)
         self.assertEqual(pool.tick_lock_released, 1)
         self.assertGreaterEqual(pool.commits, 2)
+        unlock_calls = [
+            (query, params) for query, params in pool.executed
+            if "pg_advisory_unlock" in query
+        ]
+        self.assertEqual(len(unlock_calls), 1)
+        self.assertEqual(
+            unlock_calls[0][1],
+            ("ethiopia-fish-world-tick:ethiopia-public-ocean",),
+        )
 
     async def test_second_world_tick_worker_is_rejected_and_releases_resources(self):
         pool = FakePool(tick_lock_acquired=False)
