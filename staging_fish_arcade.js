@@ -441,6 +441,14 @@ export function findAimTarget(fishMap, aim, elapsedSeconds = 0) {
   return nearest;
 }
 
+export function assistedAimPoint(fishMap, aim, elapsedSeconds = 0) {
+  const target = findAimTarget(fishMap, aim, elapsedSeconds);
+  if (!target) return { x: aim.x, y: aim.y, fishId: null };
+  const fish = fishMap.get(target.fishId);
+  const position = fishDisplayPosition(fish, elapsedSeconds);
+  return { x: position.x, y: position.y, fishId: target.fishId };
+}
+
 export function fishDisplayPosition(fish, elapsedSeconds) {
   if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, elapsedSeconds].every(Number.isFinite) ||
       fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
@@ -1461,8 +1469,10 @@ export function startStagingFishArcade({
     if (now - lastShotAt < 180) return;
     lastShotAt = now;
     soundController.playShot();
-    const x = aim.x;
-    const y = aim.y;
+    const shotElapsed = Math.min(0.2, Math.max(0, (now - lastWorldMoveAt) / 1000));
+    const assistedAim = assistedAimPoint(fish, aim, shotElapsed);
+    const x = assistedAim.x;
+    const y = assistedAim.y;
     const shotRect = canvas.getBoundingClientRect();
     const cannonBase = { x: shotRect.width / 2, y: shotRect.height - 28 };
     const shotOrigin = projectileMuzzleOrigin(cannonBase, cannonAngle);
