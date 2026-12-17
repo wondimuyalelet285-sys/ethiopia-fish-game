@@ -224,9 +224,14 @@ export function cannonMuzzleFlash(now, lastShotAt) {
   const elapsed = now - lastShotAt;
   if (elapsed < 0 || elapsed >= 105) return { alpha: 0, radius: 0 };
   const progress = elapsed / 105;
+  const alpha = (1 - progress) * (1 - progress);
   return {
-    alpha: (1 - progress) * (1 - progress),
+    alpha,
     radius: 7 + Math.sin(progress * Math.PI) * 10,
+    rayInner: 4 + progress * 5,
+    rayOuter: 13 + Math.sin(progress * Math.PI) * 13,
+    coreRadius: 5 + (1 - progress) * 4,
+    rayAlpha: alpha * (1 - progress * 0.35),
   };
 }
 
@@ -2340,6 +2345,24 @@ export function startStagingFishArcade({
       ctx.fillStyle = "#fff4c7";
       ctx.beginPath();
       ctx.arc(0, 0, flash.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = flash.rayAlpha;
+      ctx.strokeStyle = "#fff7cf";
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = "round";
+      for (let ray = 0; ray < 8; ray += 1) {
+        const angle = (Math.PI * 2 * ray) / 8;
+        const inner = flash.rayInner;
+        const outer = flash.rayOuter * (ray % 2 === 0 ? 1 : 0.78);
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * inner, Math.sin(angle) * inner);
+        ctx.lineTo(Math.cos(angle) * outer, Math.sin(angle) * outer);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = flash.alpha;
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, flash.coreRadius, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#ffd166";
       ctx.lineWidth = 3;
