@@ -112,7 +112,7 @@ export function applyWorldEvent(fishMap, event) {
     const { hit, amount, reward, entity_type: entityType, fish_id: fishId } = payload;
     if (typeof hit !== "boolean" ||
         !Number.isSafeInteger(amount) || amount < 1 || amount > 50 ||
-        !Number.isSafeInteger(reward) || reward < 0 || reward > 1000) {
+        !Number.isSafeInteger(reward) || reward < 0 || reward > 15000) {
       throw new TypeError("invalid_world_event");
     }
     if (hit) {
@@ -126,11 +126,14 @@ export function applyWorldEvent(fishMap, event) {
           ? reward === 80
           : entityType === "shark"
             ? reward >= 30 && reward <= 400
-            : reward === 0;
+            : entityType === "strong_scorpion"
+              ? reward === amount * 300
+              : reward === 0;
       const targetFish = fishMap.get(fishId);
       const targetKind = targetFish?.kind ?? targetFish?.entity_type ?? "fish";
       if (!validReward || !targetFish || targetFish.fish_id !== fishId ||
-          targetKind !== entityType || targetFish.reward !== reward) {
+          targetKind !== entityType ||
+          (entityType === "strong_scorpion" ? targetFish.reward !== 0 : targetFish.reward !== reward)) {
         throw new TypeError("invalid_world_event");
       }
       fishMap.delete(fishId);
@@ -149,12 +152,13 @@ export function clampShotAmount(value) {
   return Math.max(1, Math.min(50, amount));
 }
 
-const entityKinds = new Set(["fish", "golden_fish", "shark", "scorpion", "bomb"]);
+const entityKinds = new Set(["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"]);
 const entityEmoji = Object.freeze({
   fish: "🐟",
   golden_fish: "🐡",
   shark: "🦈",
   scorpion: "🦂",
+  strong_scorpion: "🦂",
   bomb: "💣",
 });
 
@@ -441,6 +445,11 @@ export function shotResultMessage(result) {
   }
   if (!result.hit) return "Shot fired — no fish hit.";
   if (result.entity_type === "shark") return "🦈 Shark defeated! +" + result.reward + " virtual coins";
+  if (result.entity_type === "strong_scorpion") {
+    if (!Number.isSafeInteger(result.reward) || result.reward < 300 || result.reward > 15000 ||
+        result.reward % 300 !== 0) return "Shot result unavailable.";
+    return "🦂 Strong scorpion defeated! +" + result.reward + " virtual coins";
+  }
   if (result.entity_type === "scorpion") return "🦂 Scorpion cleared — no coins awarded.";
   if (result.entity_type === "bomb") return "💣 Bomb cleared — no coins awarded.";
   if (result.entity_type === "golden_fish") return `🌟 Golden fish! +${result.reward} virtual coins`;
@@ -460,6 +469,11 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
       throw new TypeError("invalid_shot_feedback");
     }
     return { label: "SHARK +" + result.reward, tone: "shark", impact: true, x, y, createdAt };
+  }
+  if (result.entity_type === "strong_scorpion") {
+    if (!Number.isSafeInteger(result.reward) || result.reward < 300 || result.reward > 15000 ||
+        result.reward % 300 !== 0) throw new TypeError("invalid_shot_feedback");
+    return { label: "STRONG SCORPION +" + result.reward, tone: "scorpion", impact: true, x, y, createdAt };
   }
   if (["scorpion", "bomb"].includes(result.entity_type)) {
     const hazardLabels = { scorpion: "SCORPION CLEARED", bomb: "BOMB CLEARED" };
