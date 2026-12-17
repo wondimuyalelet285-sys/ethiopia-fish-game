@@ -365,6 +365,23 @@ export function fishVisualScale(fishId) {
   return 0.88 + (seed % 25) / 100;
 }
 
+export function entityVisualScale(kind, fishId) {
+  if (!entityKinds.has(kind) || typeof fishId !== "string" || !fishId) {
+    throw new TypeError("invalid_entity_visual_scale");
+  }
+  const base = fishVisualScale(fishId);
+  const classScale = {
+    fish: 1,
+    golden_fish: 1.12,
+    shark: 1.22,
+    scorpion: 0.96,
+    strong_scorpion: 1.14,
+    bomb: 0.92,
+  }[kind];
+  // Distinct silhouettes are cosmetic only; authoritative hit radii stay unchanged.
+  return base * classScale;
+}
+
 export function hazardMotion(kind, fishId, frame) {
   if (!["shark", "scorpion", "strong_scorpion", "bomb"].includes(kind) ||
       typeof fishId !== "string" || !fishId ||
@@ -781,7 +798,7 @@ export function startStagingFishArcade({
       const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame);
       const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame);
       const appearance = entityAppearance(item.kind);
-      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * fishVisualScale(item.fish_id);
+      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
       const positions = fishRenderPositions(x, y, margin, width, height);
       const angle = fishFacingAngle(item.vx, item.vy);
