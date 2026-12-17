@@ -294,8 +294,8 @@ class PostgresWorldServiceTests(unittest.TestCase):
             )
         return fish_id
 
-    def test_tick_moves_all_fish_and_wraps_at_edges(self):
-        self.add_fish(0.9, 0.1, 0.2, -0.2)
+    def test_tick_moves_fish_continuously_without_wrapping(self):
+        self.add_fish(0.9, 0.1, 0.1, -0.1)
         self.add_fish(0.2, 0.8, -0.1, 0.1)
         result = self.service.tick(1.0)
         self.assertEqual(result["moved_fish"], 2)
@@ -311,9 +311,24 @@ class PostgresWorldServiceTests(unittest.TestCase):
             self.assertEqual(payload["moved_fish"], 2)
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 2)
-        for fish in state["fish"]:
-            self.assertAlmostEqual(fish["x"], 0.1, places=6)
-            self.assertAlmostEqual(fish["y"], 0.9, places=6)
+        positions = sorted((round(fish["x"], 6), round(fish["y"], 6)) for fish in state["fish"])
+        self.assertEqual(positions, [(0.1, 0.9), (1.0, 0.0)])
+
+    def test_fish_that_swim_beyond_the_ocean_are_removed(self):
+        escaped_id = self.add_fish(0.95, 0.5, 0.2, 0.0)
+        survivor_id = self.add_fish(0.4, 0.5, 0.0, 0.0)
+        result = self.service.tick(1.0)
+        self.assertEqual(result["removed_fish"], 1)
+        state = self.service.snapshot()
+        self.assertEqual([fish["fish_id"] for fish in state["fish"]], [str(survivor_id)])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT event_type, payload FROM world_event_outbox WHERE world_id=%s ORDER BY sequence",
+                (self.world,),
+            )
+            events = cur.fetchall()
+        self.assertEqual([event[0] for event in events], ["fish_moved", "fish_removed"])
+        self.assertEqual(events[1][1]["fish_ids"], [str(escaped_id)])
 
     def test_empty_world_tick_advances_sequence(self):
         result = self.service.tick(0.1)
