@@ -56,6 +56,7 @@ import {
   fishVisualScale,
   entityVisualScale,
   fishDepthProfile,
+  fishShadowProfile,
   fishFacingAngle,
   fishSwimSway,
   findAimTarget,
@@ -71,6 +72,16 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("scales soft underwater shadows with fish depth", () => {
+  const far = fishShadowProfile(40, 0.1);
+  const near = fishShadowProfile(40, 0.9);
+  assert.ok(near.radiusX > far.radiusX);
+  assert.ok(near.alpha > far.alpha);
+  assert.ok(near.y > far.y);
+  assert.equal(fishShadowProfile(40, -1).alpha, fishShadowProfile(40, 0).alpha);
+  assert.throws(() => fishShadowProfile(0, 0.5), /invalid_fish_shadow_profile/);
+});
 
 test("gives fish a stable depth scale, opacity, and draw-order key", () => {
   const far = fishDepthProfile("depth-fish-a", 0.1);
