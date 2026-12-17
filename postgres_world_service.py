@@ -33,6 +33,21 @@ ENTITY_PROFILE = (
 )
 
 
+def _wave_positions(size: int, start: float, pattern: str = "line") -> list[float]:
+    """Return bounded spawn lanes for a small coordinated arcade wave."""
+    if type(size) is not int or not 1 <= size <= MAX_SPAWNS_PER_TICK:
+        raise ValueError("invalid_wave_size")
+    if type(start) not in (int, float) or not math.isfinite(start) or not 0.08 <= start <= 0.92:
+        raise ValueError("invalid_wave_start")
+    if pattern not in ("line", "fan"):
+        raise ValueError("invalid_wave_pattern")
+    if pattern == "fan":
+        offsets = [(index - (size - 1) / 2) * 0.07 for index in range(size)]
+    else:
+        offsets = [index * 0.07 for index in range(size)]
+    return [min(0.92, max(0.08, float(start) + offset)) for offset in offsets]
+
+
 def _new_entity(spawn_edge: int | None = None, along_edge: float | None = None) -> dict[str, Any]:
     """Create bounded authoritative entity attributes; never accept client values."""
     roll = secrets.randbelow(100)
@@ -179,8 +194,9 @@ class PostgresWorldService:
                     wave_size = min(MAX_SPAWNS_PER_TICK, remaining)
                     wave_edge = secrets.randbelow(4)
                     wave_start = 0.15 + secrets.randbelow(7000) / 10000
-                    for wave_index in range(wave_size):
-                        wave_position = min(0.92, wave_start + wave_index * 0.07)
+                    wave_pattern = "line" if secrets.randbelow(2) == 0 else "fan"
+                    wave_positions = _wave_positions(wave_size, wave_start, wave_pattern)
+                    for wave_position in wave_positions:
                         entity = _new_entity(wave_edge, wave_position)
                         cur.execute(
                             """
