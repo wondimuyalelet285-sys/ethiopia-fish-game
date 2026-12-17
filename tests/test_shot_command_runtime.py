@@ -226,6 +226,32 @@ class ShotCommandRuntimeTests(unittest.TestCase):
                     max_auth_checks=value,
                 )
 
+    def test_private_balance_and_shot_responses_are_never_cached(self):
+        balance = self.client.get(
+            "/api/balance",
+            headers={
+                "Origin": "https://fish-staging.example.test",
+                "X-Telegram-Init-Data": "signed-telegram-init-data",
+            },
+        )
+        self.assertEqual(balance.status_code, 200)
+        self.assertEqual(balance.headers.get("cache-control"), "no-store, private")
+        self.assertEqual(balance.headers.get("pragma"), "no-cache")
+
+        shot = self.post_shot()
+        self.assertEqual(shot.status_code, 200)
+        self.assertEqual(shot.headers.get("cache-control"), "no-store, private")
+        self.assertEqual(shot.headers.get("pragma"), "no-cache")
+
+    def test_private_api_errors_are_also_never_cached(self):
+        response = self.client.get(
+            "/api/balance",
+            headers={"Origin": "https://fish-staging.example.test"},
+        )
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers.get("cache-control"), "no-store, private")
+        self.assertEqual(response.headers.get("pragma"), "no-cache")
+
     def test_balance_uses_verified_telegram_identity(self):
         response = self.client.get(
             "/api/balance",
