@@ -137,6 +137,8 @@ export function connectFishWorld({
       onStatus({ state: "authenticating" });
     });
 
+    let snapshotReceivedOnSocket = false;
+
     ws.addEventListener("message", (message) => {
       if (stopped || socket !== ws || typeof message.data !== "string") return;
       // Mirror the protocol's 64 KiB server-side limit before parsing JSON.
@@ -188,12 +190,8 @@ export function connectFishWorld({
         return;
       }
       if (event.type === "snapshot") {
-        if (event.sequence < lastSequence) return;
-        currentWorldId = event.world_id;
-        lastSequence = event.sequence;
-        if (handshakeTimer !== null) clearTimeout(handshakeTimer);
-        handshakeTimer = null;
-        retryCount = 0;
+        if (event.sequence < lastSequence ||
+            (snapshotReceivedOnSocket && event.sequence === lastSequence)) return;
         try {
           if (onSnapshot(event) === false) {
             ws.close(1002, "invalid world snapshot");
@@ -203,6 +201,12 @@ export function connectFishWorld({
           ws.close(1002, "invalid world snapshot");
           return;
         }
+        currentWorldId = event.world_id;
+        lastSequence = event.sequence;
+        snapshotReceivedOnSocket = true;
+        if (handshakeTimer !== null) clearTimeout(handshakeTimer);
+        handshakeTimer = null;
+        retryCount = 0;
         onStatus({ state: "connected", worldId: event.world_id, sequence: lastSequence });
         return;
       }
