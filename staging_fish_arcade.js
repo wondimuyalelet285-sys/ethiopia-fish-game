@@ -1145,8 +1145,12 @@ export function entityDespawnMotion(progress) {
     throw new TypeError("invalid_entity_despawn_progress");
   }
   const remaining = 1 - progress;
+  const impactPulse = Math.sin(progress * Math.PI * 4) * Math.exp(-progress * 4);
+  const scale = 0.35 + remaining * 0.9;
   return {
-    scale: 0.35 + remaining * 0.9,
+    scale,
+    scaleX: scale * (1 + impactPulse * 0.18),
+    scaleY: scale * (1 - impactPulse * 0.18),
     alpha: remaining * remaining,
     lift: progress * 22,
     rotation: progress * Math.PI * 0.7,
@@ -2127,7 +2131,7 @@ export function startStagingFishArcade({
           ctx.globalAlpha = pop.alpha;
           ctx.translate(effect.x * width, effect.y * height - pop.lift);
           ctx.rotate(pop.rotation);
-          ctx.scale(pop.scale, pop.scale);
+          ctx.scale(pop.scaleX, pop.scaleY);
           ctx.font = `${popSize}px system-ui`;
           ctx.textAlign = "center";
           ctx.textBaseline = "middle";
