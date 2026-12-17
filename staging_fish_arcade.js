@@ -216,6 +216,20 @@ const entityEmoji = Object.freeze({
   bomb: "💣",
 });
 
+export function cannonMuzzleFlash(now, lastShotAt) {
+  if (!Number.isFinite(now) || now < 0 ||
+      !Number.isFinite(lastShotAt) || lastShotAt < 0) {
+    throw new TypeError("invalid_cannon_muzzle_flash_time");
+  }
+  const elapsed = now - lastShotAt;
+  if (elapsed < 0 || elapsed >= 105) return { alpha: 0, radius: 0 };
+  const progress = elapsed / 105;
+  return {
+    alpha: (1 - progress) * (1 - progress),
+    radius: 7 + Math.sin(progress * Math.PI) * 10,
+  };
+}
+
 export function aimReticleRadius(frame) {
   if (!Number.isFinite(frame) || frame < 0) {
     throw new TypeError("invalid_aim_reticle_frame");
@@ -1034,6 +1048,32 @@ export function startStagingFishArcade({
     ctx.arc(0, 0, 12, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    const muzzle = {
+      x: cannon.x + Math.cos(cannonAngle) * 36,
+      y: cannon.y + Math.sin(cannonAngle) * 36,
+    };
+    const flash = cannonMuzzleFlash(Date.now(), lastShotAt);
+    if (flash.alpha > 0) {
+      ctx.save();
+      ctx.translate(muzzle.x, muzzle.y);
+      ctx.globalAlpha = flash.alpha;
+      ctx.shadowColor = "#fff0a8";
+      ctx.shadowBlur = 22;
+      ctx.fillStyle = "#fff4c7";
+      ctx.beginPath();
+      ctx.arc(0, 0, flash.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffd166";
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(-flash.radius * 1.8, 0);
+      ctx.lineTo(flash.radius * 1.8, 0);
+      ctx.moveTo(0, -flash.radius * 1.8);
+      ctx.lineTo(0, flash.radius * 1.8);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // A light target reticle follows pointer movement and remains readable on touch screens.
     ctx.save();
