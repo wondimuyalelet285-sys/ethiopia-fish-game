@@ -473,6 +473,15 @@ export function fishDartMotion(fishId, radius, frame) {
   };
 }
 
+export function fishDartLean(motion) {
+  if (!motion || ![motion.x, motion.y, motion.intensity].every(Number.isFinite) ||
+      motion.intensity < 0 || motion.intensity > 1) {
+    throw new TypeError("invalid_fish_dart_lean");
+  }
+  // A brief body bank makes a dart read as a turn, not just a position shift.
+  return Math.max(-0.12, Math.min(0.12, motion.x * 0.05));
+}
+
 export function fishHorizontalOffset(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1520,7 +1529,7 @@ export function startStagingFishArcade({
         : fishSchoolHeading(item, schoolPeers);
       const targetAngle = appearance.isHazard
         ? baseAngle
-        : baseAngle + fishSwimSway(item.fish_id, frame);
+        : baseAngle + fishSwimSway(item.fish_id, frame) + fishDartLean(dartMotion);
       const previousAngle = fishRenderedAngles.get(item.fish_id) ?? targetAngle;
       const angle = smoothFishHeading(previousAngle, targetAngle);
       fishRenderedAngles.set(item.fish_id, angle);
