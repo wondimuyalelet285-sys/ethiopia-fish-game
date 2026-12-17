@@ -1092,7 +1092,8 @@ export function startStagingFishArcade({
         if (effect.entityKind && Number.isFinite(effect.entityRadius)) {
           const pop = entityDespawnMotion(progress);
           const emoji = entityAppearance(effect.entityKind).emoji;
-          const popSize = Math.max(22, Math.min(58, effect.entityRadius * Math.min(width, height) * 2.2));
+          const popRadius = Number.isFinite(effect.entityRadius) ? effect.entityRadius : 0.02;
+          const popSize = Math.max(22, Math.min(58, popRadius * Math.min(width, height) * 2.2));
           ctx.save();
           ctx.globalAlpha = pop.alpha;
           ctx.translate(effect.x * width, effect.y * height - pop.lift);
