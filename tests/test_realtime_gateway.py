@@ -195,15 +195,44 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(websocket.receive_json(), {"type": "pong"})
 
 
-    def test_rejects_missing_or_oversized_authoritative_snapshot_population(self):
-        invalid_snapshots = (
+    def test_rejects_missing_oversized_or_malformed_snapshot_entities(self):
+        valid_fish = {
+            "fish_id": "fish-1", "kind": "fish",
+            "x": 0.5, "y": 0.5, "vx": 0.01, "vy": 0,
+            "radius": 0.05, "reward": 5,
+        }
+        invalid_fish = (
+            {**valid_fish, "kind": "unknown"},
+            {**valid_fish, "reward": 0},
+            {**valid_fish, "kind": "golden_fish", "reward": 79},
+            {**valid_fish, "kind": "shark", "reward": 1},
+            {**valid_fish, "x": 1.1},
+            {**valid_fish, "vx": float("nan")},
+            {**valid_fish, "radius": 0},
+            {**valid_fish, "unexpected": "field"},
+            {**valid_fish, "fish_id": ""},
+        )
+        invalid_snapshots = [
             {"world_id": "ethiopia-public-ocean", "sequence": 7},
             {
                 "world_id": "ethiopia-public-ocean",
                 "sequence": 7,
                 "fish": [{} for _ in range(25)],
             },
-        )
+            *(
+                {
+                    "world_id": "ethiopia-public-ocean",
+                    "sequence": 7,
+                    "fish": [entity],
+                }
+                for entity in invalid_fish
+            ),
+            {
+                "world_id": "ethiopia-public-ocean",
+                "sequence": 7,
+                "fish": [valid_fish, dict(valid_fish)],
+            },
+        ]
         for snapshot in invalid_snapshots:
             with self.subTest(snapshot_keys=tuple(snapshot)):
                 with self.make_client(
