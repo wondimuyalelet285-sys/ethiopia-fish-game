@@ -190,6 +190,14 @@ export function connectFishWorld({
         return;
       }
       if (event.type === "snapshot") {
+        // Snapshots have one canonical payload field. Reject unexpected data
+        // instead of letting an ambiguous server frame reach game state.
+        if (Object.keys(event.payload).length !== 1 ||
+            !Object.prototype.hasOwnProperty.call(event.payload, "fish") ||
+            !Array.isArray(event.payload.fish)) {
+          ws.close(1002, "invalid world snapshot");
+          return;
+        }
         if (event.sequence < lastSequence ||
             (snapshotReceivedOnSocket && event.sequence === lastSequence)) return;
         try {
