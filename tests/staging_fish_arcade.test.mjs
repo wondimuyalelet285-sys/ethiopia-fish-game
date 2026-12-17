@@ -484,7 +484,7 @@ test("builds shared hit feedback from the authoritative fish position", () => {
   assert.deepEqual(createWorldShotFeedback(event, fish, 123), {
     label: "GOLDEN +80", tone: "gold", impact: true,
     x: 0.42, y: 0.63, createdAt: 123,
-    entityKind: "golden_fish", entityRadius: 0.035,
+    entityKind: "golden_fish", entityRadius: 0.035, rewardAmount: 80,
   });
   assert.equal(createWorldShotFeedback({
     type: "shot_resolved",
@@ -511,7 +511,7 @@ test("processes a shared hit before removing its fish from the local world", () 
   assert.deepEqual(feedback, {
     label: "+5", tone: "reward", impact: true,
     x: 0.31, y: 0.72, createdAt: 456,
-    entityKind: "fish", entityRadius: 0.025,
+    entityKind: "fish", entityRadius: 0.025, rewardAmount: 5,
   });
   assert.equal(fish.has("fish-2"), false, "the authoritative hit removes the fish");
   assert.equal(createWorldShotFeedback(event, fish, 457), null,
