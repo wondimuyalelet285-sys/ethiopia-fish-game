@@ -241,6 +241,18 @@ export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
 
+export function sharkFinSway(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_shark_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  return Math.sin(frame * 0.085 + (seed % 628) / 100) * 0.12;
+}
+
 export function entityAppearance(kind) {
   if (!entityKinds.has(kind)) throw new TypeError("invalid_entity_type");
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "strong_scorpion" || kind === "bomb" };
@@ -1186,10 +1198,75 @@ export function startStagingFishArcade({
             ctx.stroke();
             ctx.globalAlpha = 1;
           }
-          ctx.font = `${fontSize}px system-ui`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(appearance.emoji, 0, 0);
+          if (item.kind === "shark") {
+            // Streamlined shark silhouette with a moving tail and dorsal fin.
+            const finSway = sharkFinSway(item.fish_id, frame);
+            const length = fontSize * 0.9;
+            const height = fontSize * 0.34;
+            const sharkGradient = ctx.createLinearGradient(0, -height, 0, height);
+            sharkGradient.addColorStop(0, "#b9e8ee");
+            sharkGradient.addColorStop(0.48, "#6daab8");
+            sharkGradient.addColorStop(1, "#315c75");
+            ctx.fillStyle = sharkGradient;
+            ctx.strokeStyle = "#c5f5fa";
+            ctx.lineWidth = Math.max(1.5, fontSize * 0.035);
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.42, 0);
+            ctx.quadraticCurveTo(-length * 0.08, -height * 1.02, length * 0.43, -height * 0.1);
+            ctx.quadraticCurveTo(length * 0.52, 0, length * 0.43, height * 0.1);
+            ctx.quadraticCurveTo(-length * 0.08, height * 0.72, -length * 0.42, 0);
+            ctx.closePath();
+            ctx.fill();
+            ctx.stroke();
+            ctx.fillStyle = "#5d93a5";
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.22, -height * 0.5);
+            ctx.lineTo(-length * 0.02, -height * (1.75 + finSway * 2));
+            ctx.lineTo(length * 0.14, -height * 0.48);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.34, 0);
+            ctx.lineTo(-length * (0.72 + finSway), -height * 0.76);
+            ctx.lineTo(-length * 0.62, 0);
+            ctx.lineTo(-length * (0.72 - finSway), height * 0.76);
+            ctx.closePath();
+            ctx.fill();
+            ctx.beginPath();
+            ctx.moveTo(-length * 0.02, height * 0.35);
+            ctx.lineTo(length * 0.13, height * 1.02);
+            ctx.lineTo(length * 0.28, height * 0.2);
+            ctx.closePath();
+            ctx.fill();
+            ctx.strokeStyle = "rgba(20,54,75,.8)";
+            ctx.lineWidth = Math.max(1, fontSize * 0.025);
+            for (let gill = 0; gill < 3; gill += 1) {
+              ctx.beginPath();
+              ctx.moveTo(length * (0.08 - gill * 0.065), -height * 0.2);
+              ctx.lineTo(length * (0.08 - gill * 0.065), height * 0.28);
+              ctx.stroke();
+            }
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(length * 0.31, -height * 0.18, Math.max(2, fontSize * 0.055), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#09283c";
+            ctx.beginPath();
+            ctx.arc(length * 0.33, -height * 0.18, Math.max(1, fontSize * 0.027), 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#f4fbff";
+            ctx.lineWidth = Math.max(1, fontSize * 0.018);
+            ctx.beginPath();
+            ctx.moveTo(length * 0.37, height * 0.14);
+            ctx.lineTo(length * 0.25, height * 0.2);
+            ctx.lineTo(length * 0.36, height * 0.25);
+            ctx.stroke();
+          } else {
+            ctx.font = `${fontSize}px system-ui`;
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText(appearance.emoji, 0, 0);
+          }
         } else {
           // Draw fish as animated arcade sprites instead of static emoji.
           const bodyProfile = fishBodyProfile(item.fish_id, item.kind);
