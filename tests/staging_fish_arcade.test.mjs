@@ -78,6 +78,7 @@ import {
   ambientBubblePosition,
   ambientPlanktonPosition,
   waterCausticPatch,
+  reefAnemoneMotion,
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
@@ -1451,6 +1452,17 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("animates colorful reef anemones with gentle deterministic sway", () => {
+  const first = reefAnemoneMotion(2, 40);
+  assert.deepEqual(first, reefAnemoneMotion(2, 40));
+  assert.ok(first.height >= 18 && first.height <= 28);
+  assert.ok(first.pulse >= 0.44 && first.pulse <= 1);
+  assert.ok(Math.abs(first.sway) <= 5.5);
+  assert.notDeepEqual(first, reefAnemoneMotion(2, 80));
+  assert.throws(() => reefAnemoneMotion(6, 0), /invalid_reef_anemone_motion/);
+  assert.throws(() => reefAnemoneMotion(0, -1), /invalid_reef_anemone_motion/);
+});
 
 test("adds deterministic drifting plankton specks through the water", () => {
   const first = ambientPlanktonPosition(7, 120, 800, 500);
