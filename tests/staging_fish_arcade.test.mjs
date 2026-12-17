@@ -25,6 +25,7 @@ import {
   cannonMuzzleFlash,
   impactShakeOffset,
   impactParticlePosition,
+  rewardCoinPosition,
   impactBurstMotion,
   impactColorForEntity,
   bombExplosionMotion,
@@ -1448,6 +1449,22 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("scatters eight animated coin tokens for confirmed rewards", () => {
+  const effect = { x: 0.5, y: 0.4, createdAt: 1234 };
+  const start = rewardCoinPosition(effect, 0, 0);
+  const middle = rewardCoinPosition(effect, 0, 0.5);
+  const end = rewardCoinPosition(effect, 0, 1);
+  assert.ok(middle.y < start.y);
+  assert.ok(middle.alpha > end.alpha);
+  assert.equal(end.alpha, 0);
+  assert.notDeepEqual(
+    rewardCoinPosition(effect, 0, 0.5),
+    rewardCoinPosition(effect, 4, 0.5),
+  );
+  assert.throws(() => rewardCoinPosition(effect, 8, 0.5), /invalid_reward_coin_particle/);
+  assert.throws(() => rewardCoinPosition(effect, 0, 1.1), /invalid_reward_coin_particle/);
+});
 
 test("animates a soft pulsing glow around travelling projectiles", () => {
   const start = projectileGlowMotion(0);
