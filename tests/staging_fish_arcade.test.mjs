@@ -29,6 +29,7 @@ import {
   projectileTravelDuration,
   fishVisualOffset,
   fishHorizontalOffset,
+  fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
   fishFinFlutter,
@@ -816,6 +817,16 @@ test("animates gentle, staggered gill breathing for each fish", () => {
   assert.notDeepEqual(values, other);
   assert.throws(() => fishGillPulse("", 0), /invalid_fish_animation/);
   assert.throws(() => fishGillPulse("fish-a", -1), /invalid_fish_animation/);
+});
+
+test("adds a subtle deterministic scale shimmer that varies by fish and frame", () => {
+  const first = fishScaleShimmer("fish-a", 20);
+  assert.equal(first, fishScaleShimmer("fish-a", 20));
+  assert.notEqual(first, fishScaleShimmer("fish-a", 80));
+  assert.notEqual(first, fishScaleShimmer("fish-b", 20));
+  assert.ok(first >= 0.18 && first <= 0.56);
+  assert.throws(() => fishScaleShimmer("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishScaleShimmer("fish-a", -1), /invalid_fish_animation/);
 });
 
 test("gives each fish a stable, staggered natural blink", () => {
