@@ -63,6 +63,16 @@ import {
 } from "../staging_fish_arcade.js";
 
 
+test("fish body profiles provide distinct deterministic arcade silhouettes", () => {
+  const ids = ["species-0", "species-1", "species-2", "species-3", "species-4"];
+  const profiles = ids.map(id => fishBodyProfile(id));
+  assert.ok(profiles.every(profile =>
+    ["oval", "slender", "deep", "diamond", "round"].includes(profile.bodyShape)));
+  assert.equal(new Set(profiles.map(profile => profile.bodyShape)).size, 5);
+  assert.deepEqual(fishBodyProfile("species-0"), fishBodyProfile("species-0"));
+  assert.equal(fishBodyProfile("species-0", "golden_fish").bodyShape, profiles[0].bodyShape);
+});
+
 test("plays optional arcade shot and hit sounds only while enabled", () => {
   const played = [];
   const sound = createArcadeSoundController({ playTone: (kind) => played.push(kind) });
