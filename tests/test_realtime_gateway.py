@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
-from realtime_gateway import GatewayRejected, install_world_websocket, parse_auth_message
+from realtime_gateway import GatewayRejected, _valid_broker_event, install_world_websocket, parse_auth_message
 from realtime_protocol import encode_world_event
 
 
@@ -26,7 +26,7 @@ class _ForeignWorldBroker:
     async def listen(self, world_id, *, ready=None):
         if ready is not None:
             ready.set()
-        yield encode_world_event("another-world", 8, "fish_moved", {"moved_fish": 1})
+        yield encode_world_event("another-world", 8, "fish_moved", {"dt": 0.1, "moved_fish": 1})
         await __import__("asyncio").Event().wait()
 
 
@@ -37,7 +37,7 @@ class _StaleThenFreshBroker:
         # The snapshot already includes sequence 7. A delayed duplicate must
         # be ignored while the next authoritative event is delivered.
         yield encode_world_event(world_id, 7, "fish_moved", {"moved_fish": 1})
-        yield encode_world_event(world_id, 8, "fish_moved", {"moved_fish": 2})
+        yield encode_world_event(world_id, 8, "fish_moved", {"dt": 0.1, "moved_fish": 2})
         await __import__("asyncio").Event().wait()
 
 
@@ -97,6 +97,58 @@ class RealtimeGatewayAuthTests(unittest.TestCase):
         ):
             with self.subTest(size=len(raw)), self.assertRaises(GatewayRejected):
                 parse_auth_message(raw)
+
+
+class RealtimeBrokerEventValidationTests(unittest.TestCase):
+    def event(self, event_type, payload):
+        return {"type": event_type, "payload": payload}
+
+    def test_accepts_valid_world_events_including_spawn_entity_type_shape(self):
+        entity = {
+            "fish_id": "spawn-1", "entity_type": "golden_fish",
+            "x": 0.5, "y": 0.5, "vx": 0.02, "vy": -0.01,
+            "radius": 0.045, "reward": 80,
+        }
+        cases = (
+            ("fish_moved", {"dt": 0.1, "moved_fish": 24}),
+            ("fish_removed", {"fish_ids": ["fish-1", "fish-2"]}),
+            ("fish_spawned", {"entities": [entity]}),
+            ("shot_resolved", {
+                "hit": True, "amount": 5, "reward": 80,
+                "entity_type": "golden_fish", "fish_id": "fish-1",
+            }),
+            ("shot_resolved", {
+                "hit": False, "amount": 1, "reward": 0,
+                "entity_type": None, "fish_id": None,
+            }),
+        )
+        for event_type, payload in cases:
+            with self.subTest(event_type=event_type):
+                self.assertTrue(_valid_broker_event(self.event(event_type, payload)))
+
+    def test_rejects_malformed_or_impossible_broker_payloads(self):
+        cases = (
+            ("fish_moved", {"dt": 0, "moved_fish": 1}),
+            ("fish_moved", {"dt": 0.1, "moved_fish": 25}),
+            ("fish_removed", {"fish_ids": ["same", "same"]}),
+            ("fish_spawned", {"entities": [{
+                "fish_id": "bad", "entity_type": "unknown",
+                "x": 0.5, "y": 0.5, "vx": 0, "vy": 0,
+                "radius": 0.04, "reward": 0,
+            }]}),
+            ("shot_resolved", {
+                "hit": False, "amount": 1, "reward": 1,
+                "entity_type": None, "fish_id": None,
+            }),
+            ("shot_resolved", {
+                "hit": True, "amount": 51, "reward": 5,
+                "entity_type": "fish", "fish_id": "fish-1",
+            }),
+        )
+        for event_type, payload in cases:
+            with self.subTest(event_type=event_type, payload=payload):
+                self.assertFalse(_valid_broker_event(self.event(event_type, payload)))
+
 
 
 class RealtimeGatewayRouteTests(unittest.TestCase):
