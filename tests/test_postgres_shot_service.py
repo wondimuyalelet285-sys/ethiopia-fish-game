@@ -433,6 +433,39 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertNotIn("player_id", payload)
 
 
+    def test_concurrent_players_can_consume_two_overlapping_fish_without_double_claims(self):
+        first_fish = self.add_fish(reward=10, x=0.5, y=0.5, radius=0.08)
+        second_fish = self.add_fish(reward=15, x=0.5, y=0.5, radius=0.08)
+
+        def fire(player):
+            return self.service.fire(player, str(uuid.uuid4()), 0.5, 0.5, 1)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(fire, self.players))
+
+        self.assertTrue(all(result["ok"] and result["hit"] for result in results))
+        self.assertEqual(sorted(result["reward"] for result in results), [10, 15])
+        self.assertEqual(len({result["fish_id"] for result in results}), 2)
+        self.assertEqual(sorted(result["sequence"] for result in results), [1, 2])
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id = ANY(%s)",
+                (self.world, [first_fish, second_fish]),
+            )
+            self.assertEqual(cur.fetchone()[0], 0)
+            cur.execute(
+                """SELECT sequence, payload->>'fish_id'
+                   FROM world_event_outbox
+                   WHERE world_id=%s AND event_type='shot_resolved'
+                   ORDER BY sequence""",
+                (self.world,),
+            )
+            events = cur.fetchall()
+            self.assertEqual([row[0] for row in events], [1, 2])
+            self.assertEqual({row[1] for row in events}, {str(first_fish), str(second_fish)})
+
+
 class PostgresShotValidationTests(unittest.TestCase):
     def test_account_provisioning_rejects_invalid_identity_and_grant_before_database_access(self):
         def unexpected_database_access():
@@ -482,37 +515,6 @@ class PostgresShotValidationTests(unittest.TestCase):
                     self.service.fire(123, str(uuid.uuid4()), x, y, 1)
 
 
-    def test_concurrent_players_can_consume_two_overlapping_fish_without_double_claims(self):
-        first_fish = self.add_fish(reward=10, x=0.5, y=0.5, radius=0.08)
-        second_fish = self.add_fish(reward=15, x=0.5, y=0.5, radius=0.08)
-
-        def fire(player):
-            return self.service.fire(player, str(uuid.uuid4()), 0.5, 0.5, 1)
-
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(fire, self.players))
-
-        self.assertTrue(all(result["ok"] and result["hit"] for result in results))
-        self.assertEqual(sorted(result["reward"] for result in results), [10, 15])
-        self.assertEqual(len({result["fish_id"] for result in results}), 2)
-        self.assertEqual(sorted(result["sequence"] for result in results), [1, 2])
-
-        with self.connect() as conn, conn.cursor() as cur:
-            cur.execute(
-                "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id = ANY(%s)",
-                (self.world, [first_fish, second_fish]),
-            )
-            self.assertEqual(cur.fetchone()[0], 0)
-            cur.execute(
-                """SELECT sequence, payload->>'fish_id'
-                   FROM world_event_outbox
-                   WHERE world_id=%s AND event_type='shot_resolved'
-                   ORDER BY sequence""",
-                (self.world,),
-            )
-            events = cur.fetchall()
-            self.assertEqual([row[0] for row in events], [1, 2])
-            self.assertEqual({row[1] for row in events}, {str(first_fish), str(second_fish)})
 
 
 if __name__ == "__main__":
