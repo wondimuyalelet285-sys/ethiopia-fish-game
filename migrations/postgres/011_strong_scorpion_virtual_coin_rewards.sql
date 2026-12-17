@@ -4,6 +4,13 @@
 BEGIN;
 
 ALTER TABLE world_fish
+    DROP CONSTRAINT IF EXISTS world_fish_entity_type_check;
+
+ALTER TABLE world_fish
+    ADD CONSTRAINT world_fish_entity_type_check
+    CHECK (entity_type IN ('fish', 'golden_fish', 'shark', 'scorpion', 'strong_scorpion', 'bomb'));
+
+ALTER TABLE world_fish
     DROP CONSTRAINT IF EXISTS world_fish_reward_profile_check;
 
 ALTER TABLE world_fish
