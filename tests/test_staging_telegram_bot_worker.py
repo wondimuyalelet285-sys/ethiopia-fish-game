@@ -1,9 +1,11 @@
+import asyncio
 import tempfile
 import unittest
 from pathlib import Path
 
 from scripts.build_staging_frontend import build_frontend_package
 
+from staging_telegram_entry import create_staging_telegram_router
 from staging_telegram_bot_worker import (
     create_staging_dispatcher,
     load_staging_bot_config,
@@ -79,7 +81,22 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
             bot_env = valid_env()
             bot_env["STAGING_PUBLIC_ORIGIN"] = frontend_origin
             bot_env["STAGING_WEBAPP_URL"] = frontend_origin + "/"
-            self.assertEqual(load_staging_bot_config(bot_env)[1], frontend_origin + "/")
+            webapp_url = load_staging_bot_config(bot_env)[1]
+            self.assertEqual(webapp_url, frontend_origin + "/")
+
+            router = create_staging_telegram_router(webapp_url)
+            handler = router.message.handlers[0].callback
+            sent = {}
+
+            async def answer(message_text, reply_markup=None):
+                sent["text"] = message_text
+                sent["reply_markup"] = reply_markup
+
+            asyncio.run(handler(type("FakeMessage", (), {"answer": answer})()))
+            button = sent["reply_markup"].inline_keyboard[0][0]
+            self.assertEqual(button.web_app.url, frontend_origin)
+            self.assertIn("500 virtual coins", sent["text"])
+            self.assertIn("no cash value", sent["text"])
 
 if __name__ == "__main__":
     unittest.main()
