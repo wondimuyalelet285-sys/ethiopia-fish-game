@@ -24,7 +24,7 @@ SPAWN_INTERVAL_SECONDS = 2
 ENTITY_PROFILE = (
     ("fish", 70, 1, 1000, 0.035),
     ("golden_fish", 10, 80, 80, 0.045),
-    ("shark", 8, 0, 0, 0.060),
+    ("shark", 8, 30, 400, 0.060),
     ("scorpion", 6, 0, 0, 0.040),
     ("bomb", 6, 0, 0, 0.035),
 )
