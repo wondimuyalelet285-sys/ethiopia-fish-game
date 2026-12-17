@@ -37,6 +37,7 @@ import {
   fishMouthOpenness,
   fishBodyBob,
   fishBodyFlex,
+  fishColorPalette,
   fishVisualScale,
   entityVisualScale,
   fishFacingAngle,
@@ -664,6 +665,16 @@ test("animates independent bounded pectoral fin flutter per fish", () => {
   assert.ok(Math.abs(first) <= 40 * 0.075);
   assert.throws(() => fishFinFlutter("", 1, 40), /invalid_fish_animation/);
   assert.throws(() => fishFinFlutter("fish-123", 1, 0), /invalid_fish_animation/);
+});
+
+test("assigns stable distinct color palettes to fish without changing golden fish identity", () => {
+  const first = fishColorPalette("fish-a");
+  assert.deepEqual(first, fishColorPalette("fish-a"));
+  assert.notDeepEqual(first, fishColorPalette("fish-b"));
+  assert.equal(fishColorPalette("gold", "golden_fish").mid, "#ffc83d");
+  assert.ok(first.light.startsWith("#"));
+  assert.throws(() => fishColorPalette(""), /invalid_fish_palette/);
+  assert.throws(() => fishColorPalette("fish-a", "shark"), /invalid_fish_palette/);
 });
 
 test("assigns stable bounded cosmetic size variation to each fish", () => {
