@@ -439,6 +439,27 @@ export function fishGillPulse(fishId, frame) {
   return 0.78 + (Math.sin(frame * 0.11 + phase) + 1) * 0.11;
 }
 
+export function fishBreathBubble(fishId, frame, fontSize) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(fontSize) || fontSize <= 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const cycle = (frame * 0.018 + (seed % 100) / 100) % 1;
+  const visible = cycle < 0.62;
+  return {
+    visible,
+    x: fontSize * (0.48 + cycle * 0.28),
+    y: -fontSize * (0.12 + cycle * 0.72),
+    radius: Math.max(1.1, fontSize * (0.018 + cycle * 0.018)),
+    alpha: visible ? (1 - cycle / 0.62) * 0.58 : 0,
+  };
+}
+
 export function fishMouthOpenness(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1530,6 +1551,18 @@ export function startStagingFishArcade({
           ctx.ellipse(bodyLength * 0.445, bodyHeight * 0.16, bodyLength * 0.045,
             bodyHeight * (0.035 + mouthOpen * 0.12), 0, 0, Math.PI * 2);
           ctx.fill();
+          // Small bubbles escape near the mouth on a staggered breathing cycle.
+          const breathBubble = fishBreathBubble(item.fish_id, frame, fontSize);
+          if (breathBubble.visible) {
+            ctx.save();
+            ctx.globalAlpha = breathBubble.alpha;
+            ctx.strokeStyle = "#c9f5ff";
+            ctx.lineWidth = Math.max(0.8, fontSize * 0.012);
+            ctx.beginPath();
+            ctx.arc(breathBubble.x, breathBubble.y, breathBubble.radius, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
           const shimmer = fishScaleShimmer(item.fish_id, frame);
           ctx.globalAlpha = shimmer;
           ctx.fillStyle = "#ffffff";
