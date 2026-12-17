@@ -558,20 +558,23 @@ export function fishMouthOpenness(fishId, frame) {
   return 0.12 + (Math.sin(frame * 0.085 + phase) + 1) * 0.19;
 }
 
-export function fishFinFlutter(fishId, frame, fontSize) {
+export function fishFinFlutter(fishId, frame, fontSize, radius = 0.05) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
-      !Number.isFinite(fontSize) || fontSize <= 0) {
+      !Number.isFinite(fontSize) || fontSize <= 0 ||
+      !Number.isFinite(radius) || radius <= 0 || radius > 0.2) {
     throw new TypeError("invalid_fish_animation");
   }
   let seed = 0;
   for (let i = 0; i < fishId.length; i += 1) {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
-  // A small independent fin beat adds life without affecting movement or hitboxes.
-  const frequency = 0.19 + (seed % 7) * 0.012;
+  // Small fish use quick fin strokes; large fish use slower, broader strokes.
+  const sizeFrequency = radius < 0.035 ? 1.3 : radius >= 0.075 ? 0.74 : 1;
+  const sizeAmplitude = radius < 0.035 ? 0.82 : radius >= 0.075 ? 1.12 : 1;
+  const frequency = (0.19 + (seed % 7) * 0.012) * sizeFrequency;
   const phase = ((seed >>> 3) % 628) / 100;
-  return Math.sin(frame * frequency + phase) * fontSize * 0.075;
+  return Math.sin(frame * frequency + phase) * fontSize * 0.075 * sizeAmplitude;
 }
 
 export function fishMarkingStyle(fishId) {
@@ -1690,7 +1693,7 @@ export function startStagingFishArcade({
           ctx.closePath();
           ctx.fill();
           // A pectoral fin flutters independently from the tail.
-          const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize);
+          const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize, item.radius);
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(bodyLength * 0.02, bodyHeight * 0.12);
