@@ -368,6 +368,29 @@ export function fishSchoolMotion(fish, peers, frame) {
   };
 }
 
+export function fishSchoolHeading(fish, peers) {
+  if (!fish || typeof fish !== "object" || typeof fish.fish_id !== "string" ||
+      !fish.fish_id || typeof fish.kind !== "string" ||
+      ![fish.x, fish.y, fish.vx, fish.vy].every(Number.isFinite) ||
+      !Array.isArray(peers)) {
+    throw new TypeError("invalid_fish_school_heading");
+  }
+  const base = fishFacingAngle(fish.vx, fish.vy);
+  const nearby = peers.filter((peer) =>
+    peer && peer.fish_id !== fish.fish_id && peer.kind === fish.kind &&
+    [peer.x, peer.y, peer.vx, peer.vy].every(Number.isFinite) &&
+    Math.hypot(peer.x - fish.x, peer.y - fish.y) <= 0.18);
+  if (!nearby.length) return base;
+  // Average velocity vectors, avoiding angle-wrap errors near +/- PI.
+  const vx = fish.vx + nearby.reduce((sum, peer) => sum + peer.vx, 0) / nearby.length;
+  const vy = fish.vy + nearby.reduce((sum, peer) => sum + peer.vy, 0) / nearby.length;
+  if (vx === 0 && vy === 0) return base;
+  const schoolAngle = Math.atan2(vy, vx);
+  const delta = Math.atan2(Math.sin(schoolAngle - base), Math.cos(schoolAngle - base));
+  // Keep the authoritative heading dominant; this is a gentle visual alignment only.
+  return base + Math.max(-0.22, Math.min(0.22, delta * 0.22));
+}
+
 export function fishCurrentDrift(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1383,7 +1406,9 @@ export function startStagingFishArcade({
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
       const positions = fishRenderPositions(x, y, margin, width, height);
-      const baseAngle = fishFacingAngle(item.vx, item.vy);
+      const baseAngle = appearance.isHazard
+        ? fishFacingAngle(item.vx, item.vy)
+        : fishSchoolHeading(item, schoolPeers);
       const angle = appearance.isHazard
         ? baseAngle
         : baseAngle + fishSwimSway(item.fish_id, frame);
