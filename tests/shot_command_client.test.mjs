@@ -198,6 +198,37 @@ test("surfaces an uninitialized player account as a stable API error", async () 
   );
 });
 
+test("retries a rejected Telegram initData provider with fresh authentication", async () => {
+  let authCalls = 0;
+  let fetchCalls = 0;
+  let commandCalls = 0;
+  let receivedAuth;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => {
+      authCalls += 1;
+      if (authCalls === 1) throw new Error("Telegram bridge temporarily unavailable");
+      return "fresh-after-auth-rejection";
+    },
+    createCommandId: () => { commandCalls += 1; return "stable-auth-rejection-command"; },
+    fetchImpl: async (_url, options) => {
+      fetchCalls += 1;
+      receivedAuth = options.headers["X-Telegram-Init-Data"];
+      return response(200, {
+        ok: true, hit: false, amount: 1, reward: 0, entity_type: null,
+        coins: 500, world_id: "test-world", sequence: 1, fish_id: null,
+      });
+    },
+  });
+
+  const result = await client.fire({ x: 0.5, y: 0.5, amount: 1 });
+  assert.equal(result.coins, 500);
+  assert.equal(authCalls, 2);
+  assert.equal(fetchCalls, 1);
+  assert.equal(commandCalls, 1);
+  assert.equal(receivedAuth, "fresh-after-auth-rejection");
+});
+
 test("requires Telegram initData before sending a shot", async () => {
   let calls = 0;
   const client = createShotCommandClient({
