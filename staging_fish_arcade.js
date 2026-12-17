@@ -609,12 +609,26 @@ export function createWorldShotFeedback(event, fishMap, createdAt) {
   if (payload.hit !== true) return null;
   const fish = fishMap.get(payload.fish_id);
   if (!fish || !Number.isFinite(fish.x) || !Number.isFinite(fish.y)) return null;
-  return createShotFeedbackEffect({
+  const effect = createShotFeedbackEffect({
     ok: true,
     hit: true,
     entity_type: payload.entity_type,
     reward: payload.reward,
   }, fish.x, fish.y, createdAt);
+  return { ...effect, entityKind: fish.kind, entityRadius: fish.radius };
+}
+
+export function entityDespawnMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_entity_despawn_progress");
+  }
+  const remaining = 1 - progress;
+  return {
+    scale: 0.35 + remaining * 0.9,
+    alpha: remaining * remaining,
+    lift: progress * 22,
+    rotation: progress * Math.PI * 0.7,
+  };
 }
 
 export function impactParticlePosition(effect, particleIndex, progress) {
@@ -1074,6 +1088,22 @@ export function startStagingFishArcade({
         ctx.beginPath();
         ctx.arc(effect.x * width, effect.y * height, 8 + progress * 42, 0, Math.PI * 2);
         ctx.stroke();
+        // The hit entity briefly shrinks, rises and spins away before fading.
+        if (effect.entityKind && Number.isFinite(effect.entityRadius)) {
+          const pop = entityDespawnMotion(progress);
+          const emoji = entityAppearance(effect.entityKind).emoji;
+          const popSize = Math.max(22, Math.min(58, effect.entityRadius * Math.min(width, height) * 2.2));
+          ctx.save();
+          ctx.globalAlpha = pop.alpha;
+          ctx.translate(effect.x * width, effect.y * height - pop.lift);
+          ctx.rotate(pop.rotation);
+          ctx.scale(pop.scale, pop.scale);
+          ctx.font = `${popSize}px system-ui`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText(emoji, 0, 0);
+          ctx.restore();
+        }
         // Twelve short sparks radiate from the confirmed hit location.
         ctx.fillStyle = impactColor;
         for (let particle = 0; particle < 12; particle += 1) {
