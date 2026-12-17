@@ -1,6 +1,60 @@
 import { connectFishWorld } from "./realtime_client.js";
 import { createShotCommandClient } from "./shot_command_client.js";
 
+export function createArcadeSoundController({ playTone, enabled = true } = {}) {
+  if (typeof playTone !== "function" || typeof enabled !== "boolean") {
+    throw new TypeError("invalid_arcade_sound_controller");
+  }
+  let soundEnabled = enabled;
+  let closed = false;
+  const play = (kind) => {
+    if (!closed && soundEnabled) {
+      try { playTone(kind); } catch { /* Sound must never interrupt gameplay. */ }
+    }
+  };
+  return {
+    isEnabled: () => soundEnabled && !closed,
+    setEnabled(value) {
+      if (typeof value !== "boolean") throw new TypeError("invalid_arcade_sound_state");
+      soundEnabled = value;
+      return soundEnabled;
+    },
+    playShot() { play("shot"); },
+    playHit() { play("hit"); },
+    close() { closed = true; },
+  };
+}
+
+function createBrowserArcadeTone() {
+  let audioContext = null;
+  return (kind) => {
+    const AudioContextClass = globalThis.AudioContext || globalThis.webkitAudioContext;
+    if (!AudioContextClass) return;
+    try {
+      audioContext ||= new AudioContextClass();
+      if (audioContext.state === "suspended") {
+        audioContext.resume().catch(() => {});
+      }
+      const now = audioContext.currentTime;
+      const oscillator = audioContext.createOscillator();
+      const gain = audioContext.createGain();
+      const shot = kind === "shot";
+      oscillator.type = shot ? "square" : "triangle";
+      oscillator.frequency.setValueAtTime(shot ? 520 : 760, now);
+      oscillator.frequency.exponentialRampToValueAtTime(shot ? 180 : 1120, now + (shot ? 0.085 : 0.16));
+      gain.gain.setValueAtTime(0.0001, now);
+      gain.gain.exponentialRampToValueAtTime(shot ? 0.055 : 0.075, now + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + (shot ? 0.095 : 0.19));
+      oscillator.connect(gain);
+      gain.connect(audioContext.destination);
+      oscillator.start(now);
+      oscillator.stop(now + (shot ? 0.1 : 0.2));
+    } catch {
+      // Audio is optional; a browser audio restriction must not block a shot.
+    }
+  };
+}
+
 export function normalizeFishList(value) {
   if (!Array.isArray(value) || value.length > 24) {
     throw new TypeError("invalid_world_fish");
@@ -628,6 +682,20 @@ export function startStagingFishArcade({
   let aim = { x: 0.5, y: 0.5 };
   const projectiles = [];
   const feedbackEffects = [];
+  const soundButton = root.querySelector("#sound-toggle");
+  const soundController = createArcadeSoundController({ playTone: createBrowserArcadeTone() });
+  const updateSoundButton = () => {
+    if (!soundButton) return;
+    const enabled = soundController.isEnabled();
+    soundButton.textContent = enabled ? "🔊 Sound on" : "🔇 Sound off";
+    soundButton.setAttribute("aria-pressed", String(enabled));
+  };
+  const toggleSound = () => {
+    soundController.setEnabled(!soundController.isEnabled());
+    updateSoundButton();
+  };
+  soundButton?.addEventListener("click", toggleSound);
+  updateSoundButton();
 
   const resize = () => {
     const rect = canvas.getBoundingClientRect();
@@ -1137,6 +1205,7 @@ export function startStagingFishArcade({
           feedbackEffects.push(shotFeedback);
           if (feedbackEffects.length > 20) feedbackEffects.shift();
           lastImpactAt = Date.now();
+          soundController.playHit();
         }
         if (event.type === "fish_moved") lastWorldMoveAt = Date.now();
         return true;
@@ -1197,6 +1266,7 @@ export function startStagingFishArcade({
     const now = Date.now();
     if (now - lastShotAt < 180) return;
     lastShotAt = now;
+    soundController.playShot();
     const x = aim.x;
     const y = aim.y;
     projectiles.push({ x, y, createdAt: now });
@@ -1260,6 +1330,8 @@ export function startStagingFishArcade({
       canvas.removeEventListener("pointermove", updateAim);
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
+      soundButton?.removeEventListener("click", toggleSound);
+      soundController.close();
       amountInput.removeEventListener("input", updateAmount);
     },
   };
