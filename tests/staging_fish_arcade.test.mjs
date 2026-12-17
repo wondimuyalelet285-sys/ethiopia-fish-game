@@ -124,6 +124,24 @@ test("fish breathing bubbles animate deterministically and fade naturally", () =
   assert.throws(() => fishBreathBubble("fish-bubble-a", 1, 0), /invalid_fish_animation/);
 });
 
+test("small, medium, and large fish have distinct swimming rhythms", () => {
+  const small = fishSpeciesSwimMotion("swim-1", "fish", 0.025, 20);
+  const medium = fishSpeciesSwimMotion("swim-1", "fish", 0.05, 20);
+  const large = fishSpeciesSwimMotion("swim-1", "fish", 0.09, 20);
+  assert.equal(small.size, "small");
+  assert.equal(medium.size, "medium");
+  assert.equal(large.size, "large");
+  assert.ok(Math.abs(small.x) <= 2.8);
+  assert.ok(Math.abs(medium.x) <= 2);
+  assert.ok(Math.abs(large.x) <= 1.35);
+  assert.deepEqual(
+    fishSpeciesSwimMotion("swim-1", "fish", 0.025, 20),
+    fishSpeciesSwimMotion("swim-1", "fish", 0.025, 20),
+  );
+  assert.throws(() => fishSpeciesSwimMotion("", "fish", 0.05, 1), /invalid_fish_species_motion/);
+  assert.throws(() => fishSpeciesSwimMotion("x", "shark", 0.05, 1), /invalid_fish_species_motion/);
+});
+
 test("fish body profiles provide distinct deterministic arcade silhouettes", () => {
   const ids = ["species-0", "species-1", "species-2", "species-3", "species-4"];
   const profiles = ids.map(id => fishBodyProfile(id));
