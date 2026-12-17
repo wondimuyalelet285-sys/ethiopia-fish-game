@@ -96,6 +96,27 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         self.assertEqual(entity["reward"], 0)
         self.assertEqual(entity["radius"], 0.055)
 
+    def test_entity_classes_have_distinct_bounded_movement_speeds(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        profiles = (
+            (0, "fish", 0.060),
+            (77, "shark", 0.080),
+            (91, "strong_scorpion", 0.070),
+            (94, "bomb", 0.0355),
+        )
+        for profile_roll, expected_kind, expected_speed in profiles:
+            with self.subTest(kind=expected_kind), patch(
+                "postgres_world_service.secrets.randbelow",
+                side_effect=[profile_roll, 0, 35, 40, 4200, 0],
+            ):
+                entity = _new_entity()
+            self.assertEqual(entity["entity_type"], expected_kind)
+            self.assertAlmostEqual(entity["vx"], expected_speed)
+            self.assertLessEqual(abs(entity["vx"]), 0.1)
+            self.assertLessEqual(abs(entity["vy"]), 0.1)
+
     def test_shark_virtual_coin_reward_uses_easy_medium_and_hard_tiers(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
