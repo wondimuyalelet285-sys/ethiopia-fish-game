@@ -41,6 +41,7 @@ import {
   projectileMuzzleOrigin,
   projectilePoint,
   projectileGlowMotion,
+  projectileCometMotion,
   projectileTravelDuration,
   fishVisualOffset,
   fishHorizontalOffset,
@@ -1579,6 +1580,20 @@ test("animates a soft pulsing glow around travelling projectiles", () => {
   assert.equal(end.alpha, 0);
   assert.throws(() => projectileGlowMotion(-0.1), /invalid_projectile_glow_progress/);
   assert.throws(() => projectileGlowMotion(1.1), /invalid_projectile_glow_progress/);
+});
+
+test("gives travelling shots a bright, fading arcade comet tail", () => {
+  const start = projectileCometMotion(0);
+  const middle = projectileCometMotion(0.5);
+  const end = projectileCometMotion(1);
+  assert.ok(start.tailLength > middle.tailLength);
+  assert.ok(start.alpha > middle.alpha);
+  assert.ok(middle.alpha > end.alpha);
+  assert.ok(start.width > end.width);
+  assert.ok(start.spread >= 2.5 && start.spread <= 5);
+  assert.deepEqual(middle, projectileCometMotion(0.5));
+  assert.throws(() => projectileCometMotion(-0.01), /invalid_projectile_comet_progress/);
+  assert.throws(() => projectileCometMotion(1.01), /invalid_projectile_comet_progress/);
 });
 
 test("adds subtle speed-aware wake trails behind swimming fish", () => {
