@@ -24,7 +24,12 @@ test("uses fresh Telegram initData for every shot and sends no player identity",
     createCommandId: () => `command-${++commandCount}`,
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
-      return response(200, { ok: true, hit: false, amount: 5, reward: 0, entity_type: null, coins: 95, world_id: "test-world", sequence: 1, fish_id: null });
+      const shot = JSON.parse(options.body);
+      return response(200, {
+        ok: true, hit: false, amount: shot.amount, reward: 0,
+        entity_type: null, coins: 100 - shot.amount,
+        world_id: "test-world", sequence: requests.length, fish_id: null,
+      });
     },
   });
 
@@ -265,7 +270,10 @@ test("reuses the same command ID after a lost response so the server can replay 
   });
 
   const result = await client.fire({ x: 0.4, y: 0.6, amount: 5 });
-  assert.deepEqual(result, { ok: true, hit: true, coins: 104 });
+  assert.deepEqual(result, {
+    ok: true, hit: true, amount: 5, reward: 9, entity_type: "fish",
+    coins: 104, world_id: "test-world", sequence: 2, fish_id: "fish-1",
+  });
   assert.equal(commandCount, 1);
   assert.equal(bodies.length, 2);
   assert.deepEqual(bodies[0].body, bodies[1].body);
