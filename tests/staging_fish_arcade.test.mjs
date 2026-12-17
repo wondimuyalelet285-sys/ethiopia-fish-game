@@ -28,6 +28,7 @@ import {
   fishVisualScale,
   fishFacingAngle,
   fishDisplayPosition,
+  hazardMotion,
   fishRenderPositions,
   aimReticleRadius,
   shouldRenderFrame,
@@ -825,4 +826,18 @@ test("rejects fish identifiers longer than the server protocol limit", () => {
     },
   }), /invalid_world_event/);
   assert.deepEqual([...fish.keys()], ["valid"]);
+});
+
+test("animates hazard classes with stable, bounded motion personalities", () => {
+  for (const kind of ["shark", "scorpion", "strong_scorpion", "bomb"]) {
+    const first = hazardMotion(kind, "hazard-1", 30);
+    const repeated = hazardMotion(kind, "hazard-1", 30);
+    assert.deepEqual(first, repeated);
+    assert.ok(Math.abs(first.rotation) <= 0.075);
+    assert.ok(first.pulse >= 0 && first.pulse <= 1);
+  }
+  assert.notEqual(hazardMotion("shark", "hazard-1", 30).rotation,
+    hazardMotion("shark", "hazard-1", 31).rotation);
+  assert.throws(() => hazardMotion("fish", "hazard-1", 1), /invalid_hazard_motion/);
+  assert.throws(() => hazardMotion("bomb", "", 1), /invalid_hazard_motion/);
 });
