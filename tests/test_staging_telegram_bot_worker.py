@@ -79,6 +79,17 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
             output = Path(temp) / "published"
             build_frontend_package(repository_root, output, build_env)
             self.assertTrue((output / "index.html").is_file())
+            published_html = (output / "index.html").read_text(encoding="utf-8")
+            self.assertIn(
+                'data-shot-endpoint="https://fish-shot-staging.example.test/api/shoot"',
+                published_html,
+            )
+            self.assertIn(
+                'data-world-socket="wss://fish-ws-staging.example.test/ws/world"',
+                published_html,
+            )
+            self.assertNotIn("TELEGRAM_BOT_TOKEN", published_html)
+            self.assertNotIn("staging-token", published_html)
             bot_env = valid_env()
             bot_env["STAGING_PUBLIC_ORIGIN"] = frontend_origin
             bot_env["STAGING_WEBAPP_URL"] = frontend_origin + "/"
