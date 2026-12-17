@@ -267,6 +267,8 @@ test("rejects server messages larger than the protocol byte limit before JSON pa
   socket.rawMessage(" ".repeat(64 * 1024 + 1));
   assert.equal(socket.closeCalls[0]?.code, 1002);
   assert.equal(socket.closeCalls[0]?.reason, "server message too large");
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 1, "protocol violation must not reconnect");
   client.close();
 });
 
@@ -286,6 +288,8 @@ test("rejects multibyte server messages over the byte limit even below the UTF-1
   socket.rawMessage(oversizedUtf8);
   assert.equal(socket.closeCalls[0]?.code, 1002);
   assert.equal(socket.closeCalls[0]?.reason, "server message too large");
+  await wait(10);
+  assert.equal(FakeWebSocket.instances.length, 1, "protocol violation must not reconnect");
   client.close();
 });
 
