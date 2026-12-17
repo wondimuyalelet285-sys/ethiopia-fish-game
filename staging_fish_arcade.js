@@ -190,6 +190,21 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+export function fishHorizontalOffset(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Gentle side-to-side swimming adds life without changing server coordinates.
+  const frequency = 0.035 + (seed % 7) * 0.004;
+  const phase = (seed % 628) / 100;
+  return Math.sin(frame * frequency + phase) * (1.4 + (seed % 4) * 0.45);
+}
+
 export function fishEyeOpenness(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -695,7 +710,7 @@ export function startStagingFishArcade({
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     for (const item of fish.values()) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
-      const x = displayPosition.x * width;
+      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame);
       const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame);
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * fishVisualScale(item.fish_id);
