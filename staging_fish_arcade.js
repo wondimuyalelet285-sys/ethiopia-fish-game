@@ -2061,7 +2061,10 @@ export function startStagingFishArcade({
           hazard: "#ff8b8b", shark: "#70eaff", scorpion: "#d9a0ff",
           bomb: "#ff9b55", gold: "#ffe08a", reward: "#b8ffd0",
         };
-        const impactColor = effect.entityKind && Object.prototype.hasOwnProperty.call(impactColors, effect.entityKind)\n          ? impactColorForEntity(effect.entityKind)\n          : impactColors[effect.tone] || "#b8ffd0";
+        const impactColor = effect.entityKind &&
+          ["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"].includes(effect.entityKind)
+          ? impactColorForEntity(effect.entityKind)
+          : impactColors[effect.tone] || "#b8ffd0";
         const burst = impactBurstMotion(progress);
         const impactX = effect.x * width;
         const impactY = effect.y * height;
