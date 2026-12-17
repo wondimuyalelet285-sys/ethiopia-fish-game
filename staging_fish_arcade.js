@@ -714,6 +714,16 @@ export function entityDespawnMotion(progress) {
   };
 }
 
+export function coinCounterValue(start, end, progress) {
+  if (![start, end, progress].every(Number.isFinite) ||
+      !Number.isSafeInteger(start) || !Number.isSafeInteger(end) ||
+      start < 0 || end < 0 || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_coin_counter_value");
+  }
+  const eased = 1 - Math.pow(1 - progress, 3);
+  return Math.round(start + (end - start) * eased);
+}
+
 export function rewardPopupMotion(progress) {
   if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
     throw new TypeError("invalid_reward_popup_progress");
@@ -825,6 +835,17 @@ export function startStagingFishArcade({
   let lastCannonAngleAt = Date.now();
   const projectiles = [];
   const feedbackEffects = [];
+  let coinCountStart = 0;
+  let coinCountTarget = 0;
+  let coinCountStartedAt = 0;
+  const setAuthoritativeBalance = (coins) => {
+    if (!Number.isSafeInteger(coins) || coins < 0) return;
+    const current = Number(balance.textContent);
+    coinCountStart = Number.isSafeInteger(current) && current >= 0 ? current : coins;
+    coinCountTarget = coins;
+    coinCountStartedAt = Date.now();
+    if (coinCountStart === coinCountTarget) balance.textContent = String(coins);
+  };
   const soundButton = root.querySelector("#sound-toggle");
   const soundController = createArcadeSoundController({ playTone: createBrowserArcadeTone() });
   const updateSoundButton = () => {
@@ -859,6 +880,11 @@ export function startStagingFishArcade({
     }
     ctx.clearRect(0, 0, width, height);
     const renderNow = Date.now();
+    if (coinCountStartedAt > 0) {
+      const countProgress = Math.min(1, (renderNow - coinCountStartedAt) / 480);
+      balance.textContent = String(coinCounterValue(coinCountStart, coinCountTarget, countProgress));
+      if (countProgress >= 1) coinCountStartedAt = 0;
+    }
     const shake = impactShakeOffset(renderNow, lastImpactAt);
     ctx.save();
     ctx.translate(shake.x, shake.y);
@@ -1372,7 +1398,7 @@ export function startStagingFishArcade({
       const result = await shotClient.getBalance();
       if (closed || requestVersion !== balanceLoadVersion) return;
       balanceRetryAttempt = 0;
-      balance.textContent = String(result.coins);
+      setAuthoritativeBalance(result.coins);
       balanceReady = true;
       accountRestricted = result.banned;
       if (accountRestricted) {
@@ -1519,7 +1545,7 @@ export function startStagingFishArcade({
       invalidateBalanceRead();
       if (result.error === "player_banned") accountRestricted = true;
       if (Number.isSafeInteger(result.coins) && result.coins >= 0) {
-        balance.textContent = String(result.coins);
+        setAuthoritativeBalance(result.coins);
       }
       message.textContent = shotResultMessage(result);
       // Confirmed hits are animated from the shared world event so every
