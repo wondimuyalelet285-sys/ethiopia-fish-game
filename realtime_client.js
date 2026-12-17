@@ -18,6 +18,7 @@ export function connectFishWorld({
   maxDelayMs = 15000,
   maxRetries = 8,
   handshakeTimeoutMs = 12000,
+  initDataTimeoutMs = 8000,
   pingIntervalMs = 20000,
   pongTimeoutMs = 45000,
 }) {
@@ -31,6 +32,7 @@ export function connectFishWorld({
       !Number.isFinite(baseDelayMs) || baseDelayMs < 1 ||
       !Number.isFinite(maxDelayMs) || maxDelayMs < baseDelayMs ||
       !Number.isInteger(handshakeTimeoutMs) || handshakeTimeoutMs < 1000 || handshakeTimeoutMs > 30000 ||
+      !Number.isInteger(initDataTimeoutMs) || initDataTimeoutMs < 1000 || initDataTimeoutMs > 30000 ||
       !Number.isInteger(pingIntervalMs) || pingIntervalMs < 1000 || pingIntervalMs > 60000 ||
       !Number.isInteger(pongTimeoutMs) || pongTimeoutMs <= pingIntervalMs || pongTimeoutMs > 120000) {
     throw new TypeError("Invalid reconnect or heartbeat limits");
@@ -77,12 +79,22 @@ export function connectFishWorld({
     if (stopped) return;
     onStatus({ state: "connecting" });
     let initData;
+    let initDataTimer;
     try {
       // Fetch fresh initData on every connection attempt; never cache it here.
-      initData = await getInitData();
+      // A stalled Telegram bridge must not leave the client stuck in
+      // "connecting" forever without consuming a bounded retry.
+      initData = await Promise.race([
+        Promise.resolve().then(getInitData),
+        new Promise((_, reject) => {
+          initDataTimer = setTimeout(() => reject(new Error("Telegram initData timeout")), initDataTimeoutMs);
+        }),
+      ]);
     } catch {
       scheduleReconnect("telegram_auth_unavailable");
       return;
+    } finally {
+      if (initDataTimer !== undefined) clearTimeout(initDataTimer);
     }
     if (stopped) return;
     if (typeof initData !== "string" || !initData) {
