@@ -12,7 +12,7 @@ def valid_env():
         "FISH_GAME_ENV": "staging",
         "TELEGRAM_BOT_TOKEN": "123456:staging-token",
         "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
-        "STAGING_WEBAPP_URL": "https://fish-staging.example.test/staging-fish-arcade.html",
+        "STAGING_WEBAPP_URL": "https://fish-staging.example.test/",
     }
 
 
@@ -22,7 +22,7 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
             load_staging_bot_config(valid_env()),
             (
                 "123456:staging-token",
-                "https://fish-staging.example.test/staging-fish-arcade.html",
+                "https://fish-staging.example.test/",
             ),
         )
 
@@ -52,7 +52,7 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
 
     def test_dispatcher_registers_only_the_staging_start_router(self):
         dispatcher = create_staging_dispatcher(
-            "https://fish-staging.example.test/staging-fish-arcade.html"
+            "https://fish-staging.example.test/"
         )
         self.assertEqual(len(dispatcher.sub_routers), 1)
         self.assertEqual(
