@@ -34,6 +34,7 @@ import {
   coinCounterValue,
   projectileMuzzleOrigin,
   projectilePoint,
+  projectileGlowMotion,
   projectileTravelDuration,
   fishVisualOffset,
   fishHorizontalOffset,
@@ -1447,6 +1448,18 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("animates a soft pulsing glow around travelling projectiles", () => {
+  const start = projectileGlowMotion(0);
+  const middle = projectileGlowMotion(0.5);
+  const end = projectileGlowMotion(1);
+  assert.ok(start.radius > 0 && middle.radius > 0 && end.radius > 0);
+  assert.ok(start.alpha > 0);
+  assert.ok(middle.alpha > 0);
+  assert.equal(end.alpha, 0);
+  assert.throws(() => projectileGlowMotion(-0.1), /invalid_projectile_glow_progress/);
+  assert.throws(() => projectileGlowMotion(1.1), /invalid_projectile_glow_progress/);
+});
 
 test("adds subtle speed-aware wake trails behind swimming fish", () => {
   const slow = fishWakeMotion("fish-wake-a", 20, 0.02);
