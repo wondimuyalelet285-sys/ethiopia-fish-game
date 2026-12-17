@@ -974,6 +974,19 @@ export function ambientPlanktonPosition(index, frame, width, height) {
   };
 }
 
+export function reefAnemoneMotion(index, frame) {
+  if (!Number.isInteger(index) || index < 0 || index >= 6 ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_reef_anemone_motion");
+  }
+  const phase = index * 1.31;
+  return {
+    sway: Math.sin(frame * 0.032 + phase) * (2.5 + (index % 3)),
+    pulse: 0.72 + 0.28 * Math.sin(frame * 0.055 + phase),
+    height: 18 + (index % 3) * 5,
+  };
+}
+
 export function waterCausticPatch(index, frame, width, height) {
   if (!Number.isInteger(index) || index < 0 || index >= 10 ||
       ![frame, width, height].every(Number.isFinite) ||
@@ -1600,6 +1613,37 @@ export function startStagingFishArcade({
         ctx.stroke();
         ctx.restore();
       }
+    }
+    // Soft anemone fans sway above the reef as decorative background only.
+    const anemoneColors = ["#e78bd0", "#9b9bea", "#f3a76d", "#76d6c1", "#d9a0ee", "#f2c36f"];
+    for (let i = 0; i < 6; i += 1) {
+      const motion = reefAnemoneMotion(i, frame);
+      const side = i % 2 === 0 ? 0 : 1;
+      const baseX = side === 0 ? width * (0.035 + (i % 3) * 0.035) : width * (0.965 - (i % 3) * 0.035);
+      const baseY = height - 8 - (i % 3) * 5;
+      ctx.save();
+      ctx.globalAlpha = motion.pulse * 0.72;
+      ctx.strokeStyle = anemoneColors[i];
+      ctx.fillStyle = anemoneColors[i];
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      for (let tentacle = 0; tentacle < 7; tentacle += 1) {
+        const spread = (tentacle - 3) * 3.2;
+        const curl = Math.sin(frame * 0.04 + tentacle * 0.8 + i) * 3;
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.quadraticCurveTo(
+          baseX + spread * 0.5 + motion.sway,
+          baseY - motion.height * 0.58,
+          baseX + spread + motion.sway + curl,
+          baseY - motion.height,
+        );
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(baseX + spread + motion.sway + curl, baseY - motion.height, 2.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
     }
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
