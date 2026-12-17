@@ -281,6 +281,7 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             {**valid_fish, "reward": 0},
             {**valid_fish, "kind": "golden_fish", "reward": 79},
             {**valid_fish, "kind": "shark", "reward": 1},
+            {**valid_fish, "kind": "shark", "reward": 401},
             {**valid_fish, "x": 1.1},
             {**valid_fish, "vx": float("nan")},
             {**valid_fish, "radius": 0},
@@ -338,7 +339,8 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
                 {
                     "fish_id": kind, "kind": kind,
                     "x": 0.4, "y": 0.6, "vx": 0.01, "vy": 0.01,
-                    "radius": 0.04, "reward": 0,
+                    "radius": 0.04,
+                    "reward": 30 if kind == "shark" else 0,
                 }
                 for kind in ("shark", "scorpion", "bomb")
             ],
