@@ -1264,6 +1264,22 @@ export function impactColorForEntity(kind) {
   return palette[kind];
 }
 
+export function impactWaterRipple(progress, ringIndex) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1 ||
+      !Number.isInteger(ringIndex) || ringIndex < 0 || ringIndex >= 3) {
+    throw new TypeError("invalid_impact_water_ripple");
+  }
+  const delay = ringIndex * 0.16;
+  const localProgress = Math.max(0, Math.min(1, (progress - delay) / (1 - delay)));
+  const eased = 1 - Math.pow(1 - localProgress, 2);
+  return {
+    radiusX: 12 + eased * (34 + ringIndex * 8),
+    radiusY: 4 + eased * (10 + ringIndex * 2),
+    alpha: localProgress === 0 && progress < delay ? 0 : (1 - localProgress) * 0.34,
+    lineWidth: 1.8 * (1 - localProgress),
+  };
+}
+
 export function impactBurstMotion(progress) {
   if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
     throw new TypeError("invalid_impact_burst_progress");
@@ -2163,6 +2179,22 @@ export function startStagingFishArcade({
         const burst = impactBurstMotion(progress);
         const impactX = effect.x * width;
         const impactY = effect.y * height;
+        // Thin, flattened water ripples spread around each confirmed catch.
+        ctx.save();
+        ctx.translate(impactX, impactY);
+        ctx.scale(1, 0.58);
+        ctx.strokeStyle = "#a8efff";
+        ctx.lineCap = "round";
+        for (let ring = 0; ring < 3; ring += 1) {
+          const ripple = impactWaterRipple(progress, ring);
+          if (ripple.alpha <= 0) continue;
+          ctx.globalAlpha = ripple.alpha;
+          ctx.lineWidth = Math.max(0.5, ripple.lineWidth);
+          ctx.beginPath();
+          ctx.arc(0, 0, ripple.radiusX, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        ctx.restore();
         if (effect.entityKind === "bomb") {
           const blast = bombExplosionMotion(progress);
           ctx.save();
