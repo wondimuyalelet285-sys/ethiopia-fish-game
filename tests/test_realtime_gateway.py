@@ -30,6 +30,17 @@ class _ForeignWorldBroker:
         await __import__("asyncio").Event().wait()
 
 
+class _StaleThenFreshBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        # The snapshot already includes sequence 7. A delayed duplicate must
+        # be ignored while the next authoritative event is delivered.
+        yield encode_world_event(world_id, 7, "fish_moved", {"moved_fish": 1})
+        yield encode_world_event(world_id, 8, "fish_moved", {"moved_fish": 2})
+        await __import__("asyncio").Event().wait()
+
+
 class _GapBroker:
     async def listen(self, world_id, *, ready=None):
         if ready is not None:
@@ -229,6 +240,20 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             with self.assertRaises(WebSocketDisconnect) as caught:
                 websocket.receive_text()
         self.assertEqual(caught.exception.code, 1008)
+
+
+    def test_ignores_stale_broker_events_and_delivers_next_sequence(self):
+        with self.make_client(broker=_StaleThenFreshBroker()).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            snapshot = websocket.receive_json()
+            self.assertEqual(snapshot["type"], "snapshot")
+            self.assertEqual(snapshot["sequence"], 7)
+            event = websocket.receive_json()
+            self.assertEqual(event["type"], "fish_moved")
+            self.assertEqual(event["sequence"], 8)
+            self.assertEqual(event["payload"]["moved_fish"], 2)
 
     def test_rejects_stale_snapshot_during_sequence_gap_recovery(self):
         calls = []
