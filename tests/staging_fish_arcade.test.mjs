@@ -778,6 +778,17 @@ test("animates independent bounded pectoral fin flutter per fish", () => {
   assert.throws(() => fishFinFlutter("fish-123", 1, 0), /invalid_fish_animation/);
 });
 
+test("small fish flutter fins faster than large fish", () => {
+  const small = Array.from({ length: 100 }, (_, frame) => fishFinFlutter("fin-size", frame, 40, 0.02));
+  const medium = Array.from({ length: 100 }, (_, frame) => fishFinFlutter("fin-size", frame, 40, 0.05));
+  const large = Array.from({ length: 100 }, (_, frame) => fishFinFlutter("fin-size", frame, 40, 0.09));
+  assert.notDeepEqual(small, medium);
+  assert.notDeepEqual(medium, large);
+  assert.ok(small.every((value) => Math.abs(value) <= 40 * 0.075));
+  assert.ok(large.every((value) => Math.abs(value) <= 40 * 0.084));
+  assert.throws(() => fishFinFlutter("fin-size", 1, 40, 0), /invalid_fish_animation/);
+});
+
 test("assigns stable natural marking patterns to individual fish", () => {
   const first = fishMarkingStyle("fish-101");
   assert.deepEqual(first, fishMarkingStyle("fish-101"));
