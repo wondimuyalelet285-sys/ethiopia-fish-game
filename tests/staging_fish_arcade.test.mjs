@@ -18,6 +18,7 @@ import {
   cannonRecoil,
   impactShakeOffset,
   impactParticlePosition,
+  entityDespawnMotion,
   projectilePoint,
   fishVisualOffset,
   fishHorizontalOffset,
@@ -888,6 +889,20 @@ test("animates hazard classes with stable, bounded motion personalities", () => 
     hazardMotion("shark", "hazard-1", 31).rotation);
   assert.throws(() => hazardMotion("fish", "hazard-1", 1), /invalid_hazard_motion/);
   assert.throws(() => hazardMotion("bomb", "", 1), /invalid_hazard_motion/);
+});
+
+test("animates a confirmed hit entity shrinking, rising and fading", () => {
+  const start = entityDespawnMotion(0);
+  const middle = entityDespawnMotion(0.5);
+  const end = entityDespawnMotion(1);
+  assert.equal(start.alpha, 1);
+  assert.ok(middle.alpha < start.alpha);
+  assert.ok(middle.lift > 0);
+  assert.ok(middle.rotation > 0);
+  assert.equal(end.alpha, 0);
+  assert.equal(end.lift, 22);
+  assert.throws(() => entityDespawnMotion(-0.1), /invalid_entity_despawn_progress/);
+  assert.throws(() => entityDespawnMotion(1.1), /invalid_entity_despawn_progress/);
 });
 
 test("adds subtle deterministic horizontal swimming motion without server mutation", () => {
