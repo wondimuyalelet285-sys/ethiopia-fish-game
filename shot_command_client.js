@@ -85,6 +85,9 @@ async function getInitDataWithTimeout(getInitData, timeoutMs) {
         }, timeoutMs);
       }),
     ]);
+  } catch (error) {
+    if (error instanceof ShotCommandClientError) throw error;
+    throw new ShotCommandClientError("telegram_auth_unavailable");
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
