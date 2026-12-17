@@ -7,15 +7,24 @@ export function normalizeFishList(value) {
   }
   const seenIds = new Set();
   return value.map((fish) => {
+    const allowedFields = new Set([
+      "fish_id", "kind", "entity_type", "x", "y", "vx", "vy", "radius", "reward",
+    ]);
+    const fields = fish && typeof fish === "object" && !Array.isArray(fish)
+      ? Object.keys(fish) : [];
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
-        typeof fish.fish_id !== "string" || !fish.fish_id || fish.fish_id.length > 128 ||
+        fields.some((field) => !allowedFields.has(field)) ||
+        fields.length !== 8 ||
+        !["fish_id", "x", "y", "vx", "vy", "radius", "reward"].every((field) =>
+          Object.hasOwn(fish, field)) ||
+        (Object.hasOwn(fish, "kind") === Object.hasOwn(fish, "entity_type")) ||
+        typeof fish.fish_id !== "string" || !fish.fish_id || fish.fish_id.length > 64 ||
         (fish.kind !== undefined && !entityKinds.has(fish.kind)) ||
         (fish.entity_type !== undefined && !entityKinds.has(fish.entity_type)) ||
-        (fish.kind !== undefined && fish.entity_type !== undefined && fish.kind !== fish.entity_type) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
-        Math.abs(fish.vx) > 1 || Math.abs(fish.vy) > 1 ||
+        Math.abs(fish.vx) > 0.1 || Math.abs(fish.vy) > 0.1 ||
         fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
-        fish.radius <= 0 || fish.radius > 0.5 || fish.reward < 0 ||
+        fish.radius <= 0 || fish.radius > 0.1 || fish.reward < 0 ||
         seenIds.has(fish.fish_id)) {
       throw new TypeError("invalid_world_fish");
     }
