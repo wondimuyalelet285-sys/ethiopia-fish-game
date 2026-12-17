@@ -38,6 +38,7 @@ import {
   fishBodyBob,
   fishBodyFlex,
   fishColorPalette,
+  fishBodyProfile,
   fishVisualScale,
   entityVisualScale,
   fishFacingAngle,
@@ -675,6 +676,19 @@ test("assigns stable distinct color palettes to fish without changing golden fis
   assert.ok(first.light.startsWith("#"));
   assert.throws(() => fishColorPalette(""), /invalid_fish_palette/);
   assert.throws(() => fishColorPalette("fish-a", "shark"), /invalid_fish_palette/);
+});
+
+test("gives each fish a stable varied body silhouette", () => {
+  const first = fishBodyProfile("fish-a");
+  assert.deepEqual(first, fishBodyProfile("fish-a"));
+  assert.notDeepEqual(first, fishBodyProfile("fish-b"));
+  const golden = fishBodyProfile("fish-a", "golden_fish");
+  assert.ok(golden.length > first.length);
+  assert.ok(golden.height > first.height);
+  assert.ok(first.length >= 0.88 && first.length <= 1.08);
+  assert.ok(first.height >= 0.82 && first.height <= 1.12);
+  assert.throws(() => fishBodyProfile(""), /invalid_fish_body_profile/);
+  assert.throws(() => fishBodyProfile("fish-a", "shark"), /invalid_fish_body_profile/);
 });
 
 test("assigns stable bounded cosmetic size variation to each fish", () => {
