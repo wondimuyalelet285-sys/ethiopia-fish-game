@@ -1218,6 +1218,16 @@ test("adds subtle deterministic horizontal swimming motion without server mutati
   assert.throws(() => fishHorizontalOffset("", 1), /invalid_fish_animation/);
 });
 
+test("small fish beat tails faster than large fish", () => {
+  const small = Array.from({ length: 120 }, (_, frame) => fishTailSwing("size-tail", frame, 40, 0.02));
+  const medium = Array.from({ length: 120 }, (_, frame) => fishTailSwing("size-tail", frame, 40, 0.05));
+  const large = Array.from({ length: 120 }, (_, frame) => fishTailSwing("size-tail", frame, 40, 0.09));
+  assert.notDeepEqual(small, medium);
+  assert.notDeepEqual(medium, large);
+  assert.ok(Math.abs(small[20]) <= 40 * 0.16);
+  assert.throws(() => fishTailSwing("size-tail", 1, 40, 0), /invalid_fish_animation/);
+});
+
 test("shows a brief expanding and fading cannon muzzle flash", () => {
   const fresh = cannonMuzzleFlash(1000, 1000);
   const middle = cannonMuzzleFlash(1050, 1000);
