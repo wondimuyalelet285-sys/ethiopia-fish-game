@@ -39,6 +39,7 @@ import {
   fishVisualScale,
   entityVisualScale,
   fishFacingAngle,
+  fishSwimSway,
   findAimTarget,
   assistedAimPoint,
   fishDisplayPosition,
@@ -716,6 +717,18 @@ test("faces fish along server velocity and rejects a zero direction", () => {
   assert.equal(fishFacingAngle(1, 0), 0);
   assert.ok(Math.abs(fishFacingAngle(0, 1) - Math.PI / 2) < 1e-12);
   assert.equal(fishFacingAngle(0, 0), 0);
+});
+
+test("adds a subtle, distinct swimming turn to each fish", () => {
+  const first = fishSwimSway("fish-a", 20);
+  assert.equal(first, fishSwimSway("fish-a", 20));
+  assert.notEqual(first, fishSwimSway("fish-a", 40));
+  assert.notEqual(first, fishSwimSway("fish-b", 20));
+  for (let frame = 0; frame < 240; frame += 1) {
+    assert.ok(Math.abs(fishSwimSway("fish-a", frame)) <= 0.055);
+  }
+  assert.throws(() => fishSwimSway("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishSwimSway("fish-a", -1), /invalid_fish_animation/);
 });
 
 test("draws edge copies so wrapping fish enter smoothly from the opposite side", () => {
