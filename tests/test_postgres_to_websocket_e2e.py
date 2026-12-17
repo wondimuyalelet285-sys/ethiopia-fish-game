@@ -3,6 +3,7 @@ import asyncio
 import os
 import unittest
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 
 import psycopg
 from fastapi import FastAPI
@@ -105,7 +106,10 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
         asyncio.run(self.gateway_redis.aclose())
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("DELETE FROM world_event_outbox WHERE world_id=%s", (self.world,))
-            cur.execute("DELETE FROM shot_commands WHERE player_id=%s", (self.player_id,))
+            cur.execute(
+                "DELETE FROM shot_commands WHERE player_id = ANY(%s)",
+                ([self.player_id, self.observer_id],),
+            )
             cur.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.player_id,))
             cur.execute(
                 "DELETE FROM coin_accounts WHERE user_id = ANY(%s)",
@@ -238,6 +242,99 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                     (self.player_id,),
                 )
                 self.assertEqual(cur.fetchone()[0], 1)
+
+
+    def test_competing_players_resolve_one_shared_fish_once_for_both_clients(self):
+        command_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
+        with self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as first, self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as second:
+            first.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-1"}'
+            )
+            second.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-2"}'
+            )
+            for websocket in (first, second):
+                snapshot = websocket.receive_json()
+                self.assertEqual(snapshot["type"], "snapshot")
+                self.assertEqual(snapshot["sequence"], 0)
+                self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
+
+            def fire(player_id, command_id):
+                return PostgresShotService(
+                    self.connect, world_id=self.world
+                ).fire(player_id, command_id, 0.5, 0.5, 2)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                futures = [
+                    pool.submit(fire, self.player_id, command_ids[0]),
+                    pool.submit(fire, self.observer_id, command_ids[1]),
+                ]
+                results = [future.result(timeout=15) for future in futures]
+
+            self.assertTrue(all(result["ok"] for result in results))
+            self.assertEqual(sum(bool(result["hit"]) for result in results), 1)
+            self.assertEqual(sorted(result["reward"] for result in results), [0, 5])
+            self.assertEqual(sorted(result["sequence"] for result in results), [1, 2])
+
+            publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+
+            async def dispatch():
+                try:
+                    dispatcher = PostgresOutboxDispatcher(
+                        self.connect, RedisWorldBroker(publisher_redis).publish
+                    )
+                    return (
+                        await dispatcher.dispatch_once(),
+                        await dispatcher.dispatch_once(),
+                    )
+                finally:
+                    await publisher_redis.aclose()
+
+            batches = asyncio.run(dispatch())
+            self.assertEqual(
+                batches,
+                (
+                    {"claimed": 1, "published": 1, "failed": 0},
+                    {"claimed": 1, "published": 1, "failed": 0},
+                ),
+            )
+
+            for websocket in (first, second):
+                events = [websocket.receive_json(), websocket.receive_json()]
+                self.assertEqual([event["sequence"] for event in events], [1, 2])
+                self.assertTrue(all(event["type"] == "shot_resolved" for event in events))
+                self.assertEqual(
+                    sorted(event["payload"]["reward"] for event in events), [0, 5]
+                )
+                self.assertEqual(
+                    sum(bool(event["payload"]["hit"]) for event in events), 1
+                )
+                for event in events:
+                    self.assertEqual(event["world_id"], self.world)
+                    self.assertNotIn("coins", event["payload"])
+                    self.assertNotIn("player_id", event["payload"])
+
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT user_id, balance FROM coin_accounts WHERE user_id = ANY(%s)",
+                    ([self.player_id, self.observer_id],),
+                )
+                balances = dict(cur.fetchall())
+                self.assertEqual(sorted(balances.values()), [98, 103])
+                cur.execute(
+                    "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id=%s",
+                    (self.world, self.fish_id),
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
+                cur.execute(
+                    "SELECT COUNT(*) FROM shot_commands WHERE player_id = ANY(%s)",
+                    ([self.player_id, self.observer_id],),
+                )
+                self.assertEqual(cur.fetchone()[0], 2)
 
 
 if __name__ == "__main__":
