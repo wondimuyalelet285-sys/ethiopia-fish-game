@@ -435,16 +435,16 @@ export function fishBodyProfile(fishId, kind = "fish") {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
   const profiles = [
-    { length: 0.94, height: 0.88, tail: 0.92 },
-    { length: 1.08, height: 0.82, tail: 1.12 },
-    { length: 0.88, height: 1.12, tail: 0.96 },
-    { length: 1.02, height: 1.04, tail: 1.08 },
-    { length: 0.98, height: 0.94, tail: 0.84 },
+    { length: 0.94, height: 0.88, tail: 0.92, tailFork: 0.66, dorsal: 1.12, pectoral: 0.92 },
+    { length: 1.08, height: 0.82, tail: 1.12, tailFork: 0.82, dorsal: 0.88, pectoral: 1.12 },
+    { length: 0.88, height: 1.12, tail: 0.96, tailFork: 0.72, dorsal: 1.24, pectoral: 1.04 },
+    { length: 1.02, height: 1.04, tail: 1.08, tailFork: 0.88, dorsal: 0.96, pectoral: 0.84 },
+    { length: 0.98, height: 0.94, tail: 0.84, tailFork: 0.62, dorsal: 1.08, pectoral: 1.18 },
   ];
   const profile = profiles[seed % profiles.length];
   // Golden fish keep a slightly fuller silhouette while retaining their own seed.
   return kind === "golden_fish"
-    ? { length: profile.length * 1.04, height: profile.height * 1.06, tail: profile.tail * 1.08 }
+    ? { ...profile, length: profile.length * 1.04, height: profile.height * 1.06, tail: profile.tail * 1.08 }
     : { ...profile };
 }
 
@@ -1207,7 +1207,7 @@ export function startStagingFishArcade({
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.38, 0);
           ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.06), -bodyHeight * 0.72 + tailSwing);
-          ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.02), tailSwing);
+          ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * bodyProfile.tailFork), tailSwing);
           ctx.lineTo(-bodyLength * (0.34 - bodyProfile.tail * 1.06), bodyHeight * 0.72 + tailSwing);
           ctx.lineTo(-bodyLength * 0.38, 0);
           ctx.fill();
@@ -1220,7 +1220,7 @@ export function startStagingFishArcade({
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
-          ctx.lineTo(bodyLength * 0.12, -bodyHeight * 1.32);
+          ctx.lineTo(bodyLength * 0.12, -bodyHeight * (0.92 + bodyProfile.dorsal * 0.36));
           ctx.lineTo(bodyLength * 0.3, -bodyHeight * 0.62);
           ctx.closePath();
           ctx.fill();
@@ -1235,7 +1235,7 @@ export function startStagingFishArcade({
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
           ctx.moveTo(bodyLength * 0.02, bodyHeight * 0.12);
-          ctx.quadraticCurveTo(bodyLength * 0.25, bodyHeight * (0.62 + finFlutter / fontSize), bodyLength * 0.36, bodyHeight * 0.18);
+          ctx.quadraticCurveTo(bodyLength * (0.16 + bodyProfile.pectoral * 0.09), bodyHeight * (0.42 + bodyProfile.pectoral * 0.2 + finFlutter / fontSize), bodyLength * 0.36, bodyHeight * 0.18);
           ctx.closePath();
           ctx.fill();
           // Gill, eye and a small highlight make the sprite readable at phone size.
