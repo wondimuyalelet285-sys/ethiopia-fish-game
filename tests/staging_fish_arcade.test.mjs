@@ -60,9 +60,23 @@ import {
   aimReticleRadius,
   shouldRenderFrame,
   ambientBubblePosition,
+  waterCausticPatch,
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("underwater caustic light patches drift and shimmer deterministically", () => {
+  const first = waterCausticPatch(4, 120, 360, 640);
+  assert.deepEqual(first, waterCausticPatch(4, 120, 360, 640));
+  assert.notDeepEqual(first, waterCausticPatch(4, 180, 360, 640));
+  assert.ok(first.radiusX > first.radiusY);
+  assert.ok(first.alpha >= 0.07 && first.alpha <= 0.16);
+  assert.ok(Number.isFinite(first.rotation));
+  assert.throws(() => waterCausticPatch(-1, 0, 360, 640), /invalid_water_caustic/);
+  assert.throws(() => waterCausticPatch(10, 0, 360, 640), /invalid_water_caustic/);
+  assert.throws(() => waterCausticPatch(0, -1, 360, 640), /invalid_water_caustic/);
+  assert.throws(() => waterCausticPatch(0, 0, 0, 640), /invalid_water_caustic/);
+});
 
 test("fish breathing bubbles animate deterministically and fade naturally", () => {
   const first = fishBreathBubble("fish-bubble-a", 20, 40);
