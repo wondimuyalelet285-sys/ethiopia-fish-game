@@ -35,6 +35,7 @@ import {
   projectileTravelDuration,
   fishVisualOffset,
   fishHorizontalOffset,
+  fishCurrentDrift,
   fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
@@ -64,6 +65,17 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("individual fish current drift is subtle and deterministic", () => {
+  const first = fishCurrentDrift("current-fish-1", 120);
+  assert.deepEqual(first, fishCurrentDrift("current-fish-1", 120));
+  assert.notDeepEqual(first, fishCurrentDrift("current-fish-1", 180));
+  assert.notDeepEqual(first, fishCurrentDrift("current-fish-2", 120));
+  assert.ok(Math.abs(first.x) <= 1.2);
+  assert.ok(Math.abs(first.y) <= 1.5);
+  assert.throws(() => fishCurrentDrift("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishCurrentDrift("current-fish-1", -1), /invalid_fish_animation/);
+});
 
 test("underwater caustic light patches drift and shimmer deterministically", () => {
   const first = waterCausticPatch(4, 120, 360, 640);
