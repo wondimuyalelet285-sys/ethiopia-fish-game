@@ -141,6 +141,10 @@ class RealtimeBrokerEventValidationTests(unittest.TestCase):
                 "entity_type": "golden_fish", "fish_id": "fish-1",
             }),
             ("shot_resolved", {
+                "hit": True, "amount": 50, "reward": 15000,
+                "entity_type": "strong_scorpion", "fish_id": "scorpion-1",
+            }),
+            ("shot_resolved", {
                 "hit": False, "amount": 1, "reward": 0,
                 "entity_type": None, "fish_id": None,
             }),
@@ -166,6 +170,10 @@ class RealtimeBrokerEventValidationTests(unittest.TestCase):
             ("shot_resolved", {
                 "hit": True, "amount": 51, "reward": 5,
                 "entity_type": "fish", "fish_id": "fish-1",
+            }),
+            ("shot_resolved", {
+                "hit": True, "amount": 2, "reward": 599,
+                "entity_type": "strong_scorpion", "fish_id": "scorpion-1",
             }),
         )
         for event_type, payload in cases:
