@@ -368,6 +368,19 @@ export function fishSchoolMotion(fish, peers, frame) {
   };
 }
 
+export function smoothFishHeading(currentAngle, targetAngle, blend = 0.18) {
+  if (![currentAngle, targetAngle, blend].every(Number.isFinite) ||
+      blend < 0 || blend > 1) {
+    throw new TypeError("invalid_fish_heading_smoothing");
+  }
+  // Interpolate over the shortest angular path, including across -PI / PI.
+  const delta = Math.atan2(
+    Math.sin(targetAngle - currentAngle),
+    Math.cos(targetAngle - currentAngle),
+  );
+  return currentAngle + delta * blend;
+}
+
 export function fishSchoolHeading(fish, peers) {
   if (!fish || typeof fish !== "object" || typeof fish.fish_id !== "string" ||
       !fish.fish_id || typeof fish.kind !== "string" ||
@@ -1207,6 +1220,7 @@ export function startStagingFishArcade({
   telegram.expand?.();
   const fish = new Map();
   const fishSpawnedAt = new Map();
+  const fishRenderedAngles = new Map();
   let width = 0;
   let height = 0;
   let frame = 0;
@@ -1392,6 +1406,10 @@ export function startStagingFishArcade({
     for (const [fishId, spawnedAt] of fishSpawnedAt) {
       if (!fish.has(fishId) || renderNow - spawnedAt >= 650) fishSpawnedAt.delete(fishId);
     }
+    const activeFishIds = new Set(fish.keys());
+    for (const fishId of fishRenderedAngles.keys()) {
+      if (!activeFishIds.has(fishId)) fishRenderedAngles.delete(fishId);
+    }
     const schoolPeers = [...fish.values()];
     for (const item of schoolPeers) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
@@ -1409,9 +1427,12 @@ export function startStagingFishArcade({
       const baseAngle = appearance.isHazard
         ? fishFacingAngle(item.vx, item.vy)
         : fishSchoolHeading(item, schoolPeers);
-      const angle = appearance.isHazard
+      const targetAngle = appearance.isHazard
         ? baseAngle
         : baseAngle + fishSwimSway(item.fish_id, frame);
+      const previousAngle = fishRenderedAngles.get(item.fish_id) ?? targetAngle;
+      const angle = smoothFishHeading(previousAngle, targetAngle);
+      fishRenderedAngles.set(item.fish_id, angle);
       for (const point of positions) {
         ctx.save();
         ctx.translate(point.x, point.y);
@@ -2161,6 +2182,7 @@ export function startStagingFishArcade({
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
         fishSpawnedAt.clear();
+        fishRenderedAngles.clear();
         const snapshotTime = Date.now();
         for (const item of next) {
           fish.set(item.fish_id, item);
