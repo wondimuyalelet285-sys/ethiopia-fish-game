@@ -101,12 +101,12 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         from postgres_world_service import _new_entity
 
         tiers = (
-            (80, 0, 30, 0.050, "easy"),
-            (80, 50, 80, 0.050, "easy"),
-            (84, 0, 100, 0.060, "medium"),
-            (84, 100, 200, 0.060, "medium"),
-            (87, 0, 250, 0.075, "hard"),
-            (87, 150, 400, 0.075, "hard"),
+            (77, 0, 30, 0.050, "easy"),
+            (77, 50, 80, 0.050, "easy"),
+            (81, 0, 100, 0.060, "medium"),
+            (81, 100, 200, 0.060, "medium"),
+            (84, 0, 250, 0.075, "hard"),
+            (84, 150, 400, 0.075, "hard"),
         )
         for profile_roll, reward_roll, expected_reward, expected_radius, label in tiers:
             with self.subTest(tier=label, reward=expected_reward), patch(
@@ -179,14 +179,15 @@ class PostgresWorldServiceTests(unittest.TestCase):
             cur.execute("DELETE FROM world_fish WHERE world_id=%s", (self.world,))
             cur.execute("DELETE FROM game_worlds WHERE world_id=%s", (self.world,))
 
-    def add_fish(self, x, y, vx, vy):
+    def add_fish(self, x, y, vx, vy, entity_type="fish", reward=3):
         fish_id = uuid.uuid4()
         self.fish_ids.append(fish_id)
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
-                """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward)
-                   VALUES (%s,%s,%s,%s,%s,%s,0.05,3)""",
-                (self.world, fish_id, x, y, vx, vy),
+                """INSERT INTO world_fish
+                   (world_id,fish_id,entity_type,x,y,vx,vy,radius,reward)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,0.05,%s)""",
+                (self.world, fish_id, entity_type, x, y, vx, vy, reward),
             )
         return fish_id
 
@@ -219,7 +220,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual(result["sequence"], 2)
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 2)
-        self.assertTrue(all(f["kind"] in {"fish", "golden_fish", "shark", "scorpion", "bomb"} for f in state["fish"]))
+        self.assertTrue(all(f["kind"] in {"fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"} for f in state["fish"]))
         for fish in state["fish"]:
             if fish["kind"] == "shark":
                 self.assertGreaterEqual(fish["reward"], 30)
@@ -306,15 +307,10 @@ class PostgresWorldServiceTests(unittest.TestCase):
         # All valid boundaries remain insertable, including the 80-coin golden fish.
         for entity_type, reward in (("fish", 1), ("fish", 1000),
                                     ("golden_fish", 80), ("shark", 30),
-                                    ("shark", 400), ("scorpion", 0), ("bomb", 0)):
+                                    ("shark", 400), ("scorpion", 0),
+                                    ("strong_scorpion", 0), ("bomb", 0)):
             with self.subTest(valid_entity_type=entity_type, reward=reward):
-                self.add_fish(0.5, 0.5, 0, 0)
-                with self.connect() as conn, conn.cursor() as cur:
-                    cur.execute(
-                        """UPDATE world_fish SET entity_type=%s, reward=%s
-                           WHERE world_id=%s AND fish_id=%s""",
-                        (entity_type, reward, self.world, self.fish_ids[-1]),
-                    )
+                self.add_fish(0.5, 0.5, 0, 0, entity_type, reward)
 
     def test_invalid_tick_duration_rejected_before_database_access(self):
         service = PostgresWorldService(lambda: self.fail("database must not be opened"), self.world)
