@@ -974,6 +974,20 @@ export function ambientPlanktonPosition(index, frame, width, height) {
   };
 }
 
+export function reefBranchMotion(index, frame) {
+  if (!Number.isInteger(index) || index < 0 || index >= 8 ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_reef_branch_motion");
+  }
+  const phase = index * 1.7;
+  const sway = Math.sin(frame * 0.025 + phase) * (4.2 + (index % 3) * 0.8);
+  return {
+    sway,
+    height: 25 + ((index * 17 + Math.floor(index / 4) * 11) % 24),
+    pulse: 0.88 + 0.12 * Math.sin(frame * 0.04 + phase),
+  };
+}
+
 export function reefAnemoneMotion(index, frame) {
   if (!Number.isInteger(index) || index < 0 || index >= 6 ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1624,12 +1638,13 @@ export function startStagingFishArcade({
       for (let branch = 0; branch < 4; branch += 1) {
         const baseX = reefX + (branch - 1.5) * 13;
         const baseY = height - 5;
-        const sway = Math.sin(frame * 0.025 + branch * 1.7 + side) * 5;
-        const stemHeight = 25 + ((branch * 17 + side * 11) % 24);
+        const branchMotion = reefBranchMotion(side * 4 + branch, frame);
+        const sway = branchMotion.sway;
+        const stemHeight = branchMotion.height;
         ctx.save();
         ctx.lineCap = "round";
         ctx.strokeStyle = ["#e77b75", "#f1b65d", "#69c9a7", "#9a8be8"][branch];
-        ctx.globalAlpha = 0.72;
+        ctx.globalAlpha = 0.72 * branchMotion.pulse;
         ctx.lineWidth = 4 + (branch % 2);
         ctx.beginPath();
         ctx.moveTo(baseX, baseY);
