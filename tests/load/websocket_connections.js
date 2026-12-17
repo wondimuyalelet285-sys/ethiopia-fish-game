@@ -35,10 +35,10 @@ if (!origin || !origin.startsWith('https://')) {
 // Block ethiopia-fish-game.onrender.com, including explicit ports and any path.
 const liveRenderHost = 'ethiopia-fish-game.onrender.com';
 function targetsLiveRender(value) {
-  const match = /^(?:wss|https):\\/\\/([^/?#]+)(?:[/?#]|$)/i.exec(value);
-  if (!match) return true;
-  const authority = match[1].toLowerCase();
-  const hostname = authority.slice(authority.lastIndexOf('@') + 1).replace(/:\\d+$/, '').replace(/\\.$/, '');
+  const schemeEnd = value.indexOf('://');
+  if (schemeEnd < 0) return true;
+  const authority = value.slice(schemeEnd + 3).split(/[/?#]/, 1)[0].toLowerCase();
+  const hostname = authority.split('@').pop().split(':')[0].replace(/\.$/, '');
   return hostname === liveRenderHost || hostname.endsWith('.' + liveRenderHost);
 }
 if (targetsLiveRender(wsUrl) || targetsLiveRender(origin)) {
