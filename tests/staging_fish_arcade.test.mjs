@@ -253,6 +253,13 @@ test("small, medium, and large fish have distinct swimming rhythms", () => {
     fishSpeciesSwimMotion("swim-1", "fish", 0.025, 20),
   );
   assert.throws(() => fishSpeciesSwimMotion("", "fish", 0.05, 1), /invalid_fish_species_motion/);
+  const golden = fishSpeciesSwimMotion("golden-1", "golden_fish", 0.06, 20);
+  assert.equal(golden.size, "golden");
+  assert.ok(golden.shimmer >= 0 && golden.shimmer <= 1);
+  assert.notDeepEqual(
+    fishSpeciesSwimMotion("golden-1", "golden_fish", 0.06, 20),
+    fishSpeciesSwimMotion("golden-1", "fish", 0.06, 20),
+  );
   assert.throws(() => fishSpeciesSwimMotion("x", "shark", 0.05, 1), /invalid_fish_species_motion/);
 });
 
