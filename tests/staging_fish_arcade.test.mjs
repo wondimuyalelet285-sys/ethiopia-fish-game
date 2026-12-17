@@ -81,6 +81,7 @@ import {
   ambientPlanktonPosition,
   waterCausticPatch,
   reefAnemoneMotion,
+  reefBranchMotion,
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
@@ -1597,4 +1598,16 @@ test("large fish use a longer, deeper entrance than small fish", () => {
   assert.ok(smallMid.alpha > 0 && smallMid.alpha < 1);
   assert.equal(entitySpawnMotion(950, 950, 0, 0, 0.09).complete, true);
   assert.throws(() => entitySpawnMotion(0, 950, 0, 0, 0.21), /invalid_entity_spawn_time/);
+});
+
+test("reef branches sway and softly pulse with stable individual phases", () => {
+  const first = reefBranchMotion(3, 48);
+  assert.deepEqual(first, reefBranchMotion(3, 48));
+  assert.ok(Math.abs(first.sway) <= 5.8);
+  assert.ok(first.height >= 25 && first.height <= 48);
+  assert.ok(first.pulse >= 0.76 && first.pulse <= 1);
+  assert.notDeepEqual(first, reefBranchMotion(3, 110));
+  assert.notEqual(first.sway, reefBranchMotion(4, 48).sway);
+  assert.throws(() => reefBranchMotion(8, 0), /invalid_reef_branch_motion/);
+  assert.throws(() => reefBranchMotion(0, -1), /invalid_reef_branch_motion/);
 });
