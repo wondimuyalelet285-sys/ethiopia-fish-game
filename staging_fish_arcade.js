@@ -880,6 +880,7 @@ export function startStagingFishArcade({
   let lastShotAt = 0;
   let lastImpactAt = 0;
   let aim = { x: 0.5, y: 0.5 };
+  let lockedFishId = null;
   let cannonAngle = -Math.PI / 2;
   let lastCannonAngleAt = Date.now();
   const projectiles = [];
@@ -994,6 +995,7 @@ export function startStagingFishArcade({
     ctx.stroke();
     ctx.restore();
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
+    if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
     for (const item of fish.values()) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
       const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame);
@@ -1261,6 +1263,29 @@ export function startStagingFishArcade({
     // The reticle previews the same normalized hit radius used by the server.
     // This is visual guidance only; the server remains authoritative for hits.
     const aimTarget = findAimTarget(fish, aim, visualElapsed);
+    const lockedTarget = lockedAimPoint(fish, lockedFishId, visualElapsed);
+    if (lockedTarget) {
+      const lockX = lockedTarget.x * width;
+      const lockY = lockedTarget.y * height;
+      const lockPulse = (Math.sin(frame * 0.14) + 1) / 2;
+      ctx.save();
+      ctx.translate(lockX, lockY);
+      ctx.strokeStyle = "#69ffad";
+      ctx.lineWidth = 2.5;
+      ctx.shadowColor = "#39ff9b";
+      ctx.shadowBlur = 12 + lockPulse * 8;
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 + lockPulse * 4, 0.18, Math.PI * 0.82);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, 23 + lockPulse * 4, Math.PI + 0.18, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.fillStyle = "#69ffad";
+      ctx.font = "bold 10px system-ui";
+      ctx.textAlign = "center";
+      ctx.fillText("LOCK", 0, -31);
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(target.x, target.y);
     ctx.globalAlpha = 0.9;
@@ -1495,6 +1520,8 @@ export function startStagingFishArcade({
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
         for (const item of next) fish.set(item.fish_id, item);
+        if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
+        updateLockButton();
         lastWorldMoveAt = Date.now();
         if (balanceReady && !accountRestricted) {
           message.textContent = "The shared ocean is ready. Tap the water to shoot.";
@@ -1513,6 +1540,11 @@ export function startStagingFishArcade({
           ? createWorldShotFeedback(event, fish, Date.now())
           : null;
         applyWorldEvent(fish, event);
+        if (lockedFishId !== null && !fish.has(lockedFishId)) {
+          lockedFishId = null;
+          updateLockButton();
+          message.textContent = "Locked target left the ocean. Choose another fish.";
+        }
         if (shotFeedback) {
           feedbackEffects.push(shotFeedback);
           if (feedbackEffects.length > 20) feedbackEffects.shift();
@@ -1580,7 +1612,9 @@ export function startStagingFishArcade({
     lastShotAt = now;
     soundController.playShot();
     const shotElapsed = Math.min(0.2, Math.max(0, (now - lastWorldMoveAt) / 1000));
-    const assistedAim = assistedAimPoint(fish, aim, shotElapsed);
+    const lockedAim = lockedAimPoint(fish, lockedFishId, shotElapsed);
+    if (lockedFishId !== null && !lockedAim) lockedFishId = null;
+    const assistedAim = lockedAim || assistedAimPoint(fish, aim, shotElapsed);
     const x = assistedAim.x;
     const y = assistedAim.y;
     const shotRect = canvas.getBoundingClientRect();
@@ -1618,6 +1652,32 @@ export function startStagingFishArcade({
       if (!accountRestricted) loadBalance();
     }
   };
+  const lockButton = root.querySelector("#lock-button");
+  const updateLockButton = () => {
+    if (!lockButton) return;
+    const active = lockedFishId !== null;
+    lockButton.textContent = active ? "🔒 Unlock" : "🎯 LOCK";
+    lockButton.setAttribute("aria-pressed", String(active));
+  };
+  const toggleLock = () => {
+    if (lockedFishId !== null) {
+      lockedFishId = null;
+      message.textContent = "Target lock released.";
+      updateLockButton();
+      return;
+    }
+    const elapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
+    const target = findAimTarget(fish, aim, elapsed);
+    if (!target) {
+      message.textContent = "Aim at a fish first, then press LOCK.";
+      return;
+    }
+    lockedFishId = target.fishId;
+    message.textContent = "Target locked. FIRE to track and shoot this fish.";
+    updateLockButton();
+  };
+  lockButton?.addEventListener("click", toggleLock);
+  updateLockButton();
   const fireButton = root.querySelector("#fire-button");
   const fireFromButton = () => {
     const rect = canvas.getBoundingClientRect();
@@ -1652,6 +1712,7 @@ export function startStagingFishArcade({
       canvas.removeEventListener("pointermove", updateAim);
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
+      lockButton?.removeEventListener("click", toggleLock);
       soundButton?.removeEventListener("click", toggleSound);
       soundController.close();
       amountInput.removeEventListener("input", updateAmount);
