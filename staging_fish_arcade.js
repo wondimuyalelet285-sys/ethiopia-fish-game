@@ -1279,6 +1279,23 @@ export function impactBurstMotion(progress) {
   };
 }
 
+export function rewardCoinPosition(effect, coinIndex, progress) {
+  if (!effect || !Number.isFinite(effect.x) || !Number.isFinite(effect.y) ||
+      !Number.isInteger(coinIndex) || coinIndex < 0 || coinIndex >= 8 ||
+      !Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_reward_coin_particle");
+  }
+  const angle = (Math.PI * 2 * coinIndex) / 8 + (effect.createdAt % 53) * 0.002;
+  const eased = 1 - Math.pow(1 - progress, 2);
+  const distance = 8 + eased * (18 + (coinIndex % 3) * 5);
+  return {
+    x: effect.x + Math.cos(angle) * distance / 100,
+    y: effect.y + Math.sin(angle) * distance / 100 - Math.sin(progress * Math.PI) * 0.045,
+    scale: 0.65 + Math.sin(progress * Math.PI) * 0.35,
+    alpha: 1 - progress,
+  };
+}
+
 export function impactParticlePosition(effect, particleIndex, progress) {
   if (!effect || !Number.isFinite(effect.x) || !Number.isFinite(effect.y) ||
       !Number.isInteger(particleIndex) || particleIndex < 0 || particleIndex >= 12 ||
@@ -2220,6 +2237,34 @@ export function startStagingFishArcade({
           ctx.beginPath();
           ctx.arc(point.x * width, point.y * height, particleSize, 0, Math.PI * 2);
           ctx.fill();
+        }
+        // Confirmed coin rewards scatter as small spinning gold tokens.
+        if (Number.isSafeInteger(effect.rewardAmount) && effect.rewardAmount > 0) {
+          for (let coin = 0; coin < 8; coin += 1) {
+            const token = rewardCoinPosition(effect, coin, progress);
+            const coinX = token.x * width;
+            const coinY = token.y * height;
+            ctx.save();
+            ctx.globalAlpha = token.alpha;
+            ctx.translate(coinX, coinY);
+            ctx.scale(token.scale, token.scale * (0.72 + Math.abs(Math.cos(progress * Math.PI * 5 + coin)) * 0.28));
+            ctx.fillStyle = "#ffd34f";
+            ctx.strokeStyle = "#fff0a8";
+            ctx.lineWidth = 1.5;
+            ctx.shadowColor = "#ffcf43";
+            ctx.shadowBlur = 7;
+            ctx.beginPath();
+            ctx.arc(0, 0, 5.2, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+            ctx.fillStyle = "#9b6814";
+            ctx.font = "bold 6px system-ui";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            ctx.fillText("E", 0, 0.3);
+            ctx.restore();
+          }
         }
       }
       const rewardPopup = Number.isSafeInteger(effect.rewardAmount) && effect.rewardAmount > 0
