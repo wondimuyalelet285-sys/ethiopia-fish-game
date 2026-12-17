@@ -524,6 +524,45 @@ test("does not create a socket when the client is closed while Telegram initData
   assert.equal(FakeWebSocket.instances.length, 0);
 });
 
+test("times out a stalled Telegram initData provider and retries with a fresh value", async () => {
+  resetSockets();
+  let authCalls = 0;
+  const statuses = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => {
+      authCalls += 1;
+      if (authCalls === 1) return new Promise(() => {});
+      return "fresh-after-timeout";
+    },
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 1,
+    initDataTimeoutMs: 1000,
+    onStatus: (status) => statuses.push(status),
+  });
+
+  await wait(1020);
+  assert.equal(authCalls, 2);
+  assert.equal(FakeWebSocket.instances.length, 1);
+  assert.equal(FakeWebSocket.instances[0].sent.length, 0);
+  assert.equal(statuses.some((status) =>
+    status.state === "reconnecting" && status.reason === "telegram_auth_unavailable"
+  ), true);
+  client.close();
+});
+
+test("rejects an unbounded Telegram initData timeout", () => {
+  assert.throws(() => connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "init",
+    WebSocketImpl: FakeWebSocket,
+    initDataTimeoutMs: 30001,
+  }), /reconnect or heartbeat limits/);
+});
+
 test("retries unavailable Telegram initData and requests a fresh value on the next attempt", async () => {
   resetSockets();
   let authCalls = 0;
