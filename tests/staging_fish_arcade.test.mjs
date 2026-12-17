@@ -685,3 +685,19 @@ test("rejects client movement speeds outside the authoritative world entity limi
   assert.deepEqual(first, { fish_id: "first", x: 0.2, y: 0.3, vx: 0.05, vy: 0.05 });
   assert.deepEqual(second, { fish_id: "second", x: 0.4, y: 0.5, vx: 0.100001, vy: 0.05 });
 });
+
+
+test("rejects fish identifiers longer than the server protocol limit", () => {
+  const fish = new Map([["valid", { fish_id: "valid", kind: "fish", reward: 5 }]]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_removed",
+    payload: { fish_ids: ["x".repeat(65)] },
+  }), /invalid_world_event/);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "shot_resolved",
+    payload: {
+      hit: true, amount: 1, reward: 5, entity_type: "fish", fish_id: "x".repeat(65),
+    },
+  }), /invalid_world_event/);
+  assert.deepEqual([...fish.keys()], ["valid"]);
+});
