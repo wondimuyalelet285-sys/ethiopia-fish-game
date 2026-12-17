@@ -50,6 +50,7 @@ import {
   fishEyeOpenness,
   fishFinFlutter,
   fishGillPulse,
+  fishWakeMotion,
   fishMouthOpenness,
   fishBreathBubble,
   fishBodyBob,
@@ -1446,6 +1447,19 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("adds subtle speed-aware wake trails behind swimming fish", () => {
+  const slow = fishWakeMotion("fish-wake-a", 20, 0.02);
+  const fast = fishWakeMotion("fish-wake-a", 20, 0.3);
+  assert.deepEqual(slow, fishWakeMotion("fish-wake-a", 20, 0.02));
+  assert.ok(fast.alpha > slow.alpha);
+  assert.ok(fast.length > slow.length);
+  assert.ok(fast.spread > slow.spread);
+  assert.ok(slow.alpha > 0 && slow.alpha < 0.2);
+  assert.throws(() => fishWakeMotion("", 0, 0.1), /invalid_fish_wake_motion/);
+  assert.throws(() => fishWakeMotion("fish-a", -1, 0.1), /invalid_fish_wake_motion/);
+  assert.throws(() => fishWakeMotion("fish-a", 0, 1.1), /invalid_fish_wake_motion/);
+});
 
 test("animates newly spawned fish with a short soft entrance", () => {
   const start = entitySpawnMotion(0);
