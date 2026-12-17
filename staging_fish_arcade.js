@@ -1007,8 +1007,8 @@ export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
   // just behind their travel direction instead of popping into view.
   const settle = 1 - Math.exp(-7 * progress) * Math.cos(progress * Math.PI * 2.2);
   const speed = Math.hypot(vx, vy);
-  const directionX = speed > 0 ? vx / speed : 0;
-  const directionY = speed > 0 ? vy / speed : -1;
+  const directionX = speed > 0 && vx !== 0 ? vx / speed : 0;
+  const directionY = speed > 0 && vy !== 0 ? vy / speed : (speed > 0 ? 0 : -1);
   const travelOffset = 24 * (1 - progress);
   return {
     alpha: Math.min(1, progress * 3.5),
