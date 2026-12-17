@@ -327,6 +327,35 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+function appearanceIsSchoolEligible(kind) {
+  return typeof kind === "string" && !["shark", "scorpion", "strong_scorpion", "bomb"].includes(kind);
+}
+
+export function fishSchoolMotion(fish, peers, frame) {
+  if (!fish || typeof fish !== "object" || typeof fish.fish_id !== "string" ||
+      !fish.fish_id || !Number.isFinite(fish.x) || !Number.isFinite(fish.y) ||
+      typeof fish.kind !== "string" || !Array.isArray(peers) ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_school_motion");
+  }
+  const nearby = peers.filter((peer) =>
+    peer && peer.fish_id !== fish.fish_id && peer.kind === fish.kind &&
+    Number.isFinite(peer.x) && Number.isFinite(peer.y) &&
+    Math.hypot(peer.x - fish.x, peer.y - fish.y) <= 0.18);
+  if (nearby.length === 0) return { x: 0, y: 0, count: 0 };
+  const centerX = nearby.reduce((sum, peer) => sum + peer.x, 0) / nearby.length;
+  const centerY = nearby.reduce((sum, peer) => sum + peer.y, 0) / nearby.length;
+  const count = nearby.length;
+  const phase = (fish.fish_id.length * 37 + fish.fish_id.charCodeAt(0)) % 628 / 100;
+  return {
+    x: Math.max(-2.4, Math.min(2.4, (centerX - fish.x) * 12)) +
+      Math.sin(frame * 0.035 + phase) * 0.45,
+    y: Math.max(-2.4, Math.min(2.4, (centerY - fish.y) * 12)) +
+      Math.cos(frame * 0.029 + phase) * 0.35,
+    count,
+  };
+}
+
 export function fishCurrentDrift(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1272,11 +1301,15 @@ export function startStagingFishArcade({
     }
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
-    for (const item of fish.values()) {
+    const schoolPeers = [...fish.values()];
+    for (const item of schoolPeers) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
       const currentDrift = fishCurrentDrift(item.fish_id, frame);
-      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x;
-      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y;
+      const schoolMotion = appearanceIsSchoolEligible(item.kind)
+        ? fishSchoolMotion(item, schoolPeers, frame)
+        : { x: 0, y: 0, count: 0 };
+      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x;
+      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y;
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
