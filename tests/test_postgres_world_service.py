@@ -140,6 +140,33 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
             self.assertEqual(entity["radius"], expected_radius)
 
 
+    def test_wave_entities_share_an_entry_edge_and_use_staggered_positions(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        entities = []
+        for along_edge in (0.30, 0.37):
+            with patch(
+                "postgres_world_service.secrets.randbelow",
+                side_effect=[0, 0, 40, 4200, 0],
+            ):
+                entities.append(_new_entity(spawn_edge=2, along_edge=along_edge))
+
+        self.assertEqual([entity["x"] for entity in entities], [0.30, 0.37])
+        self.assertEqual([entity["y"] for entity in entities], [0.0, 0.0])
+        self.assertTrue(all(entity["vy"] > 0 for entity in entities))
+        self.assertEqual(entities[0]["entity_type"], "fish")
+        self.assertEqual(entities[1]["entity_type"], "fish")
+
+    def test_wave_spawn_parameters_are_bounded(self):
+        from postgres_world_service import _new_entity
+
+        with self.assertRaisesRegex(ValueError, "invalid_spawn_edge"):
+            _new_entity(spawn_edge=4, along_edge=0.5)
+        with self.assertRaisesRegex(ValueError, "invalid_spawn_position"):
+            _new_entity(spawn_edge=0, along_edge=0.01)
+
+
 class SnapshotTransactionUnitTests(unittest.TestCase):
     def test_snapshot_starts_repeatable_read_read_only_before_any_select(self):
         from unittest.mock import MagicMock
