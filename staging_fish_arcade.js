@@ -520,11 +520,11 @@ export function fishBodyProfile(fishId, kind = "fish") {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
   const profiles = [
-    { length: 0.94, height: 0.88, tail: 0.92, tailFork: 0.66, dorsal: 1.12, pectoral: 0.92 },
-    { length: 1.08, height: 0.82, tail: 1.12, tailFork: 0.82, dorsal: 0.88, pectoral: 1.12 },
-    { length: 0.88, height: 1.12, tail: 0.96, tailFork: 0.72, dorsal: 1.24, pectoral: 1.04 },
-    { length: 1.02, height: 1.04, tail: 1.08, tailFork: 0.88, dorsal: 0.96, pectoral: 0.84 },
-    { length: 0.98, height: 0.94, tail: 0.84, tailFork: 0.62, dorsal: 1.08, pectoral: 1.18 },
+    { length: 0.94, height: 0.88, tail: 0.92, tailFork: 0.66, dorsal: 1.12, pectoral: 0.92, bodyShape: "oval" },
+    { length: 1.08, height: 0.82, tail: 1.12, tailFork: 0.82, dorsal: 0.88, pectoral: 1.12, bodyShape: "slender" },
+    { length: 0.88, height: 1.12, tail: 0.96, tailFork: 0.72, dorsal: 1.24, pectoral: 1.04, bodyShape: "deep" },
+    { length: 1.02, height: 1.04, tail: 1.08, tailFork: 0.88, dorsal: 0.96, pectoral: 0.84, bodyShape: "diamond" },
+    { length: 0.98, height: 0.94, tail: 0.84, tailFork: 0.62, dorsal: 1.08, pectoral: 1.18, bodyShape: "round" },
   ];
   const profile = profiles[seed % profiles.length];
   // Golden fish keep a slightly fuller silhouette while retaining their own seed.
@@ -1447,7 +1447,24 @@ export function startStagingFishArcade({
           ctx.fill();
           ctx.stroke();
           ctx.beginPath();
-          ctx.ellipse(0, 0, bodyLength * 0.48, bodyHeight, 0, 0, Math.PI * 2);
+          if (bodyProfile.bodyShape === "slender") {
+            ctx.moveTo(-bodyLength * 0.48, 0);
+            ctx.quadraticCurveTo(-bodyLength * 0.12, -bodyHeight * 0.72, bodyLength * 0.48, 0);
+            ctx.quadraticCurveTo(-bodyLength * 0.12, bodyHeight * 0.72, -bodyLength * 0.48, 0);
+          } else if (bodyProfile.bodyShape === "deep") {
+            ctx.moveTo(-bodyLength * 0.42, 0);
+            ctx.quadraticCurveTo(-bodyLength * 0.22, -bodyHeight * 1.34, bodyLength * 0.28, -bodyHeight * 0.78);
+            ctx.quadraticCurveTo(bodyLength * 0.62, 0, bodyLength * 0.28, bodyHeight * 0.78);
+            ctx.quadraticCurveTo(-bodyLength * 0.22, bodyHeight * 1.34, -bodyLength * 0.42, 0);
+          } else if (bodyProfile.bodyShape === "diamond") {
+            ctx.moveTo(-bodyLength * 0.48, 0);
+            ctx.quadraticCurveTo(-bodyLength * 0.08, -bodyHeight * 1.18, bodyLength * 0.48, 0);
+            ctx.quadraticCurveTo(-bodyLength * 0.08, bodyHeight * 1.18, -bodyLength * 0.48, 0);
+          } else {
+            ctx.ellipse(0, 0, bodyLength * (bodyProfile.bodyShape === "round" ? 0.43 : 0.48),
+              bodyHeight * (bodyProfile.bodyShape === "round" ? 1.12 : 1), 0, 0, Math.PI * 2);
+          }
+          ctx.closePath();
           ctx.fill();
           ctx.stroke();
           // Each fish gets a deterministic natural marking pattern.
