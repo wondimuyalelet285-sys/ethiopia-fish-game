@@ -460,6 +460,21 @@ export function findAimTarget(fishMap, aim, elapsedSeconds = 0) {
   return nearest;
 }
 
+export function lockedAimPoint(fishMap, fishId, elapsedSeconds = 0) {
+  if (!(fishMap instanceof Map) ||
+      (fishId !== null && (typeof fishId !== "string" || !fishId || fishId.length > 64)) ||
+      !Number.isFinite(elapsedSeconds) || elapsedSeconds < 0 || elapsedSeconds > 0.2) {
+    throw new TypeError("invalid_locked_aim_target");
+  }
+  if (fishId === null) return null;
+  const fish = fishMap.get(fishId);
+  if (!fish || fish.fish_id !== fishId ||
+      ![fish.x, fish.y, fish.vx, fish.vy, fish.radius].every(Number.isFinite) ||
+      fish.radius <= 0) return null;
+  const position = fishDisplayPosition(fish, elapsedSeconds);
+  return { x: position.x, y: position.y, fishId, kind: fish.kind ?? fish.entity_type ?? "fish" };
+}
+
 export function assistedAimPoint(fishMap, aim, elapsedSeconds = 0) {
   const target = findAimTarget(fishMap, aim, elapsedSeconds);
   if (!target) return { x: aim.x, y: aim.y, fishId: null };
