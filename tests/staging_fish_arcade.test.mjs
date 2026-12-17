@@ -23,6 +23,7 @@ import {
   impactBurstMotion,
   entityDespawnMotion,
   projectilePoint,
+  projectileTravelDuration,
   fishVisualOffset,
   fishHorizontalOffset,
   fishTailSwing,
@@ -959,4 +960,15 @@ test("creates a layered arcade hit burst that expands and fades", () => {
   assert.equal(end.outerAlpha, 0);
   assert.throws(() => impactBurstMotion(-0.01), /invalid_impact_burst_progress/);
   assert.throws(() => impactBurstMotion(1.01), /invalid_impact_burst_progress/);
+});
+
+test("scales projectile travel time with target distance and clamps extremes", () => {
+  const origin = { x: 200, y: 500 };
+  const near = projectileTravelDuration(origin, { x: 210, y: 490 });
+  const far = projectileTravelDuration(origin, { x: 200, y: 0 });
+  assert.ok(near >= 120);
+  assert.ok(far > near);
+  assert.equal(projectileTravelDuration(origin, { x: 200, y: -5000 }), 420);
+  assert.throws(() => projectileTravelDuration(origin, { x: 0, y: 0 }, 0), /invalid_projectile_travel/);
+  assert.throws(() => projectileTravelDuration(origin, { x: 0, y: 0 }, 21), /invalid_projectile_travel/);
 });
