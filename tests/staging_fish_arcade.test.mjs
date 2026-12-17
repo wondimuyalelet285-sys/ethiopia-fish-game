@@ -35,6 +35,7 @@ import {
   fishGillPulse,
   fishMouthOpenness,
   fishBodyBob,
+  fishBodyFlex,
   fishVisualScale,
   entityVisualScale,
   fishFacingAngle,
@@ -776,6 +777,20 @@ test("adds subtle deterministic buoyant motion to each fish sprite", () => {
   assert.throws(() => fishBodyBob("", 0, 40), /invalid_fish_animation/);
   assert.throws(() => fishBodyBob("fish-a", -1, 40), /invalid_fish_animation/);
   assert.throws(() => fishBodyBob("fish-a", 1, 0), /invalid_fish_animation/);
+});
+
+test("gives each fish a distinct, volume-preserving body undulation", () => {
+  const first = fishBodyFlex("fish-a", 20);
+  assert.deepEqual(first, fishBodyFlex("fish-a", 20));
+  assert.notDeepEqual(first, fishBodyFlex("fish-a", 40));
+  assert.notDeepEqual(first, fishBodyFlex("fish-b", 20));
+  for (let frame = 0; frame < 240; frame += 1) {
+    const flex = fishBodyFlex("fish-a", frame);
+    assert.ok(flex.scaleX >= 0.976 && flex.scaleX <= 1.024);
+    assert.ok(flex.scaleY >= 0.971 && flex.scaleY <= 1.029);
+  }
+  assert.throws(() => fishBodyFlex("", 0), /invalid_fish_animation/);
+  assert.throws(() => fishBodyFlex("fish-a", -1), /invalid_fish_animation/);
 });
 
 test("animates gentle, staggered gill breathing for each fish", () => {
