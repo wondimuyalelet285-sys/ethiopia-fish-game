@@ -9,6 +9,7 @@ import {
   applyWorldEvent,
   clampShotAmount,
   sharkFinSway,
+  sharkLungeMotion,
   sharkThreatPulse,
   scorpionClawSnap,
   scorpionStingerSwing,
@@ -1329,6 +1330,18 @@ test("gives arcade entity classes distinct stable visual sizes", () => {
   assert.deepEqual(scales, kinds.map((kind) => entityVisualScale(kind, "entity-visual-1")));
   assert.throws(() => entityVisualScale("unknown", "entity-1"), /invalid_entity_visual_scale/);
   assert.throws(() => entityVisualScale("fish", ""), /invalid_entity_visual_scale/);
+});
+
+test("gives sharks short, deterministic forward attack lunges", () => {
+  const first = sharkLungeMotion("shark-alpha", 45);
+  assert.deepEqual(first, sharkLungeMotion("shark-alpha", 45));
+  assert.ok(first.surge >= 0 && first.surge <= 1);
+  const samples = Array.from({ length: 180 }, (_, frame) =>
+    sharkLungeMotion("shark-alpha", frame).surge);
+  assert.ok(Math.max(...samples) > 0.9);
+  assert.ok(Math.min(...samples) < 0.01);
+  assert.throws(() => sharkLungeMotion("", 1), /invalid_shark_animation/);
+  assert.throws(() => sharkLungeMotion("shark-alpha", -1), /invalid_shark_animation/);
 });
 
 test("animates hazard classes with stable, bounded motion personalities", () => {
