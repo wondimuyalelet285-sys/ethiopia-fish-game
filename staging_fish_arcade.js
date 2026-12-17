@@ -1036,7 +1036,7 @@ export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
   const directionY = speed > 0 && vy !== 0 ? vy / speed : (speed > 0 ? 0 : -1);
   const travelOffset = 24 * (1 - progress);
   return {
-    alpha: Math.min(1, progress * 3.5),
+    alpha: Math.min(1, progress * 1.8),
     scale: Math.max(0.35, Math.min(1.12, 0.35 + settle * 0.65)),
     offsetX: Object.is(-directionX * travelOffset, -0) ? 0 : -directionX * travelOffset,
     offsetY: Object.is(-directionY * travelOffset, -0) ? 0 : -directionY * travelOffset,
