@@ -92,6 +92,10 @@ test("adds brief size-sensitive individual fish dart bursts", () => {
   assert.ok(Math.abs(tiny.x) >= Math.abs(medium.x));
   assert.ok(Math.abs(medium.x) >= Math.abs(large.x));
   assert.ok(Math.abs(tiny.x) <= 2.4);
+  assert.ok(tiny.intensity >= medium.intensity);
+  assert.ok(medium.intensity >= large.intensity);
+  assert.ok(tiny.intensity >= 0 && tiny.intensity <= 1);
+  assert.equal(large.active, false);
   assert.throws(() => fishDartMotion("", 0.02, 0), /invalid_fish_dart_motion/);
 });
 
