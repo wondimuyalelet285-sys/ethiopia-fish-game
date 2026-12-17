@@ -105,7 +105,7 @@ test("normalizes authoritative fish snapshots", () => {
 });
 
 test("accepts only server-defined arcade entity types", () => {
-  const entities = ["fish", "golden_fish", "shark", "scorpion", "bomb"];
+  const entities = ["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"];
   for (const kind of entities) {
     const [item] = normalizeFishList([{
       fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05,
@@ -116,6 +116,7 @@ test("accepts only server-defined arcade entity types", () => {
   }
   assert.equal(entityAppearance("shark").isHazard, true);
   assert.equal(entityAppearance("scorpion").isHazard, true);
+  assert.equal(entityAppearance("strong_scorpion").isHazard, true);
   assert.equal(entityAppearance("bomb").isHazard, true);
   assert.equal(entityAppearance("golden_fish").isHazard, false);
   assert.throws(() => entityAppearance("unknown"), /invalid_entity_type/);
@@ -143,7 +144,7 @@ test("rejects entity rewards outside the authoritative arcade profile", () => {
     ["fish", 0], ["fish", 1001], ["fish", 1.5],
     ["golden_fish", 79], ["golden_fish", 81],
     ["shark", 0], ["shark", 1], ["shark", 401],
-    ["scorpion", 1], ["bomb", 1],
+    ["scorpion", 1], ["strong_scorpion", 1], ["bomb", 1],
   ]) {
     assert.throws(() => normalizeFishList([{
       ...base, fish_id: `bad-${kind}-${reward}`, kind, reward,
@@ -466,6 +467,35 @@ test("processes a shared hit before removing its fish from the local world", () 
   assert.equal(fish.has("fish-2"), false, "the authoritative hit removes the fish");
   assert.equal(createWorldShotFeedback(event, fish, 457), null,
     "a repeated hit cannot create another impact after the fish is removed");
+});
+
+test("awards strong scorpion rewards as 300 times the shot amount", () => {
+  for (const amount of [1, 2, 3, 4, 50]) {
+    const reward = amount * 300;
+    const fish = new Map([["strong", {
+      fish_id: "strong", x: 0.3, y: 0.7, kind: "strong_scorpion", reward: 0,
+    }]]);
+    const event = {
+      type: "shot_resolved",
+      payload: {
+        hit: true, amount, reward, entity_type: "strong_scorpion", fish_id: "strong",
+      },
+    };
+    const feedback = createWorldShotFeedback(event, fish, 123);
+    assert.equal(feedback.label, "STRONG SCORPION +" + reward);
+    assert.equal(feedback.impact, true);
+    applyWorldEvent(fish, event);
+    assert.equal(fish.has("strong"), false);
+  }
+  const fish = new Map([["strong", {
+    fish_id: "strong", x: 0.3, y: 0.7, kind: "strong_scorpion", reward: 0,
+  }]]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "shot_resolved",
+    payload: {
+      hit: true, amount: 2, reward: 599, entity_type: "strong_scorpion", fish_id: "strong",
+    },
+  }), /invalid_world_event/);
 });
 
 test("shows synchronized zero-reward impacts for non-shark hazards", () => {
