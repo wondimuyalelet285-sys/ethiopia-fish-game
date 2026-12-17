@@ -89,7 +89,7 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
 
         with patch(
             "postgres_world_service.secrets.randbelow",
-            side_effect=[94, 0, 0, 40, 4200, 0],
+            side_effect=[91, 0, 0, 40, 4200, 0],
         ):
             entity = _new_entity()
         self.assertEqual(entity["entity_type"], "strong_scorpion")
