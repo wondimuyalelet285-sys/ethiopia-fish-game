@@ -24,6 +24,7 @@ import {
   impactShakeOffset,
   impactParticlePosition,
   impactBurstMotion,
+  bombExplosionMotion,
   entityDespawnMotion,
   rewardPopupMotion,
   coinCounterValue,
@@ -580,6 +581,19 @@ test("shows synchronized zero-reward impacts for non-shark hazards", () => {
     assert.equal(feedback.y, 0.75);
     assert.equal(fish.has(kind), false);
   }
+});
+
+test("animates a distinct bomb explosion shockwave", () => {
+  const start = bombExplosionMotion(0);
+  const middle = bombExplosionMotion(0.5);
+  const end = bombExplosionMotion(1);
+  assert.ok(middle.radius > start.radius);
+  assert.ok(middle.innerRadius > start.innerRadius);
+  assert.ok(start.flashAlpha === 1);
+  assert.ok(end.alpha === 0 && end.flashAlpha === 0);
+  assert.ok(start.ringWidth > end.ringWidth);
+  assert.throws(() => bombExplosionMotion(-0.1), /invalid_bomb_explosion_progress/);
+  assert.throws(() => bombExplosionMotion(1.1), /invalid_bomb_explosion_progress/);
 });
 
 test("creates deterministic radial arcade impact particles", () => {
