@@ -673,3 +673,15 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     assert.equal(fish.size, 1);
   }
 });
+
+
+test("rejects client movement speeds outside the authoritative world entity limit", () => {
+  const first = { fish_id: "first", x: 0.2, y: 0.3, vx: 0.05, vy: 0.05 };
+  const second = { fish_id: "second", x: 0.4, y: 0.5, vx: 0.100001, vy: 0.05 };
+  const fish = new Map([["first", first], ["second", second]]);
+  assert.throws(() => applyWorldEvent(fish, {
+    type: "fish_moved", payload: { dt: 1, moved_fish: 2 },
+  }), /invalid_world_event/);
+  assert.deepEqual(first, { fish_id: "first", x: 0.2, y: 0.3, vx: 0.05, vy: 0.05 });
+  assert.deepEqual(second, { fish_id: "second", x: 0.4, y: 0.5, vx: 0.100001, vy: 0.05 });
+});
