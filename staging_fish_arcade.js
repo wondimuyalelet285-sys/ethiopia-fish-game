@@ -33,7 +33,9 @@ export function normalizeFishList(value) {
       ? Number.isSafeInteger(fish.reward) && fish.reward >= 1 && fish.reward <= 1000
       : kind === "golden_fish"
         ? fish.reward === 80
-        : fish.reward === 0;
+        : kind === "shark"
+          ? Number.isSafeInteger(fish.reward) && fish.reward >= 30 && fish.reward <= 400
+          : fish.reward === 0;
     if (!validReward) throw new TypeError("invalid_world_fish_reward");
     seenIds.add(fish.fish_id);
     return { ...fish, kind };
@@ -122,7 +124,9 @@ export function applyWorldEvent(fishMap, event) {
         ? reward >= 1
         : entityType === "golden_fish"
           ? reward === 80
-          : reward === 0;
+          : entityType === "shark"
+            ? reward >= 30 && reward <= 400
+            : reward === 0;
       const targetFish = fishMap.get(fishId);
       const targetKind = targetFish?.kind ?? targetFish?.entity_type ?? "fish";
       if (!validReward || !targetFish || targetFish.fish_id !== fishId ||
@@ -436,7 +440,7 @@ export function shotResultMessage(result) {
       : "Shot was not accepted.";
   }
   if (!result.hit) return "Shot fired — no fish hit.";
-  if (result.entity_type === "shark") return "🦈 Shark cleared — no coins awarded.";
+  if (result.entity_type === "shark") return "🦈 Shark defeated! +" + result.reward + " virtual coins";
   if (result.entity_type === "scorpion") return "🦂 Scorpion cleared — no coins awarded.";
   if (result.entity_type === "bomb") return "💣 Bomb cleared — no coins awarded.";
   if (result.entity_type === "golden_fish") return `🌟 Golden fish! +${result.reward} virtual coins`;
@@ -451,8 +455,14 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
   }
   if (!result.ok) return { label: "NOT ACCEPTED", tone: "warning", impact: false, x, y, createdAt };
   if (!result.hit) return { label: "MISS", tone: "muted", impact: false, x, y, createdAt };
-  if (["shark", "scorpion", "bomb"].includes(result.entity_type)) {
-    const hazardLabels = { shark: "SHARK CLEARED", scorpion: "SCORPION CLEARED", bomb: "BOMB CLEARED" };
+  if (result.entity_type === "shark") {
+    if (!Number.isSafeInteger(result.reward) || result.reward < 30 || result.reward > 400) {
+      throw new TypeError("invalid_shot_feedback");
+    }
+    return { label: "SHARK +" + result.reward, tone: "shark", impact: true, x, y, createdAt };
+  }
+  if (["scorpion", "bomb"].includes(result.entity_type)) {
+    const hazardLabels = { scorpion: "SCORPION CLEARED", bomb: "BOMB CLEARED" };
     return { label: hazardLabels[result.entity_type], tone: result.entity_type, impact: true, x, y, createdAt };
   }
   if (!Number.isSafeInteger(result.reward) || result.reward < 0) {
