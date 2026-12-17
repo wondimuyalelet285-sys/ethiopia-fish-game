@@ -247,6 +247,90 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(cur.fetchone()[0], 1)
 
 
+    def test_twenty_concurrent_shots_fan_out_in_order_to_both_players(self):
+        command_ids = [str(uuid.uuid4()) for _ in range(20)]
+        players = [self.player_id, self.observer_id]
+
+        with self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as first, self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as second:
+            first.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-1"}'
+            )
+            second.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-2"}'
+            )
+            for websocket in (first, second):
+                snapshot = websocket.receive_json()
+                self.assertEqual(snapshot["type"], "snapshot")
+                self.assertEqual(snapshot["sequence"], 0)
+                self.assertEqual(snapshot["payload"]["fish"][0]["fish_id"], self.fish_id)
+
+            def fire(index):
+                return PostgresShotService(
+                    self.connect, world_id=self.world
+                ).fire(
+                    players[index % 2], command_ids[index], 0.5, 0.5, 1
+                )
+
+            with ThreadPoolExecutor(max_workers=20) as pool:
+                futures = [pool.submit(fire, index) for index in range(20)]
+                results = [future.result(timeout=20) for future in futures]
+
+            self.assertTrue(all(result["ok"] for result in results))
+            self.assertEqual(sum(bool(result["hit"]) for result in results), 1)
+            self.assertEqual(sorted(result["reward"] for result in results)[0:19], [0] * 19)
+            self.assertEqual(sum(result["reward"] for result in results), 5)
+            self.assertEqual(sorted(result["sequence"] for result in results), list(range(1, 21)))
+
+            publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+
+            async def dispatch_all():
+                try:
+                    dispatcher = PostgresOutboxDispatcher(
+                        self.connect, RedisWorldBroker(publisher_redis).publish
+                    )
+                    batches = []
+                    for _ in range(20):
+                        batches.append(await dispatcher.dispatch_once())
+                    return batches
+                finally:
+                    await publisher_redis.aclose()
+
+            batches = asyncio.run(dispatch_all())
+            self.assertTrue(all(batch["published"] == 1 for batch in batches))
+            self.assertTrue(all(batch["failed"] == 0 for batch in batches))
+
+            for websocket in (first, second):
+                events = [websocket.receive_json() for _ in range(20)]
+                self.assertEqual([event["sequence"] for event in events], list(range(1, 21)))
+                self.assertTrue(all(event["type"] == "shot_resolved" for event in events))
+                self.assertEqual(sum(bool(event["payload"]["hit"]) for event in events), 1)
+                self.assertEqual(sum(event["payload"]["reward"] for event in events), 5)
+                for event in events:
+                    self.assertEqual(event["world_id"], self.world)
+                    self.assertNotIn("coins", event["payload"])
+                    self.assertNotIn("player_id", event["payload"])
+
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM coin_ledger WHERE user_id = ANY(%s) AND reason='fish_reward'",
+                    ([self.player_id, self.observer_id],),
+                )
+                self.assertEqual(cur.fetchone()[0], 1)
+                cur.execute(
+                    "SELECT COUNT(*) FROM shot_commands WHERE player_id = ANY(%s)",
+                    ([self.player_id, self.observer_id],),
+                )
+                self.assertEqual(cur.fetchone()[0], 20)
+                cur.execute(
+                    "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id=%s",
+                    (self.world, self.fish_id),
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
+
     def test_competing_players_resolve_one_shared_fish_once_for_both_clients(self):
         command_ids = [str(uuid.uuid4()), str(uuid.uuid4())]
         with self.client.websocket_connect(
