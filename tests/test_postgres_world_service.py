@@ -82,6 +82,18 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
                 entity = _new_entity()
             self.assertEqual(entity["entity_type"], "fish")
             self.assertEqual(entity["reward"], expected_reward)
+    def test_shark_virtual_coin_reward_spans_thirty_to_four_hundred(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        for reward_roll, expected_reward in ((0, 30), (370, 400)):
+            with self.subTest(expected_reward=expected_reward), patch(
+                "postgres_world_service.secrets.randbelow",
+                side_effect=[80, 0, 0, 40, 4200, reward_roll],
+            ):
+                entity = _new_entity()
+            self.assertEqual(entity["entity_type"], "shark")
+            self.assertEqual(entity["reward"], expected_reward)
 
 
 class SnapshotTransactionUnitTests(unittest.TestCase):
@@ -186,7 +198,10 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual(len(state["fish"]), 2)
         self.assertTrue(all(f["kind"] in {"fish", "golden_fish", "shark", "scorpion", "bomb"} for f in state["fish"]))
         for fish in state["fish"]:
-            if fish["kind"] in {"shark", "scorpion", "bomb"}:
+            if fish["kind"] == "shark":
+                self.assertGreaterEqual(fish["reward"], 30)
+                self.assertLessEqual(fish["reward"], 400)
+            elif fish["kind"] in {"scorpion", "bomb"}:
                 self.assertEqual(fish["reward"], 0)
             elif fish["kind"] == "golden_fish":
                 self.assertEqual(fish["reward"], 80)
@@ -248,7 +263,9 @@ class PostgresWorldServiceTests(unittest.TestCase):
             ("fish", 1001),
             ("golden_fish", 79),
             ("golden_fish", 81),
+            ("shark", 0),
             ("shark", 1),
+            ("shark", 401),
             ("scorpion", 1),
             ("bomb", 1),
         )
@@ -265,8 +282,8 @@ class PostgresWorldServiceTests(unittest.TestCase):
 
         # All valid boundaries remain insertable, including the 80-coin golden fish.
         for entity_type, reward in (("fish", 1), ("fish", 1000),
-                                    ("golden_fish", 80), ("shark", 0),
-                                    ("scorpion", 0), ("bomb", 0)):
+                                    ("golden_fish", 80), ("shark", 30),
+                                    ("shark", 400), ("scorpion", 0), ("bomb", 0)):
             with self.subTest(valid_entity_type=entity_type, reward=reward):
                 self.add_fish(0.5, 0.5, 0, 0)
                 with self.connect() as conn, conn.cursor() as cur:
