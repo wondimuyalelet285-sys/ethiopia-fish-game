@@ -6,6 +6,7 @@ import {
   isSafeStagingEndpoints,
   applyWorldEvent,
   clampShotAmount,
+  sharkFinSway,
   entityAppearance,
   shotResultMessage,
   shotErrorMessage,
@@ -676,6 +677,15 @@ test("assigns stable distinct color palettes to fish without changing golden fis
   assert.ok(first.light.startsWith("#"));
   assert.throws(() => fishColorPalette(""), /invalid_fish_palette/);
   assert.throws(() => fishColorPalette("fish-a", "shark"), /invalid_fish_palette/);
+});
+
+test("animates the shark tail fin smoothly and deterministically", () => {
+  const first = sharkFinSway("shark-1", 12);
+  assert.equal(first, sharkFinSway("shark-1", 12));
+  assert.notEqual(first, sharkFinSway("shark-1", 30));
+  assert.ok(first >= -0.12 && first <= 0.12);
+  assert.throws(() => sharkFinSway("", 1), /invalid_shark_animation/);
+  assert.throws(() => sharkFinSway("shark-1", -1), /invalid_shark_animation/);
 });
 
 test("gives each fish a stable varied body silhouette", () => {
