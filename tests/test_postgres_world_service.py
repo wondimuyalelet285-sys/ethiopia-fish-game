@@ -12,6 +12,23 @@ DATABASE_URL = os.getenv("TEST_DATABASE_URL")
 
 
 class WorldEntitySpawnUnitTests(unittest.TestCase):
+    def test_wave_formations_keep_distinct_bounded_spacing(self):
+        from postgres_world_service import _wave_positions
+
+        line = _wave_positions(2, 0.5, "line")
+        fan = _wave_positions(2, 0.5, "fan")
+        wide = _wave_positions(2, 0.5, "wide")
+        self.assertAlmostEqual(line[1] - line[0], 0.07)
+        self.assertAlmostEqual(fan[1] - fan[0], 0.07)
+        self.assertAlmostEqual(wide[1] - wide[0], 0.16)
+        self.assertTrue(all(0.08 <= point <= 0.92 for point in wide))
+
+    def test_wave_formation_rejects_unknown_pattern(self):
+        from postgres_world_service import _wave_positions
+
+        with self.assertRaises(ValueError):
+            _wave_positions(2, 0.5, "spiral")
+
     def test_spawn_can_enter_from_all_four_edges(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
