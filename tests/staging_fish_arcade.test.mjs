@@ -386,6 +386,7 @@ test("shows a permanent account restriction when the shot API rejects a newly ba
 test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }), /Golden fish.*80/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 30 }), /Shark defeated.*30.*virtual coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "strong_scorpion", reward: 15000 }), /Strong scorpion defeated.*15000.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
@@ -747,11 +748,14 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "shark", reward: 30 },
     { entity_type: "shark", reward: 400 },
     { entity_type: "scorpion", reward: 0 },
+    { entity_type: "strong_scorpion", reward: 15000, storedReward: 0 },
     { entity_type: "bomb", reward: 0 },
   ];
   for (const [index, item] of valid.entries()) {
     const id = "fish-" + index;
-    const fish = new Map([[id, { fish_id: id, kind: item.entity_type, reward: item.reward }]]);
+    const fish = new Map([[id, {
+      fish_id: id, kind: item.entity_type, reward: item.storedReward ?? item.reward,
+    }]]);
     assert.doesNotThrow(() => applyWorldEvent(fish, {
       type: "shot_resolved",
       payload: { hit: true, amount: 50, reward: item.reward, entity_type: item.entity_type, fish_id: id },
@@ -766,6 +770,7 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "shark", reward: 1 },
     { entity_type: "shark", reward: 401 },
     { entity_type: "scorpion", reward: 1 },
+    { entity_type: "strong_scorpion", reward: 1 },
     { entity_type: "bomb", reward: 1 },
   ];
   for (const item of invalid) {
