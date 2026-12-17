@@ -17,8 +17,8 @@ class LoadTestSafetyTests(unittest.TestCase):
     def test_explicitly_blocks_the_live_render_demo(self):
         self.assertIn("ethiopia-fish-game.onrender.com", self.script)
         self.assertIn("The live Render demo is forbidden", self.script)
-        self.assertIn("targetsLiveRender(wsUrl, 'wss:')", self.script)
-        self.assertIn("targetsLiveRender(origin, 'https:')", self.script)
+        self.assertIn("targetsLiveRender(wsUrl)", self.script)
+        self.assertIn("targetsLiveRender(origin)", self.script)
         self.assertIn("new URL(value)", self.script)
         self.assertIn("hostname.endsWith", self.script)
         self.assertIn("auth_failures: ['count==0']", self.script)
