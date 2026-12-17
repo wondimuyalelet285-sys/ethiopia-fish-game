@@ -433,6 +433,56 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertNotIn("player_id", payload)
 
 
+    def test_burst_of_twenty_shots_awards_one_fish_once_and_orders_every_event(self):
+        self.add_fish(reward=25)
+        shots = [
+            (self.players[index % len(self.players)], str(uuid.uuid4()))
+            for index in range(20)
+        ]
+
+        def fire(shot):
+            player, command = shot
+            return self.service.fire(player, command, 0.5, 0.5, 1)
+
+        with ThreadPoolExecutor(max_workers=20) as pool:
+            results = list(pool.map(fire, shots))
+
+        self.assertEqual(sum(1 for result in results if result["hit"]), 1)
+        winner = next(result for result in results if result["hit"])
+        self.assertEqual(winner["reward"], 25)
+        self.assertEqual(sum(result["reward"] for result in results), 25)
+        self.assertTrue(all(result["ok"] for result in results))
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM world_fish WHERE world_id=%s",
+                (self.world,),
+            )
+            self.assertEqual(cur.fetchone()[0], 0)
+            cur.execute(
+                """SELECT COUNT(*) FROM coin_ledger
+                   WHERE user_id = ANY(%s) AND reason='fish_reward'""",
+                (self.players,),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+            cur.execute(
+                """SELECT COUNT(*) FROM coin_ledger
+                   WHERE user_id = ANY(%s) AND reason='shot_cost'""",
+                (self.players,),
+            )
+            self.assertEqual(cur.fetchone()[0], 20)
+            cur.execute(
+                """SELECT sequence, payload->>'hit'
+                   FROM world_event_outbox
+                   WHERE world_id=%s AND event_type='shot_resolved'
+                   ORDER BY sequence""",
+                (self.world,),
+            )
+            events = cur.fetchall()
+
+        self.assertEqual([row[0] for row in events], list(range(1, 21)))
+        self.assertEqual(sum(1 for _, hit in events if hit == "true"), 1)
+
     def test_concurrent_players_can_consume_two_overlapping_fish_without_double_claims(self):
         first_fish = self.add_fish(reward=10, x=0.5, y=0.5, radius=0.08)
         second_fish = self.add_fish(reward=15, x=0.5, y=0.5, radius=0.08)
