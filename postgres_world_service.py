@@ -134,11 +134,11 @@ class PostgresWorldService:
                     """
                     UPDATE world_fish
                     SET
-                        x = (x + vx * %s) - FLOOR(x + vx * %s),
-                        y = (y + vy * %s) - FLOOR(y + vy * %s)
+                        x = x + vx * %s,
+                        y = y + vy * %s
                     WHERE world_id = %s
                     """,
-                    (dt, dt, dt, dt, self.world_id),
+                    (dt, dt, self.world_id),
                 )
                 moved = cur.rowcount
                 cur.execute(
@@ -150,7 +150,11 @@ class PostgresWorldService:
                     """
                     DELETE FROM world_fish
                     WHERE world_id = %s
-                      AND spawned_at < NOW() - (%s * INTERVAL '1 second')
+                      AND (
+                          spawned_at < NOW() - (%s * INTERVAL '1 second')
+                          OR x < -0.12 OR x > 1.12
+                          OR y < -0.12 OR y > 1.12
+                      )
                     RETURNING fish_id
                     """,
                     (self.world_id, ENTITY_LIFETIME_SECONDS),
