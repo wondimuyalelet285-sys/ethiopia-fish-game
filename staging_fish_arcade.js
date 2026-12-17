@@ -689,6 +689,20 @@ export function fishVisualScale(fishId) {
   return 0.88 + (seed % 25) / 100;
 }
 
+export function fishShadowProfile(fontSize, depth) {
+  if (!Number.isFinite(fontSize) || fontSize <= 0 ||
+      !Number.isFinite(depth)) {
+    throw new TypeError("invalid_fish_shadow_profile");
+  }
+  const layer = Math.max(0, Math.min(1, depth));
+  return {
+    y: fontSize * (0.31 + layer * 0.055),
+    radiusX: fontSize * (0.27 + layer * 0.055),
+    radiusY: fontSize * 0.075,
+    alpha: 0.10 + layer * 0.09,
+  };
+}
+
 export function fishDepthProfile(fishId, normalizedY) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(normalizedY)) {
@@ -1471,6 +1485,14 @@ export function startStagingFishArcade({
           ctx.scale(entrance.scale, entrance.scale);
           ctx.translate(entrance.offsetX, entrance.offsetY - entrance.lift);
         }
+        const shadow = fishShadowProfile(fontSize, depthProfile.depth);
+        ctx.save();
+        ctx.globalAlpha *= shadow.alpha;
+        ctx.fillStyle = "rgba(0, 8, 24, .72)";
+        ctx.beginPath();
+        ctx.ellipse(0, shadow.y, shadow.radiusX, shadow.radiusY, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
         if (!appearance.isHazard) {
           const bodyFlex = fishBodyFlex(item.fish_id, frame);
           ctx.scale(bodyFlex.scaleX, bodyFlex.scaleY);
