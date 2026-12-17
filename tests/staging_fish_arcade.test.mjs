@@ -38,6 +38,7 @@ import {
   fishHorizontalOffset,
   fishCurrentDrift,
   fishSchoolMotion,
+  fishSpeciesSwimMotion,
   fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
