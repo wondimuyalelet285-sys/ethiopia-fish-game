@@ -103,7 +103,7 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         profiles = (
             (0, "fish", 0.060),
             (77, "shark", 0.080),
-            (91, "strong_scorpion", 0.070),
+            (91, "strong_scorpion", 0.065),
             (94, "bomb", 0.0355),
         )
         for profile_roll, expected_kind, expected_speed in profiles:
