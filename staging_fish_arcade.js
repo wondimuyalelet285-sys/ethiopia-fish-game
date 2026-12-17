@@ -1026,6 +1026,17 @@ export function projectileMuzzleOrigin(cannon, angle, muzzleLength = 36) {
   };
 }
 
+export function projectileGlowMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_projectile_glow_progress");
+  }
+  const pulse = 0.5 + Math.sin(progress * Math.PI * 8) * 0.5;
+  return {
+    radius: 5 + pulse * 3 + (1 - progress) * 2,
+    alpha: (1 - progress) * (0.28 + pulse * 0.22),
+  };
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -2254,6 +2265,13 @@ export function startStagingFishArcade({
       ctx.beginPath();
       ctx.moveTo(origin.x, origin.y);
       ctx.lineTo(point.x, point.y);
+      ctx.stroke();
+      const projectileGlow = projectileGlowMotion(progress);
+      ctx.globalAlpha = projectileGlow.alpha;
+      ctx.strokeStyle = "#fff4b8";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(point.x, point.y, projectileGlow.radius * 1.65, 0, Math.PI * 2);
       ctx.stroke();
       ctx.globalAlpha = 1 - progress;
       ctx.shadowColor = "#fff0a8";
