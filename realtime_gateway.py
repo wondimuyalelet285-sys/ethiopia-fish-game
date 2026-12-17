@@ -64,7 +64,9 @@ def _valid_world_entity(entity: Any) -> bool:
         return 1 <= reward <= 1000
     if kind == "golden_fish":
         return reward == 80
-    return reward == 0
+    if kind == "shark":
+        return 30 <= reward <= 400
+    return kind in {"scorpion", "bomb"} and reward == 0
 
 
 
@@ -130,7 +132,9 @@ def _valid_broker_event(event: dict[str, Any]) -> bool:
             return 1 <= reward <= 1000
         if kind == "golden_fish":
             return reward == 80
-        return kind in {"shark", "scorpion", "bomb"} and reward == 0
+        if kind == "shark":
+            return 30 <= reward <= 400
+        return kind in {"scorpion", "bomb"} and reward == 0
     return False
 
 
