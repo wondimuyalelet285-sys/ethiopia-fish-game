@@ -39,7 +39,7 @@ import {
   fishCurrentDrift,
   fishSchoolMotion,
   fishSchoolHeading,
-  smoothFishHeading,
+  smoothFishHeading,\n  fishTurnBank,
   fishSpeciesSwimMotion,
   fishDartMotion,\n  fishDartLean,
   fishScaleShimmer,
@@ -128,6 +128,16 @@ test("smooths fish turns along the shortest angular path", () => {
   assert.equal(smoothFishHeading(0, Math.PI / 2, 0), 0);
   assert.ok(Math.abs(smoothFishHeading(0, Math.PI / 2, 0.5) - Math.PI / 4) < 1e-12);
   assert.throws(() => smoothFishHeading(0, 1, 1.1), /invalid_fish_heading_smoothing/);
+});
+
+test("leans fish naturally into smooth heading turns", () => {
+  assert.ok(fishTurnBank(0, 0.4) > 0);
+  assert.ok(fishTurnBank(0, -0.4) < 0);
+  assert.equal(fishTurnBank(1, 1), 0);
+  assert.ok(Math.abs(fishTurnBank(0, Math.PI)) <= 0.16);
+  const acrossWrap = fishTurnBank(Math.PI - 0.1, -Math.PI + 0.1);
+  assert.ok(Math.abs(acrossWrap) < 0.1);
+  assert.throws(() => fishTurnBank(NaN, 0), /invalid_fish_turn_bank/);
 });
 
 test("nearby same-species fish gently align their swim heading", () => {
