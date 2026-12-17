@@ -689,6 +689,26 @@ export function fishVisualScale(fishId) {
   return 0.88 + (seed % 25) / 100;
 }
 
+export function fishDepthProfile(fishId, normalizedY) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(normalizedY)) {
+    throw new TypeError("invalid_fish_depth_profile");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Higher on screen reads as farther away; lower reads as closer.
+  const depth = Math.max(0, Math.min(1, normalizedY));
+  const stableJitter = ((seed % 101) - 50) * 0.00004;
+  return {
+    depth,
+    scale: 0.84 + depth * 0.24,
+    alpha: 0.86 + depth * 0.14,
+    sortKey: depth + stableJitter,
+  };
+}
+
 export function entityVisualScale(kind, fishId) {
   if (!entityKinds.has(kind) || typeof fishId !== "string" || !fishId) {
     throw new TypeError("invalid_entity_visual_scale");
@@ -1411,7 +1431,10 @@ export function startStagingFishArcade({
       if (!activeFishIds.has(fishId)) fishRenderedAngles.delete(fishId);
     }
     const schoolPeers = [...fish.values()];
-    for (const item of schoolPeers) {
+    const renderOrder = [...schoolPeers].sort((left, right) =>
+      fishDepthProfile(left.fish_id, fishDisplayPosition(left, visualElapsed).y).sortKey -
+      fishDepthProfile(right.fish_id, fishDisplayPosition(right, visualElapsed).y).sortKey);
+    for (const item of renderOrder) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
       const currentDrift = fishCurrentDrift(item.fish_id, frame);
       const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
@@ -1421,7 +1444,8 @@ export function startStagingFishArcade({
       const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x + speciesMotion.x;
       const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y + speciesMotion.y;
       const appearance = entityAppearance(item.kind);
-      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
+      const depthProfile = fishDepthProfile(item.fish_id, displayPosition.y);
+      const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id) * depthProfile.scale;
       const margin = fontSize * 0.7;
       const positions = fishRenderPositions(x, y, margin, width, height);
       const baseAngle = appearance.isHazard
@@ -1437,6 +1461,7 @@ export function startStagingFishArcade({
         ctx.save();
         ctx.translate(point.x, point.y);
         ctx.rotate(angle);
+        ctx.globalAlpha *= depthProfile.alpha;
         const spawnedAt = fishSpawnedAt.get(item.fish_id);
         if (spawnedAt !== undefined) {
           const entranceDuration = item.radius >= 0.075 ? 950 : 650;
