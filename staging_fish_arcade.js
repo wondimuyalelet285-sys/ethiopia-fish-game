@@ -513,6 +513,16 @@ export function cannonRecoil(now, firedAt) {
   return 8 * (1 - progress) ** 2;
 }
 
+export function projectileTravelDuration(origin, target, speed = 2.2) {
+  if (!origin || !target ||
+      ![origin.x, origin.y, target.x, target.y, speed].every(Number.isFinite) ||
+      speed <= 0 || speed > 20) {
+    throw new TypeError("invalid_projectile_travel");
+  }
+  const distance = Math.hypot(target.x - origin.x, target.y - origin.y);
+  return Math.max(120, Math.min(420, distance / speed));
+}
+
 export function projectilePoint(origin, target, progress) {
   if (!origin || !target ||
       ![origin.x, origin.y, target.x, target.y, progress].every(Number.isFinite) ||
@@ -1218,7 +1228,8 @@ export function startStagingFishArcade({
     }
     for (let i = projectiles.length - 1; i >= 0; i -= 1) {
       const shot = projectiles[i];
-      const progress = Math.min(1, (now - shot.createdAt) / 180);
+      const duration = Number.isFinite(shot.durationMs) ? shot.durationMs : 180;
+      const progress = Math.min(1, (now - shot.createdAt) / duration);
       if (progress >= 1) {
         projectiles.splice(i, 1);
         continue;
@@ -1410,7 +1421,13 @@ export function startStagingFishArcade({
     soundController.playShot();
     const x = aim.x;
     const y = aim.y;
-    projectiles.push({ x, y, createdAt: now });
+    const shotRect = canvas.getBoundingClientRect();
+    const shotOrigin = { x: shotRect.width / 2, y: shotRect.height - 28 };
+    const shotTarget = { x: x * shotRect.width, y: y * shotRect.height };
+    projectiles.push({
+      x, y, createdAt: now,
+      durationMs: projectileTravelDuration(shotOrigin, shotTarget),
+    });
     message.textContent = "Shot sent to the shared ocean…";
     invalidateBalanceRead();
     try {
