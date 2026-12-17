@@ -457,13 +457,19 @@ export function fishDartMotion(fishId, radius, frame) {
   }
   // Tiny fish occasionally make a brief dart, then settle back into their glide.
   const cycle = (frame + seed % 170) % 170;
-  const burst = Math.max(0, Math.sin((cycle / 34) * Math.PI));
+  const pulse = Math.max(0, Math.sin((cycle / 34) * Math.PI));
+  // Smoothstep gives the dart a quick push and a softer return to the glide.
+  const burst = pulse * pulse * (3 - 2 * pulse);
   const sizeFactor = radius < 0.035 ? 1 : radius < 0.075 ? 0.38 : 0.12;
   const direction = (seed % 2) ? 1 : -1;
+  const verticalDirection = (seed % 3) ? -1 : 1;
+  const intensity = burst * sizeFactor;
   return {
-    x: direction * burst * burst * 2.4 * sizeFactor,
-    y: Math.sin(cycle * 0.19 + (seed % 31)) * burst * 0.8 * sizeFactor,
-    active: burst > 0.02 && sizeFactor > 0.12,
+    x: direction * intensity * 2.4,
+    y: verticalDirection * intensity * 0.8 +
+      Math.sin(cycle * 0.19 + (seed % 31)) * intensity * 0.35,
+    intensity,
+    active: intensity > 0.02 && sizeFactor > 0.12,
   };
 }
 
