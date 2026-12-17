@@ -46,7 +46,17 @@ def _new_entity() -> dict[str, Any]:
             break
     # Spawn from any edge so the shared ocean has traffic in every direction.
     edge = secrets.randbelow(4)  # 0=left, 1=right, 2=top, 3=bottom
-    speed = 0.025 + secrets.randbelow(36) / 1000
+    speed_roll = secrets.randbelow(36)
+    # Different entity classes have readable movement personalities:
+    # sharks are fast, bombs drift slowly, and scorpions move at a steady pace.
+    if kind == "shark":
+        speed = 0.045 + speed_roll / 1000
+    elif kind == "bomb":
+        speed = 0.018 + speed_roll / 2000
+    elif kind in ("scorpion", "strong_scorpion"):
+        speed = 0.030 + speed_roll / 1000
+    else:
+        speed = 0.025 + speed_roll / 1000
     drift = (secrets.randbelow(81) - 40) / 1000
     along_edge = 0.08 + secrets.randbelow(8400) / 10000
     if edge == 0:
