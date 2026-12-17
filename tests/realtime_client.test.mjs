@@ -270,6 +270,25 @@ test("rejects server messages larger than the protocol byte limit before JSON pa
   client.close();
 });
 
+test("rejects multibyte server messages over the byte limit even below the UTF-16 length limit", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  const oversizedUtf8 = "é".repeat(32 * 1024 + 1);
+  assert.ok(oversizedUtf8.length <= 64 * 1024);
+  assert.ok(new TextEncoder().encode(oversizedUtf8).byteLength > 64 * 1024);
+  socket.rawMessage(oversizedUtf8);
+  assert.equal(socket.closeCalls[0]?.code, 1002);
+  assert.equal(socket.closeCalls[0]?.reason, "server message too large");
+  client.close();
+});
+
 test("closes cleanly on valid JSON values that are not event objects", async () => {
   for (const raw of ["null", "[]", '"text"', "42"]) {
     resetSockets();
