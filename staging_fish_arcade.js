@@ -996,17 +996,25 @@ export function createWorldShotFeedback(event, fishMap, createdAt) {
   };
 }
 
-export function entitySpawnMotion(elapsedMs, durationMs = 650) {
+export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
   if (!Number.isFinite(elapsedMs) || elapsedMs < 0 ||
-      !Number.isFinite(durationMs) || durationMs < 200 || durationMs > 2000) {
+      !Number.isFinite(durationMs) || durationMs < 200 || durationMs > 2000 ||
+      !Number.isFinite(vx) || !Number.isFinite(vy) || Math.abs(vx) > 0.1 || Math.abs(vy) > 0.1) {
     throw new TypeError("invalid_entity_spawn_time");
   }
   const progress = Math.min(1, elapsedMs / durationMs);
-  // A quick, soft scale-in gives newly arrived fish a lively arcade entrance.
+  // Larger entities take a little longer to settle; all entities enter from
+  // just behind their travel direction instead of popping into view.
   const settle = 1 - Math.exp(-7 * progress) * Math.cos(progress * Math.PI * 2.2);
+  const speed = Math.hypot(vx, vy);
+  const directionX = speed > 0 ? vx / speed : 0;
+  const directionY = speed > 0 ? vy / speed : -1;
+  const travelOffset = 24 * (1 - progress);
   return {
     alpha: Math.min(1, progress * 3.5),
     scale: Math.max(0.35, Math.min(1.12, 0.35 + settle * 0.65)),
+    offsetX: -directionX * travelOffset,
+    offsetY: -directionY * travelOffset,
     lift: (1 - progress) * 9,
     complete: progress >= 1,
   };
@@ -1356,10 +1364,12 @@ export function startStagingFishArcade({
         ctx.rotate(angle);
         const spawnedAt = fishSpawnedAt.get(item.fish_id);
         if (spawnedAt !== undefined) {
-          const entrance = entitySpawnMotion(Math.max(0, renderNow - spawnedAt));
+          const entranceDuration = item.radius >= 0.075 ? 950 : 650;
+          const entrance = entitySpawnMotion(
+            Math.max(0, renderNow - spawnedAt), entranceDuration, item.vx, item.vy);
           ctx.globalAlpha *= entrance.alpha;
           ctx.scale(entrance.scale, entrance.scale);
-          ctx.translate(0, -entrance.lift);
+          ctx.translate(entrance.offsetX, entrance.offsetY - entrance.lift);
         }
         if (!appearance.isHazard) {
           const bodyFlex = fishBodyFlex(item.fish_id, frame);
