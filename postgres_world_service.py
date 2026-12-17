@@ -196,7 +196,7 @@ class PostgresWorldService:
                     wave_size = min(MAX_SPAWNS_PER_TICK, remaining)
                     wave_edge = secrets.randbelow(4)
                     wave_start = 0.15 + secrets.randbelow(7000) / 10000
-                    wave_pattern = "line" if secrets.randbelow(2) == 0 else "fan"
+                    wave_pattern = ("line", "fan", "wide")[secrets.randbelow(3)]
                     wave_positions = _wave_positions(wave_size, wave_start, wave_pattern)
                     for wave_position in wave_positions:
                         entity = _new_entity(wave_edge, wave_position)
