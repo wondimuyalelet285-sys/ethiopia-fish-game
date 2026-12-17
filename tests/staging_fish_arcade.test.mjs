@@ -22,6 +22,7 @@ import {
   impactParticlePosition,
   impactBurstMotion,
   entityDespawnMotion,
+  projectileMuzzleOrigin,
   projectilePoint,
   projectileTravelDuration,
   fishVisualOffset,
@@ -579,6 +580,15 @@ test("creates deterministic radial arcade impact particles", () => {
   });
   assert.throws(() => impactParticlePosition(effect, 12, 0.5), /invalid_impact_particle/);
   assert.throws(() => impactParticlePosition(effect, 0, 1.1), /invalid_impact_particle/);
+});
+
+test("launches each projectile from the cannon muzzle in its fired direction", () => {
+  assert.deepEqual(projectileMuzzleOrigin({ x: 100, y: 200 }, 0), { x: 136, y: 200 });
+  const upward = projectileMuzzleOrigin({ x: 100, y: 200 }, -Math.PI / 2, 40);
+  assert.ok(Math.abs(upward.x - 100) < 1e-10);
+  assert.ok(Math.abs(upward.y - 160) < 1e-10);
+  assert.throws(() => projectileMuzzleOrigin({ x: 0, y: 0 }, 0, -1), /invalid_projectile_muzzle_origin/);
+  assert.throws(() => projectileMuzzleOrigin({ x: 0, y: 0 }, Infinity), /invalid_projectile_muzzle_origin/);
 });
 
 test("animates a cosmetic projectile along the aimed path", () => {
