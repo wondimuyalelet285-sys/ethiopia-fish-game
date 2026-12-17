@@ -36,6 +36,40 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
             self.assertEqual((entity["vy"] > 0) - (entity["vy"] < 0), vy_sign)
             self.assertEqual(entity["entity_type"], "fish")
 
+    def test_spawn_velocities_are_bounded_and_point_inward_from_every_edge(self):
+        from unittest.mock import patch
+        from postgres_world_service import _new_entity
+
+        for edge in range(4):
+            for speed_roll, expected_speed in ((0, 0.025), (35, 0.060)):
+                for drift_roll, expected_drift in ((0, -0.04), (80, 0.04)):
+                    with self.subTest(
+                        edge=edge, speed=expected_speed, drift=expected_drift
+                    ), patch(
+                        "postgres_world_service.secrets.randbelow",
+                        side_effect=[0, edge, speed_roll, drift_roll, 4200, 0],
+                    ):
+                        entity = _new_entity()
+
+                    self.assertLessEqual(abs(entity["vx"]), 0.1)
+                    self.assertLessEqual(abs(entity["vy"]), 0.1)
+                    if edge == 0:
+                        self.assertEqual(entity["x"], 0.0)
+                        self.assertAlmostEqual(entity["vx"], expected_speed)
+                        self.assertAlmostEqual(entity["vy"], expected_drift)
+                    elif edge == 1:
+                        self.assertEqual(entity["x"], 1.0)
+                        self.assertAlmostEqual(entity["vx"], -expected_speed)
+                        self.assertAlmostEqual(entity["vy"], expected_drift)
+                    elif edge == 2:
+                        self.assertEqual(entity["y"], 0.0)
+                        self.assertAlmostEqual(entity["vx"], expected_drift)
+                        self.assertAlmostEqual(entity["vy"], expected_speed)
+                    else:
+                        self.assertEqual(entity["y"], 1.0)
+                        self.assertAlmostEqual(entity["vx"], expected_drift)
+                        self.assertAlmostEqual(entity["vy"], -expected_speed)
+
     def test_ordinary_fish_virtual_coin_reward_spans_one_to_one_thousand(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
