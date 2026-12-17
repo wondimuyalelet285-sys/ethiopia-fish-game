@@ -730,6 +730,25 @@ export function ambientBubblePosition(index, frame, width, height) {
   };
 }
 
+export function waterCausticPatch(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 10 ||
+      ![frame, width, height].every(Number.isFinite) ||
+      frame < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_water_caustic");
+  }
+  const phase = index * 1.83;
+  const drift = frame * (0.12 + (index % 3) * 0.035);
+  return {
+    x: (index * 137 + Math.sin(frame * 0.012 + phase) * 24 + drift) % width,
+    y: height * (0.08 + (index % 5) * 0.105) +
+      Math.sin(frame * 0.019 + phase) * 8,
+    radiusX: 12 + (index % 4) * 5,
+    radiusY: 2.2 + (index % 3) * 0.8,
+    rotation: Math.sin(frame * 0.01 + phase) * 0.18,
+    alpha: 0.07 + (Math.sin(frame * 0.045 + phase) + 1) * 0.045,
+  };
+}
+
 export function impactShakeOffset(now, impactAt) {
   if (![now, impactAt].every(Number.isFinite) || now < 0 || impactAt < 0) {
     throw new TypeError("invalid_impact_shake");
@@ -1145,6 +1164,19 @@ export function startStagingFishArcade({
       ctx.fill();
     }
     ctx.restore();
+    // Moving caustic highlights mimic sunlight rippling through clear water.
+    for (let i = 0; i < 10; i++) {
+      const patch = waterCausticPatch(i, frame, width, height);
+      ctx.save();
+      ctx.globalAlpha = patch.alpha;
+      ctx.strokeStyle = "#b8f5ff";
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.ellipse(patch.x, patch.y, patch.radiusX, patch.radiusY,
+        patch.rotation, 0.12, Math.PI * 1.82);
+      ctx.stroke();
+      ctx.restore();
+    }
     for (let i = 0; i < 18; i++) {
       const bubble = ambientBubblePosition(i, frame, width, height);
       ctx.beginPath();
