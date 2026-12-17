@@ -424,12 +424,12 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(cur.fetchone()[0], 2)
 
 
-    def test_shared_hazard_hit_reaches_both_players_without_coin_reward(self):
-        # Turn the fixture entity into a zero-reward shark before either client
+    def test_shared_shark_hit_broadcasts_reward_without_exposing_private_balances(self):
+        # Turn the fixture entity into a 30-coin shark before either client
         # connects, so both snapshots and the authoritative shot see the hazard.
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
-                "UPDATE world_fish SET entity_type='shark', reward=0 WHERE world_id=%s AND fish_id=%s",
+                "UPDATE world_fish SET entity_type='shark', reward=30 WHERE world_id=%s AND fish_id=%s",
                 (self.world, self.fish_id),
             )
 
@@ -455,8 +455,8 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
             self.assertTrue(result["ok"])
             self.assertTrue(result["hit"])
             self.assertEqual(result["entity_type"], "shark")
-            self.assertEqual(result["reward"], 0)
-            self.assertEqual(result["coins"], 98)
+            self.assertEqual(result["reward"], 30)
+            self.assertEqual(result["coins"], 128)
 
             publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
 
@@ -481,7 +481,7 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(event["type"], "shot_resolved")
                 self.assertTrue(event["payload"]["hit"])
                 self.assertEqual(event["payload"]["entity_type"], "shark")
-                self.assertEqual(event["payload"]["reward"], 0)
+                self.assertEqual(event["payload"]["reward"], 30)
                 self.assertEqual(event["payload"]["fish_id"], self.fish_id)
                 self.assertNotIn("coins", event["payload"])
                 self.assertNotIn("player_id", event["payload"])
@@ -492,13 +492,13 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                     ([self.player_id, self.observer_id],),
                 )
                 balances = dict(cur.fetchall())
-                self.assertEqual(balances[self.player_id], 98)
+                self.assertEqual(balances[self.player_id], 128)
                 self.assertEqual(balances[self.observer_id], 100)
                 cur.execute(
                     "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND reason='fish_reward'",
                     (self.player_id,),
                 )
-                self.assertEqual(cur.fetchone()[0], 0)
+                self.assertEqual(cur.fetchone()[0], 1)
                 cur.execute(
                     "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id=%s",
                     (self.world, self.fish_id),
