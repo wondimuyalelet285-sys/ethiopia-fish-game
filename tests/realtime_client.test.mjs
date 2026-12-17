@@ -48,8 +48,9 @@ class FakeWebSocket {
 }
 FakeWebSocket.instances = [];
 
-function envelope(sequence, type = "snapshot", worldId = "public-ocean", payload = {}) {
-  return { v: 1, world_id: worldId, sequence, type, payload };
+function envelope(sequence, type = "snapshot", worldId = "public-ocean", payload) {
+  const body = payload ?? (type === "snapshot" ? { fish: [] } : {});
+  return { v: 1, world_id: worldId, sequence, type, payload: body };
 }
 function resetSockets() { FakeWebSocket.instances = []; }
 
@@ -399,6 +400,32 @@ test("clears heartbeat timeout after receiving pong", async () => {
   client.close();
 });
 
+
+test("rejects snapshots with missing, malformed, or unexpected payload fields", async () => {
+  const invalidPayloads = [
+    {},
+    { fish: null },
+    { fish: [], injected: true },
+  ];
+  for (const payload of invalidPayloads) {
+    resetSockets();
+    const snapshots = [];
+    const client = connectFishWorld({
+      url: "wss://staging.example/ws/world",
+      getInitData: () => "fresh-init-data",
+      WebSocketImpl: FakeWebSocket,
+      onSnapshot: (event) => snapshots.push(event.sequence),
+    });
+    await wait();
+    const socket = FakeWebSocket.instances[0];
+    socket.open();
+    socket.message(envelope(1, "snapshot", "public-ocean", payload));
+    assert.equal(socket.closeCalls[0]?.code, 1002);
+    assert.equal(socket.closeCalls[0]?.reason, "invalid world snapshot");
+    assert.deepEqual(snapshots, []);
+    client.close();
+  }
+});
 
 test("closes when the game rejects an authoritative snapshot", async () => {
   resetSockets();
