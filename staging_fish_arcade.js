@@ -765,7 +765,9 @@ export function fishShadowProfile(fontSize, depth) {
   return {
     y: fontSize * (0.31 + layer * 0.055),
     radiusX: fontSize * (0.27 + layer * 0.055),
-    radiusY: fontSize * 0.075,
+    radiusY: fontSize * (0.075 + layer * 0.012),
+    blur: fontSize * (0.11 + layer * 0.045),
+    offsetY: fontSize * (0.018 + layer * 0.012),
     alpha: 0.10 + layer * 0.09,
   };
 }
@@ -1029,6 +1031,23 @@ export function underwaterLightRayMotion(index, frame, width, height) {
     alpha: 0.07 + pulse * 0.07,
     width: 54 + pulse * 24,
     drift: Math.sin(frame * 0.009 + phase) * 16,
+  };
+}
+
+export function waterLightBloomMotion(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 4 ||
+      ![frame, width, height].every(Number.isFinite) ||
+      frame < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_water_light_bloom");
+  }
+  const phase = index * 1.91;
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.014 + phase);
+  const baseX = width * (0.16 + index * 0.225);
+  return {
+    x: baseX + Math.sin(frame * 0.008 + phase) * width * 0.035,
+    y: height * (0.08 + (index % 2) * 0.13),
+    radius: Math.min(width, height) * (0.22 + pulse * 0.035),
+    alpha: 0.025 + pulse * 0.025,
   };
 }
 
@@ -1541,6 +1560,21 @@ export function startStagingFishArcade({
     sky.addColorStop(1, "#031d3a");
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, width, height);
+    // Broad, low-opacity light blooms soften the water column and make
+    // the sun shafts feel embedded in the scene rather than flat overlays.
+    for (let i = 0; i < 4; i += 1) {
+      const bloom = waterLightBloomMotion(i, frame, width, height);
+      const glow = ctx.createRadialGradient(
+        bloom.x, bloom.y, 0, bloom.x, bloom.y, bloom.radius,
+      );
+      glow.addColorStop(0, `rgba(164, 241, 255, ${bloom.alpha})`);
+      glow.addColorStop(1, "rgba(164, 241, 255, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(
+        bloom.x - bloom.radius, bloom.y - bloom.radius,
+        bloom.radius * 2, bloom.radius * 2,
+      );
+    }
     // Soft moving light shafts and layered seabed contours give the arena
     // depth without affecting authoritative entity positions.
     ctx.save();
@@ -1763,6 +1797,9 @@ export function startStagingFishArcade({
         const shadow = fishShadowProfile(fontSize, depthProfile.depth);
         ctx.save();
         ctx.globalAlpha *= shadow.alpha;
+        ctx.shadowColor = "rgba(0, 8, 24, .72)";
+        ctx.shadowBlur = shadow.blur;
+        ctx.shadowOffsetY = shadow.offsetY;
         ctx.fillStyle = "rgba(0, 8, 24, .72)";
         ctx.beginPath();
         ctx.ellipse(0, shadow.y, shadow.radiusX, shadow.radiusY, 0, 0, Math.PI * 2);
