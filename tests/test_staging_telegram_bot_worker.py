@@ -2,6 +2,7 @@ import asyncio
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 
 from scripts.build_staging_frontend import build_frontend_package
 
@@ -92,7 +93,7 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
                 sent["text"] = message_text
                 sent["reply_markup"] = reply_markup
 
-            asyncio.run(handler(type("FakeMessage", (), {"answer": answer})()))
+            asyncio.run(handler(SimpleNamespace(answer=answer)))
             button = sent["reply_markup"].inline_keyboard[0][0]
             self.assertEqual(button.web_app.url, frontend_origin)
             self.assertIn("500 virtual coins", sent["text"])
