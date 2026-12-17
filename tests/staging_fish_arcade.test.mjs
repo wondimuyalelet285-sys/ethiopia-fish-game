@@ -43,6 +43,7 @@ import {
   fishBodyBob,
   fishBodyFlex,
   fishColorPalette,
+  fishMarkingStyle,
   fishBodyProfile,
   fishVisualScale,
   entityVisualScale,
@@ -684,6 +685,18 @@ test("animates independent bounded pectoral fin flutter per fish", () => {
   assert.ok(Math.abs(first) <= 40 * 0.075);
   assert.throws(() => fishFinFlutter("", 1, 40), /invalid_fish_animation/);
   assert.throws(() => fishFinFlutter("fish-123", 1, 0), /invalid_fish_animation/);
+});
+
+test("assigns stable natural marking patterns to individual fish", () => {
+  const first = fishMarkingStyle("fish-101");
+  assert.deepEqual(first, fishMarkingStyle("fish-101"));
+  assert.ok(["spots", "stripes", "speckles", "plain"].includes(first.pattern));
+  assert.ok(first.count >= 2 && first.count <= 4);
+  assert.ok(first.offset >= 0 && first.offset < 1);
+  const styles = new Set(["fish-101", "fish-102", "fish-103", "fish-104", "fish-105"]
+    .map((id) => fishMarkingStyle(id).pattern));
+  assert.ok(styles.size > 1);
+  assert.throws(() => fishMarkingStyle(""), /invalid_fish_markings/);
 });
 
 test("assigns stable distinct color palettes to fish without changing golden fish identity", () => {
