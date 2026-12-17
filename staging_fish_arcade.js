@@ -1013,8 +1013,8 @@ export function entitySpawnMotion(elapsedMs, durationMs = 650, vx = 0, vy = 0) {
   return {
     alpha: Math.min(1, progress * 3.5),
     scale: Math.max(0.35, Math.min(1.12, 0.35 + settle * 0.65)),
-    offsetX: -directionX * travelOffset,
-    offsetY: -directionY * travelOffset,
+    offsetX: Object.is(-directionX * travelOffset, -0) ? 0 : -directionX * travelOffset,
+    offsetY: Object.is(-directionY * travelOffset, -0) ? 0 : -directionY * travelOffset,
     lift: (1 - progress) * 9,
     complete: progress >= 1,
   };
