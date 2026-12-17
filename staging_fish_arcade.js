@@ -386,6 +386,29 @@ export function fishCurrentDrift(fishId, frame) {
   };
 }
 
+export function fishSpeciesSwimMotion(fishId, kind, radius, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !["fish", "golden_fish"].includes(kind) ||
+      !Number.isFinite(radius) || radius <= 0 || radius > 0.2 ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_species_motion");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Small fish dart more quickly; large fish glide with slower, wider turns.
+  const size = radius < 0.035 ? "small" : radius >= 0.075 ? "large" : "medium";
+  const speed = size === "small" ? 0.082 : size === "large" ? 0.026 : 0.048;
+  const amplitude = size === "small" ? 2.8 : size === "large" ? 1.35 : 2.0;
+  const phase = (seed % 628) / 100;
+  return {
+    x: Math.sin(frame * speed + phase) * amplitude,
+    y: Math.cos(frame * speed * 0.71 + phase * 1.3) * amplitude * 0.58,
+    size,
+  };
+}
+
 export function fishHorizontalOffset(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1344,12 +1367,12 @@ export function startStagingFishArcade({
     const schoolPeers = [...fish.values()];
     for (const item of schoolPeers) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
-      const currentDrift = fishCurrentDrift(item.fish_id, frame);
+      const currentDrift = fishCurrentDrift(item.fish_id, frame);\n      const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
       const schoolMotion = appearanceIsSchoolEligible(item.kind)
         ? fishSchoolMotion(item, schoolPeers, frame)
         : { x: 0, y: 0, count: 0 };
-      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x;
-      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y;
+      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x + speciesMotion.x;
+      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y + speciesMotion.y;
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
