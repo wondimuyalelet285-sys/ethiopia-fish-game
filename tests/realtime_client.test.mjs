@@ -686,3 +686,35 @@ test("ignores duplicate same-sequence snapshots on one socket", async () => {
   client.close();
 });
 
+
+
+test("ignores a regressing reconnect snapshot and accepts the current authoritative sequence", async () => {
+  resetSockets();
+  const received = [];
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+    random: () => 0,
+    baseDelayMs: 2,
+    maxDelayMs: 2,
+    maxRetries: 2,
+    onSnapshot: (event) => received.push(event.sequence),
+  });
+
+  await wait();
+  const first = FakeWebSocket.instances[0];
+  first.open();
+  first.message(envelope(50));
+  first.close(1006, "network lost");
+  await wait(10);
+
+  const second = FakeWebSocket.instances[1];
+  second.open();
+  second.message(envelope(49));
+  assert.deepEqual(received, [50], "older snapshot must not roll back the applied world");
+  second.message(envelope(50));
+  assert.deepEqual(received, [50, 50], "current sequence snapshot safely resynchronizes");
+  second.message(envelope(51, "fish_moved"));
+  client.close();
+});
