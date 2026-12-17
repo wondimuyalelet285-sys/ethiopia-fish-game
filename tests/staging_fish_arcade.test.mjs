@@ -463,7 +463,7 @@ test("creates short-lived visual feedback from authoritative shot results", () =
 
 test("builds shared hit feedback from the authoritative fish position", () => {
   const fish = new Map([["fish-1", {
-    fish_id: "fish-1", x: 0.42, y: 0.63, kind: "golden_fish", reward: 80,
+    fish_id: "fish-1", x: 0.42, y: 0.63, radius: 0.035, kind: "golden_fish", reward: 80,
   }]]);
   const event = {
     type: "shot_resolved",
@@ -475,7 +475,7 @@ test("builds shared hit feedback from the authoritative fish position", () => {
   assert.deepEqual(createWorldShotFeedback(event, fish, 123), {
     label: "GOLDEN +80", tone: "gold", impact: true,
     x: 0.42, y: 0.63, createdAt: 123,
-    entityKind: "golden_fish", entityRadius: undefined,
+    entityKind: "golden_fish", entityRadius: 0.035,
   });
   assert.equal(createWorldShotFeedback({
     type: "shot_resolved",
@@ -487,7 +487,7 @@ test("builds shared hit feedback from the authoritative fish position", () => {
 
 test("processes a shared hit before removing its fish from the local world", () => {
   const fish = new Map([["fish-2", {
-    fish_id: "fish-2", x: 0.31, y: 0.72, kind: "fish", reward: 5,
+    fish_id: "fish-2", x: 0.31, y: 0.72, radius: 0.025, kind: "fish", reward: 5,
   }]]);
   const event = {
     type: "shot_resolved",
@@ -502,7 +502,7 @@ test("processes a shared hit before removing its fish from the local world", () 
   assert.deepEqual(feedback, {
     label: "+5", tone: "reward", impact: true,
     x: 0.31, y: 0.72, createdAt: 456,
-    entityKind: "fish", entityRadius: undefined,
+    entityKind: "fish", entityRadius: 0.025,
   });
   assert.equal(fish.has("fish-2"), false, "the authoritative hit removes the fish");
   assert.equal(createWorldShotFeedback(event, fish, 457), null,
