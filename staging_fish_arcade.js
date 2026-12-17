@@ -271,6 +271,25 @@ export function scorpionClawSnap(fishId, frame) {
   return Math.pow(Math.max(0, Math.sin(cycle)), 5);
 }
 
+export function scorpionPounceMotion(fishId, frame, kind = "scorpion") {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !["scorpion", "strong_scorpion"].includes(kind)) {
+    throw new TypeError("invalid_scorpion_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Scorpions make a short, low forward pounce; the stronger variant
+  // travels farther and attacks more sharply.
+  const cycle = (frame + seed % 132) % 156;
+  const duration = kind === "strong_scorpion" ? 26 : 34;
+  const pulse = Math.max(0, Math.sin((cycle / duration) * Math.PI));
+  const eased = pulse * pulse * (3 - 2 * pulse);
+  return { surge: eased, active: eased > 0.04 };
+}
+
 export function sharkThreatPulse(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1841,6 +1860,11 @@ export function startStagingFishArcade({
         if (item.kind === "shark") {
           const lunge = sharkLungeMotion(item.fish_id, frame);
           ctx.translate(fontSize * 0.14 * lunge.surge, 0);
+        }
+        if (item.kind === "scorpion" || item.kind === "strong_scorpion") {
+          const pounce = scorpionPounceMotion(item.fish_id, frame, item.kind);
+          const reach = item.kind === "strong_scorpion" ? 0.19 : 0.12;
+          ctx.translate(fontSize * reach * pounce.surge, 0);
         }
         ctx.translate(0, fishBodyBob(item.fish_id, frame, fontSize));
         if (item.kind === "golden_fish") {
