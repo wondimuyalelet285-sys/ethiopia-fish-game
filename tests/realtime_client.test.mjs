@@ -254,6 +254,22 @@ test("delivers every supported event type in contiguous sequence", async () => {
 });
 
 
+test("rejects server messages larger than the protocol byte limit before JSON parsing", async () => {
+  resetSockets();
+  const client = connectFishWorld({
+    url: "wss://staging.example/ws/world",
+    getInitData: () => "fresh-init-data",
+    WebSocketImpl: FakeWebSocket,
+  });
+  await wait();
+  const socket = FakeWebSocket.instances[0];
+  socket.open();
+  socket.rawMessage(" ".repeat(64 * 1024 + 1));
+  assert.equal(socket.closeCalls[0]?.code, 1002);
+  assert.equal(socket.closeCalls[0]?.reason, "server message too large");
+  client.close();
+});
+
 test("closes cleanly on valid JSON values that are not event objects", async () => {
   for (const raw of ["null", "[]", '"text"', "42"]) {
     resetSockets();
