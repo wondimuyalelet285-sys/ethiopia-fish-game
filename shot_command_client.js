@@ -65,7 +65,12 @@ function isValidShotResponse(result, requestedAmount) {
   const validFishId = result.fish_id === null ||
     (typeof result.fish_id === "string" && result.fish_id.length > 0 && result.fish_id.length <= 64);
   if (!validEntity || !validFishId) return false;
-  if (result.hit) return result.entity_type !== null && result.fish_id !== null;
+  if (result.hit) {
+    if (result.entity_type === null || result.fish_id === null) return false;
+    if (result.entity_type === "fish") return result.reward >= 1 && result.reward <= 1000;
+    if (result.entity_type === "golden_fish") return result.reward === 80;
+    return result.reward === 0;
+  }
   return result.reward === 0 && result.entity_type === null && result.fish_id === null;
 }
 
