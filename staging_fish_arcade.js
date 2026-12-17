@@ -445,6 +445,28 @@ export function fishSpeciesSwimMotion(fishId, kind, radius, frame) {
   };
 }
 
+export function fishDartMotion(fishId, radius, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(radius) || radius <= 0 || radius > 0.2 ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_dart_motion");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // Tiny fish occasionally make a brief dart, then settle back into their glide.
+  const cycle = (frame + seed % 170) % 170;
+  const burst = Math.max(0, Math.sin((cycle / 34) * Math.PI));
+  const sizeFactor = radius < 0.035 ? 1 : radius < 0.075 ? 0.38 : 0.12;
+  const direction = (seed % 2) ? 1 : -1;
+  return {
+    x: direction * burst * burst * 2.4 * sizeFactor,
+    y: Math.sin(cycle * 0.19 + (seed % 31)) * burst * 0.8 * sizeFactor,
+    active: burst > 0.02 && sizeFactor > 0.12,
+  };
+}
+
 export function fishHorizontalOffset(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1452,11 +1474,14 @@ export function startStagingFishArcade({
       const displayPosition = fishDisplayPosition(item, visualElapsed);
       const currentDrift = fishCurrentDrift(item.fish_id, frame);
       const speciesMotion = fishSpeciesSwimMotion(item.fish_id, item.kind, item.radius, frame);
+      const dartMotion = appearanceIsSchoolEligible(item.kind) && ["fish", "golden_fish"].includes(item.kind)
+        ? fishDartMotion(item.fish_id, item.radius, frame)
+        : { x: 0, y: 0, active: false };
       const schoolMotion = appearanceIsSchoolEligible(item.kind)
         ? fishSchoolMotion(item, schoolPeers, frame)
         : { x: 0, y: 0, count: 0 };
-      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x + speciesMotion.x;
-      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y + speciesMotion.y;
+      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x + schoolMotion.x + speciesMotion.x + dartMotion.x;
+      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y + schoolMotion.y + speciesMotion.y + dartMotion.y;
       const appearance = entityAppearance(item.kind);
       const depthProfile = fishDepthProfile(item.fish_id, displayPosition.y);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id) * depthProfile.scale;
