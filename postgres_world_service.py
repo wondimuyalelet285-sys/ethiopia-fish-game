@@ -39,7 +39,7 @@ def _wave_positions(size: int, start: float, pattern: str = "line") -> list[floa
         raise ValueError("invalid_wave_size")
     if type(start) not in (int, float) or not math.isfinite(start) or not 0.08 <= start <= 0.92:
         raise ValueError("invalid_wave_start")
-    if pattern not in ("line", "fan", "wide"):
+    if pattern not in ("line", "fan", "wide", "sweep"):
         raise ValueError("invalid_wave_pattern")
     if pattern == "fan":
         offsets = [(index - (size - 1) / 2) * 0.07 for index in range(size)]
@@ -48,6 +48,21 @@ def _wave_positions(size: int, start: float, pattern: str = "line") -> list[floa
     else:
         offsets = [index * 0.07 for index in range(size)]
     return [min(0.92, max(0.08, float(start) + offset)) for offset in offsets]
+
+
+def _wave_drift(edge: int, index: int, size: int, pattern: str) -> float:
+    """Return a small coordinated sideways drift for a sweeping wave."""
+    if type(edge) is not int or not 0 <= edge <= 3:
+        raise ValueError("invalid_spawn_edge")
+    if type(size) is not int or not 1 <= size <= MAX_SPAWNS_PER_TICK:
+        raise ValueError("invalid_wave_size")
+    if type(index) is not int or not 0 <= index < size:
+        raise ValueError("invalid_wave_index")
+    if pattern not in ("line", "fan", "wide", "sweep"):
+        raise ValueError("invalid_wave_pattern")
+    if pattern != "sweep" or size == 1:
+        return 0.0
+    return (index - (size - 1) / 2) * 0.036
 
 
 def _new_entity(spawn_edge: int | None = None, along_edge: float | None = None) -> dict[str, Any]:
@@ -196,10 +211,15 @@ class PostgresWorldService:
                     wave_size = min(MAX_SPAWNS_PER_TICK, remaining)
                     wave_edge = secrets.randbelow(4)
                     wave_start = 0.15 + secrets.randbelow(7000) / 10000
-                    wave_pattern = ("line", "fan", "wide")[secrets.randbelow(3)]
+                    wave_pattern = ("line", "fan", "wide", "sweep")[secrets.randbelow(4)]
                     wave_positions = _wave_positions(wave_size, wave_start, wave_pattern)
-                    for wave_position in wave_positions:
+                    for wave_index, wave_position in enumerate(wave_positions):
                         entity = _new_entity(wave_edge, wave_position)
+                        lateral_drift = _wave_drift(wave_edge, wave_index, wave_size, wave_pattern)
+                        if wave_edge in (0, 1):
+                            entity["vy"] = lateral_drift
+                        else:
+                            entity["vx"] = lateral_drift
                         cur.execute(
                             """
                             INSERT INTO world_fish
