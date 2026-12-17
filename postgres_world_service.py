@@ -33,7 +33,7 @@ ENTITY_PROFILE = (
 )
 
 
-def _new_entity() -> dict[str, Any]:
+def _new_entity(spawn_edge: int | None = None, along_edge: float | None = None) -> dict[str, Any]:
     """Create bounded authoritative entity attributes; never accept client values."""
     roll = secrets.randbelow(100)
     cumulative = 0
@@ -45,7 +45,9 @@ def _new_entity() -> dict[str, Any]:
             kind, reward_min, reward_max, radius = candidate, low, high, size
             break
     # Spawn from any edge so the shared ocean has traffic in every direction.
-    edge = secrets.randbelow(4)  # 0=left, 1=right, 2=top, 3=bottom
+    edge = secrets.randbelow(4) if spawn_edge is None else spawn_edge  # 0=left, 1=right, 2=top, 3=bottom
+    if type(edge) is not int or not 0 <= edge <= 3:
+        raise ValueError("invalid_spawn_edge")
     speed_roll = secrets.randbelow(36)
     # Different entity classes have readable movement personalities:
     # sharks are fast, bombs drift slowly, and scorpions move at a steady pace.
@@ -58,7 +60,9 @@ def _new_entity() -> dict[str, Any]:
     else:
         speed = 0.025 + speed_roll / 1000
     drift = (secrets.randbelow(81) - 40) / 1000
-    along_edge = 0.08 + secrets.randbelow(8400) / 10000
+    along_edge = (0.08 + secrets.randbelow(8400) / 10000) if along_edge is None else along_edge
+    if type(along_edge) not in (int, float) or not math.isfinite(along_edge) or not 0.08 <= along_edge <= 0.92:
+        raise ValueError("invalid_spawn_position")
     if edge == 0:
         x, y, vx, vy = 0.0, along_edge, speed, drift
     elif edge == 1:
@@ -170,8 +174,14 @@ class PostgresWorldService:
                 remaining = max(0, MAX_WORLD_ENTITIES - (int(count) - len(removed_ids)))
                 spawned = []
                 if spawn_due and remaining:
-                    for _ in range(min(MAX_SPAWNS_PER_TICK, remaining)):
-                        entity = _new_entity()
+                    # A spawn tick is a small coordinated wave: entities enter
+                    # from the same edge with staggered spacing, like an arcade lane.
+                    wave_size = min(MAX_SPAWNS_PER_TICK, remaining)
+                    wave_edge = secrets.randbelow(4)
+                    wave_start = 0.15 + secrets.randbelow(7000) / 10000
+                    for wave_index in range(wave_size):
+                        wave_position = min(0.92, wave_start + wave_index * 0.07)
+                        entity = _new_entity(wave_edge, wave_position)
                         cur.execute(
                             """
                             INSERT INTO world_fish
