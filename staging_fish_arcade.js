@@ -483,6 +483,21 @@ export function fishDisplayPosition(fish, elapsedSeconds) {
   };
 }
 
+export function fishSwimSway(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  const frequency = 0.035 + (seed % 5) * 0.004;
+  // Keep the heading change subtle so the server's swimming direction stays clear.
+  return Math.sin(frame * frequency + phase) * 0.055;
+}
+
 export function fishFacingAngle(vx, vy) {
   if (![vx, vy].every(Number.isFinite)) {
     throw new TypeError("invalid_fish_direction");
@@ -972,7 +987,10 @@ export function startStagingFishArcade({
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
       const positions = fishRenderPositions(x, y, margin, width, height);
-      const angle = fishFacingAngle(item.vx, item.vy);
+      const baseAngle = fishFacingAngle(item.vx, item.vy);
+      const angle = appearance.isHazard
+        ? baseAngle
+        : baseAngle + fishSwimSway(item.fish_id, frame);
       for (const point of positions) {
         ctx.save();
         ctx.translate(point.x, point.y);
