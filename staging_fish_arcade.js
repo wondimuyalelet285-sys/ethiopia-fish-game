@@ -954,6 +954,26 @@ export function ambientBubblePosition(index, frame, width, height) {
   };
 }
 
+export function ambientPlanktonPosition(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 32 ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(width) || width <= 0 ||
+      !Number.isFinite(height) || height <= 0) {
+    throw new TypeError("invalid_ambient_plankton");
+  }
+  const seed = (index * 127.1 + 19.19) % 1;
+  const phase = index * 1.73;
+  const x = ((seed * width + Math.sin(frame * 0.009 + phase) * 18) % width + width) % width;
+  const y = ((index * height / 32 - frame * (0.12 + (index % 4) * 0.035)) % height + height) % height;
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.045 + phase);
+  return {
+    x,
+    y,
+    radius: 0.7 + (index % 3) * 0.35,
+    alpha: 0.08 + pulse * 0.22,
+  };
+}
+
 export function waterCausticPatch(index, frame, width, height) {
   if (!Number.isInteger(index) || index < 0 || index >= 10 ||
       ![frame, width, height].every(Number.isFinite) ||
@@ -1491,6 +1511,19 @@ export function startStagingFishArcade({
       ctx.ellipse(patch.x, patch.y, patch.radiusX, patch.radiusY,
         patch.rotation, 0.12, Math.PI * 1.82);
       ctx.stroke();
+      ctx.restore();
+    }
+    // Tiny drifting plankton specks add depth between fish and reef layers.
+    for (let i = 0; i < 32; i++) {
+      const speck = ambientPlanktonPosition(i, frame, width, height);
+      ctx.save();
+      ctx.globalAlpha = speck.alpha;
+      ctx.fillStyle = "#c8f7ff";
+      ctx.shadowColor = "#8cecff";
+      ctx.shadowBlur = 5;
+      ctx.beginPath();
+      ctx.arc(speck.x, speck.y, speck.radius, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
     for (let i = 0; i < 18; i++) {
