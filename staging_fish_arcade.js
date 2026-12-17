@@ -241,6 +241,19 @@ export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
 
+export function sharkThreatPulse(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_shark_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  return 0.5 + 0.5 * Math.sin(frame * 0.11 + phase);
+}
+
 export function sharkJawOpen(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1215,6 +1228,16 @@ export function startStagingFishArcade({
           if (item.kind === "shark") {
             // Streamlined shark silhouette with a moving tail and dorsal fin.
             const finSway = sharkFinSway(item.fish_id, frame);
+            const threatPulse = sharkThreatPulse(item.fish_id, frame);
+            // A pulsing warning ring signals a dangerous shark; it is visual only.
+            ctx.save();
+            ctx.globalAlpha = 0.16 + threatPulse * 0.22;
+            ctx.strokeStyle = "#ff755e";
+            ctx.lineWidth = 1.5 + threatPulse * 1.8;
+            ctx.beginPath();
+            ctx.arc(0, 0, fontSize * (0.82 + threatPulse * 0.12), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
             const length = fontSize * 0.9;
             const height = fontSize * 0.34;
             const sharkGradient = ctx.createLinearGradient(0, -height, 0, height);
