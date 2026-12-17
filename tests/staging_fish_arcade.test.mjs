@@ -9,6 +9,7 @@ import {
   sharkFinSway,
   sharkThreatPulse,
   scorpionClawSnap,
+  scorpionStingerSwing,
   sharkJawOpen,
   entityAppearance,
   shotResultMessage,
@@ -1196,3 +1197,20 @@ test("tracks a locked fish using its latest authoritative position", () => {
   assert.throws(() => lockedAimPoint(fish, "x".repeat(65)), /invalid_locked_aim_target/);
   assert.throws(() => lockedAimPoint(fish, "target-1", 0.21), /invalid_locked_aim_target/);
 });
+
+test("animates a distinct bounded scorpion tail and stinger swing", () => {
+  const normal = Array.from({ length: 180 }, (_, frame) =>
+    scorpionStingerSwing("scorpion-a", frame));
+  const strong = Array.from({ length: 180 }, (_, frame) =>
+    scorpionStingerSwing("scorpion-a", frame, "strong_scorpion"));
+  assert.equal(normal[20], scorpionStingerSwing("scorpion-a", 20));
+  assert.ok(normal.every(value => Math.abs(value) <= 0.24));
+  assert.ok(strong.every(value => Math.abs(value) <= 0.34));
+  assert.notDeepEqual(normal, strong);
+  assert.notDeepEqual(normal, Array.from({ length: 180 }, (_, frame) =>
+    scorpionStingerSwing("scorpion-b", frame)));
+  assert.throws(() => scorpionStingerSwing("", 0), /invalid_scorpion_animation/);
+  assert.throws(() => scorpionStingerSwing("scorpion-a", -1), /invalid_scorpion_animation/);
+  assert.throws(() => scorpionStingerSwing("scorpion-a", 1, "fish"), /invalid_scorpion_animation/);
+});
+
