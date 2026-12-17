@@ -24,7 +24,7 @@ test("uses fresh Telegram initData for every shot and sends no player identity",
     createCommandId: () => `command-${++commandCount}`,
     fetchImpl: async (url, options) => {
       requests.push({ url, options });
-      return response(200, { ok: true, hit: false, coins: 95 });
+      return response(200, { ok: true, hit: false, amount: 5, reward: 0, entity_type: null, coins: 95, world_id: "test-world", sequence: 1, fish_id: null });
     },
   });
 
@@ -48,7 +48,7 @@ test("uses fresh Telegram initData for every shot and sends no player identity",
   ]);
 });
 
-test("loads the balance with fresh Telegram initData and no player ID", async () => {
+test("rejects malformed successful shot responses without retrying", async () => {\n  let calls = 0;\n  const client = createShotCommandClient({\n    endpoint: "https://fish-staging.example.test/api/shoot",\n    getInitData: async () => "signed-init-data",\n    createCommandId: () => "command-invalid-response",\n    fetchImpl: async () => { calls += 1; return response(200, { ok: true, hit: true, coins: -1 }); },\n  });\n  await assert.rejects(\n    client.fire({ x: 0.5, y: 0.5, amount: 1 }),\n    (error) => error instanceof ShotCommandClientError &&\n      error.code === "invalid_shot_service_response" && error.status === 200,\n  );\n  assert.equal(calls, 1);\n});\n\ntest("loads the balance with fresh Telegram initData and no player ID", async () => {
   const requests = [];
   let authCount = 0;
   const client = createShotCommandClient({
@@ -204,7 +204,7 @@ test("reuses the same command ID after a lost response so the server can replay 
         auth: options.headers["X-Telegram-Init-Data"],
       });
       if (bodies.length === 1) throw new Error("response lost after server commit");
-      return response(200, { ok: true, hit: true, coins: 104 });
+      return response(200, { ok: true, hit: true, amount: 5, reward: 9, entity_type: "fish", coins: 104, world_id: "test-world", sequence: 2, fish_id: "fish-1" });
     },
   });
 
