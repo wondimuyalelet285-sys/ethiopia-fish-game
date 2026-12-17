@@ -55,6 +55,7 @@ import {
   fishBodyProfile,
   fishVisualScale,
   entityVisualScale,
+  fishDepthProfile,
   fishFacingAngle,
   fishSwimSway,
   findAimTarget,
@@ -70,6 +71,18 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("gives fish a stable depth scale, opacity, and draw-order key", () => {
+  const far = fishDepthProfile("depth-fish-a", 0.1);
+  const near = fishDepthProfile("depth-fish-a", 0.9);
+  assert.deepEqual(far, fishDepthProfile("depth-fish-a", 0.1));
+  assert.ok(near.scale > far.scale);
+  assert.ok(near.alpha > far.alpha);
+  assert.ok(near.sortKey > far.sortKey);
+  assert.equal(fishDepthProfile("depth-fish-a", -2).depth, 0);
+  assert.equal(fishDepthProfile("depth-fish-a", 2).depth, 1);
+  assert.throws(() => fishDepthProfile("", 0.5), /invalid_fish_depth_profile/);
+});
 
 test("smooths fish turns along the shortest angular path", () => {
   const nearPositivePi = Math.PI - 0.08;
