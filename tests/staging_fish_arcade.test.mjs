@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   normalizeFishList,
+  underwaterLightRayMotion,
   createArcadeSoundController,
   isSafeStagingEndpoints,
   applyWorldEvent,
@@ -1556,4 +1557,16 @@ test("animates newly spawned fish with a short soft entrance", () => {
   assert.throws(() => entitySpawnMotion(-1), /invalid_entity_spawn_time/);
   assert.throws(() => entitySpawnMotion(0, 100), /invalid_entity_spawn_time/);
   assert.throws(() => entitySpawnMotion(0, 650, 0.2, 0), /invalid_entity_spawn_time/);
+});
+
+test("animates underwater sunlight rays with gentle deterministic pulsing", () => {
+  const first = underwaterLightRayMotion(2, 40, 800, 500);
+  assert.deepEqual(first, underwaterLightRayMotion(2, 40, 800, 500));
+  assert.ok(first.alpha >= 0.07 && first.alpha <= 0.14);
+  assert.ok(first.width >= 54 && first.width <= 78);
+  assert.ok(Math.abs(first.drift) <= 16);
+  assert.notDeepEqual(first, underwaterLightRayMotion(2, 100, 800, 500));
+  assert.throws(() => underwaterLightRayMotion(5, 0, 800, 500), /invalid_underwater_light_ray/);
+  assert.throws(() => underwaterLightRayMotion(0, -1, 800, 500), /invalid_underwater_light_ray/);
+  assert.throws(() => underwaterLightRayMotion(0, 0, 0, 500), /invalid_underwater_light_ray/);
 });
