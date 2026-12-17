@@ -83,18 +83,26 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
             self.assertEqual(entity["entity_type"], "fish")
             self.assertEqual(entity["reward"], expected_reward)
 
-    def test_shark_virtual_coin_reward_spans_thirty_to_four_hundred(self):
+    def test_shark_virtual_coin_reward_uses_easy_medium_and_hard_tiers(self):
         from unittest.mock import patch
         from postgres_world_service import _new_entity
 
-        for reward_roll, expected_reward in ((0, 30), (370, 400)):
-            with self.subTest(expected_reward=expected_reward), patch(
+        tiers = (
+            (80, 0, 30, 0.050, "easy"),
+            (84, 100, 100, 0.060, "medium"),
+            (84, 200, 200, 0.060, "medium"),
+            (87, 0, 250, 0.075, "hard"),
+            (87, 150, 400, 0.075, "hard"),
+        )
+        for profile_roll, reward_roll, expected_reward, expected_radius, label in tiers:
+            with self.subTest(tier=label, reward=expected_reward), patch(
                 "postgres_world_service.secrets.randbelow",
-                side_effect=[80, 0, 0, 40, 4200, reward_roll],
+                side_effect=[profile_roll, 0, 0, 40, 4200, reward_roll],
             ):
                 entity = _new_entity()
             self.assertEqual(entity["entity_type"], "shark")
             self.assertEqual(entity["reward"], expected_reward)
+            self.assertEqual(entity["radius"], expected_radius)
 
 
 class SnapshotTransactionUnitTests(unittest.TestCase):
