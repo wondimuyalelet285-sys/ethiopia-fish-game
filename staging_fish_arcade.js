@@ -1545,6 +1545,7 @@ export function startStagingFishArcade({
         applyWorldEvent(fish, event);
         if (lockedFishId !== null && !fish.has(lockedFishId)) {
           lockedFishId = null;
+          stopAutoFire();
           updateLockButton();
           message.textContent = "Locked target left the ocean. Choose another fish.";
         }
@@ -1656,6 +1657,16 @@ export function startStagingFishArcade({
     }
   };
   const lockButton = root.querySelector("#lock-button");
+  const autoButton = root.querySelector("#auto-button");
+  let autoFireTimer = null;
+  const stopAutoFire = () => {
+    if (autoFireTimer !== null) globalThis.clearInterval(autoFireTimer);
+    autoFireTimer = null;
+    if (autoButton) {
+      autoButton.textContent = "⚙ AUTO";
+      autoButton.setAttribute("aria-pressed", "false");
+    }
+  };
   const updateLockButton = () => {
     if (!lockButton) return;
     const active = lockedFishId !== null;
@@ -1665,6 +1676,7 @@ export function startStagingFishArcade({
   const toggleLock = () => {
     if (lockedFishId !== null) {
       lockedFishId = null;
+      stopAutoFire();
       message.textContent = "Target lock released.";
       updateLockButton();
       return;
@@ -1681,6 +1693,37 @@ export function startStagingFishArcade({
   };
   lockButton?.addEventListener("click", toggleLock);
   updateLockButton();
+  const toggleAutoFire = () => {
+    if (autoFireTimer !== null) {
+      stopAutoFire();
+      message.textContent = "Automatic shooting stopped.";
+      return;
+    }
+    if (lockedFishId === null || !fish.has(lockedFishId)) {
+      message.textContent = "Lock a fish before enabling AUTO.";
+      return;
+    }
+    if (!balanceReady || accountRestricted || closed) {
+      message.textContent = "AUTO is unavailable until your account is ready.";
+      return;
+    }
+    autoButton.textContent = "⏹ AUTO";
+    autoButton.setAttribute("aria-pressed", "true");
+    message.textContent = "AUTO is active. Shooting at the locked target.";
+    autoFireTimer = globalThis.setInterval(() => {
+      if (closed || lockedFishId === null || !fish.has(lockedFishId) ||
+          !balanceReady || accountRestricted || root.hidden === true) {
+        stopAutoFire();
+        return;
+      }
+      const rect = canvas.getBoundingClientRect();
+      fireAt({
+        clientX: rect.left + aim.x * rect.width,
+        clientY: rect.top + aim.y * rect.height,
+      });
+    }, 300);
+  };
+  autoButton?.addEventListener("click", toggleAutoFire);
   const fireButton = root.querySelector("#fire-button");
   const fireFromButton = () => {
     const rect = canvas.getBoundingClientRect();
@@ -1707,6 +1750,7 @@ export function startStagingFishArcade({
       closed = true;
       if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
       balanceRetryTimer = null;
+      stopAutoFire();
       connection.close();
       if (frameHandle !== null) cancelFrame?.(frameHandle);
       globalThis.removeEventListener?.("resize", resize);
@@ -1716,6 +1760,7 @@ export function startStagingFishArcade({
       canvas.removeEventListener("pointerup", fireAt);
       fireButton?.removeEventListener("click", fireFromButton);
       lockButton?.removeEventListener("click", toggleLock);
+      autoButton?.removeEventListener("click", toggleAutoFire);
       soundButton?.removeEventListener("click", toggleSound);
       soundController.close();
       amountInput.removeEventListener("input", updateAmount);
