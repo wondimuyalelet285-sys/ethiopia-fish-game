@@ -296,6 +296,27 @@ export function fishVisualScale(fishId) {
   return 0.88 + (seed % 25) / 100;
 }
 
+export function hazardMotion(kind, fishId, frame) {
+  if (!["shark", "scorpion", "strong_scorpion", "bomb"].includes(kind) ||
+      typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_hazard_motion");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  const pulse = (Math.sin(frame * (kind === "bomb" ? 0.22 : 0.09) + phase) + 1) / 2;
+  const rotationAmplitude = kind === "shark" ? 0.075
+    : kind === "strong_scorpion" ? 0.055
+      : kind === "scorpion" ? 0.035 : 0;
+  return {
+    rotation: Math.sin(frame * 0.08 + phase) * rotationAmplitude,
+    pulse: kind === "bomb" || kind === "strong_scorpion" ? pulse : 0,
+  };
+}
+
 export function fishDisplayPosition(fish, elapsedSeconds) {
   if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, elapsedSeconds].every(Number.isFinite) ||
       fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
@@ -685,6 +706,8 @@ export function startStagingFishArcade({
         ctx.save();
         ctx.translate(point.x, point.y);
         ctx.rotate(angle);
+        const motion = appearance.isHazard ? hazardMotion(item.kind, item.fish_id, frame) : null;
+        if (motion) ctx.rotate(motion.rotation);
         ctx.translate(0, fishBodyBob(item.fish_id, frame, fontSize));
         if (item.kind === "golden_fish") {
           ctx.shadowColor = "#ffd166";
@@ -739,9 +762,13 @@ export function startStagingFishArcade({
             ctx.stroke();
             ctx.globalAlpha = 1;
           } else if (item.kind === "bomb") {
+            // The bomb halo brightens and expands rhythmically like a warning fuse.
+            ctx.globalAlpha = 0.42 + motion.pulse * 0.5;
+            ctx.lineWidth = 2 + motion.pulse * 1.5;
             ctx.beginPath();
-            ctx.arc(0, 0, fontSize * (0.78 + Math.sin(frame * 0.16) * 0.035), 0, Math.PI * 2);
+            ctx.arc(0, 0, fontSize * (0.76 + motion.pulse * 0.08), 0, Math.PI * 2);
             ctx.stroke();
+            ctx.globalAlpha = 1;
           }
           ctx.font = `${fontSize}px system-ui`;
           ctx.textAlign = "center";
