@@ -193,11 +193,11 @@ class PostgresShotServiceTests(unittest.TestCase):
                     self.assertEqual(cur.fetchone(), (reward, "fish_reward"))
 
     def test_non_shark_hazards_still_award_no_virtual_coins(self):
-        for kind in ("scorpion", "bomb"):
+        for player_index, kind in enumerate(("scorpion", "bomb")):
             with self.subTest(kind=kind):
                 self.add_fish(reward=0, entity_type=kind)
                 result = self.service.fire(
-                    self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
+                    self.players[player_index], str(uuid.uuid4()), 0.5, 0.5, 3
                 )
                 self.assertTrue(result["hit"])
                 self.assertEqual(result["entity_type"], kind)
