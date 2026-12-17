@@ -49,6 +49,14 @@ test("accepts only secure staging API endpoints and rejects the live Render host
     "wss://staging-gateway.example.com/ws/world",
   ), false);
   assert.equal(isSafeStagingEndpoints(
+    "https://preview.ethiopia-fish-game.onrender.com/api/shoot",
+    "wss://staging.example.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
+    "https://staging.example.com/api/shoot",
+    "wss://preview.ethiopia-fish-game.onrender.com/ws/world",
+  ), false);
+  assert.equal(isSafeStagingEndpoints(
     "https://ethiopia-fish-game.onrender.com./api/shoot",
     "wss://staging-gateway.example.com/ws/world",
   ), false);
