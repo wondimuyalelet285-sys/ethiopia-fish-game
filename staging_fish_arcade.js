@@ -241,6 +241,21 @@ export function shouldRenderFrame(hidden, closed) {
   return hidden !== true && closed !== true;
 }
 
+export function scorpionClawSnap(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_scorpion_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  // Two quick pinches followed by a short pause.
+  const cycle = (frame * 0.075 + phase) % (Math.PI * 2);
+  return Math.pow(Math.max(0, Math.sin(cycle)), 5);
+}
+
 export function sharkThreatPulse(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1338,6 +1353,27 @@ export function startStagingFishArcade({
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             ctx.fillText(appearance.emoji, 0, 0);
+            if (item.kind === "scorpion" || item.kind === "strong_scorpion") {
+              const snap = scorpionClawSnap(item.fish_id, frame);
+              const clawScale = item.kind === "strong_scorpion" ? 1.22 : 1;
+              const spread = fontSize * (0.27 + snap * 0.13) * clawScale;
+              ctx.save();
+              ctx.strokeStyle = item.kind === "strong_scorpion" ? "#ffb1a5" : "#e7c4ff";
+              ctx.lineWidth = Math.max(2, fontSize * 0.065);
+              ctx.lineCap = "round";
+              for (const side of [-1, 1]) {
+                ctx.beginPath();
+                ctx.moveTo(side * fontSize * 0.18, -fontSize * 0.12);
+                ctx.quadraticCurveTo(side * (fontSize * 0.34 + snap * fontSize * 0.06),
+                  -fontSize * 0.38, side * spread, -fontSize * 0.31);
+                ctx.moveTo(side * spread, -fontSize * 0.31);
+                ctx.lineTo(side * (spread - fontSize * 0.12), -fontSize * (0.19 + snap * 0.08));
+                ctx.moveTo(side * spread, -fontSize * 0.31);
+                ctx.lineTo(side * (spread - fontSize * 0.12), -fontSize * (0.43 - snap * 0.08));
+                ctx.stroke();
+              }
+              ctx.restore();
+            }
           }
         } else {
           // Draw fish as animated arcade sprites instead of static emoji.
