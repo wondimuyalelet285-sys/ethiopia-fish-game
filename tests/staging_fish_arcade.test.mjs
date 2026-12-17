@@ -41,6 +41,7 @@ import {
   fishFinFlutter,
   fishGillPulse,
   fishMouthOpenness,
+  fishBreathBubble,
   fishBodyBob,
   fishBodyFlex,
   fishColorPalette,
@@ -62,6 +63,18 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("fish breathing bubbles animate deterministically and fade naturally", () => {
+  const first = fishBreathBubble("fish-bubble-a", 20, 40);
+  assert.deepEqual(first, fishBreathBubble("fish-bubble-a", 20, 40));
+  assert.notDeepEqual(first, fishBreathBubble("fish-bubble-a", 55, 40));
+  assert.ok(first.radius > 0);
+  assert.ok(first.alpha >= 0 && first.alpha <= 0.58);
+  assert.ok(Number.isFinite(first.x) && Number.isFinite(first.y));
+  assert.throws(() => fishBreathBubble("", 0, 40), /invalid_fish_animation/);
+  assert.throws(() => fishBreathBubble("fish-bubble-a", -1, 40), /invalid_fish_animation/);
+  assert.throws(() => fishBreathBubble("fish-bubble-a", 1, 0), /invalid_fish_animation/);
+});
 
 test("fish body profiles provide distinct deterministic arcade silhouettes", () => {
   const ids = ["species-0", "species-1", "species-2", "species-3", "species-4"];
