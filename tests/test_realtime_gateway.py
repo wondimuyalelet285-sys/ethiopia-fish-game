@@ -278,6 +278,31 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, 1013)
         self.assertEqual(len(calls), 2)
 
+    def test_stalled_snapshot_loader_times_out_without_blocking_event_loop(self):
+        started = threading.Event()
+        release = threading.Event()
+        finished = threading.Event()
+
+        def stalled_snapshot():
+            started.set()
+            release.wait(2)
+            finished.set()
+            return {"world_id": "ethiopia-public-ocean", "sequence": 7, "fish": []}
+
+        client = self.make_client(snapshot_loader=stalled_snapshot)
+        try:
+            with patch("realtime_gateway.AUTH_TIMEOUT_SECONDS", 0.05):
+                with client.websocket_connect(
+                    "/ws/world", headers={"origin": "https://game.example"}
+                ) as websocket:
+                    websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+                    self.assertTrue(started.wait(1))
+                    with self.assertRaises(WebSocketDisconnect) as caught:
+                        websocket.receive_text()
+                    self.assertEqual(caught.exception.code, 1013)
+        finally:
+            release.set()
+        self.assertTrue(finished.wait(1))
     def test_temporary_snapshot_failure_uses_server_error_close_code(self):
         def unavailable_snapshot():
             raise RuntimeError("database temporarily unavailable")
