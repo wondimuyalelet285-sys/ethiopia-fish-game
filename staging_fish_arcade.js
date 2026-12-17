@@ -298,6 +298,22 @@ export function sharkJawOpen(fishId, frame) {
   return 0.5 + 0.5 * Math.max(0, Math.sin(frame * 0.045 + phase));
 }
 
+export function sharkLungeMotion(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_shark_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A short forward surge repeats with a different phase for each shark.
+  const cycle = (frame + seed % 150) % 180;
+  const pulse = Math.max(0, Math.sin((cycle / 36) * Math.PI));
+  const eased = pulse * pulse * (3 - 2 * pulse);
+  return { surge: eased, active: eased > 0.04 };
+}
+
 export function sharkFinSway(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1822,6 +1838,10 @@ export function startStagingFishArcade({
         }
         const motion = appearance.isHazard ? hazardMotion(item.kind, item.fish_id, frame) : null;
         if (motion) ctx.rotate(motion.rotation);
+        if (item.kind === "shark") {
+          const lunge = sharkLungeMotion(item.fish_id, frame);
+          ctx.translate(fontSize * 0.14 * lunge.surge, 0);
+        }
         ctx.translate(0, fishBodyBob(item.fish_id, frame, fontSize));
         if (item.kind === "golden_fish") {
           ctx.shadowColor = "#ffd166";
