@@ -27,6 +27,7 @@ import {
   impactParticlePosition,
   rewardCoinPosition,
   impactBurstMotion,
+  impactWaterRipple,
   impactColorForEntity,
   bombExplosionMotion,
   entityDespawnMotion,
@@ -1449,6 +1450,19 @@ test("gently separates same-species fish that are almost overlapping", () => {
   assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
 });
 
+
+test("creates staggered expanding underwater hit ripples", () => {
+  const first = impactWaterRipple(0.1, 0);
+  const second = impactWaterRipple(0.1, 1);
+  const expanded = impactWaterRipple(0.7, 0);
+  assert.ok(first.alpha > 0);
+  assert.equal(second.alpha, 0);
+  assert.ok(expanded.radiusX > first.radiusX);
+  assert.ok(expanded.radiusY > first.radiusY);
+  assert.ok(expanded.alpha < first.alpha);
+  assert.throws(() => impactWaterRipple(-0.1, 0), /invalid_impact_water_ripple/);
+  assert.throws(() => impactWaterRipple(0.5, 3), /invalid_impact_water_ripple/);
+});
 
 test("scatters eight animated coin tokens for confirmed rewards", () => {
   const effect = { x: 0.5, y: 0.4, createdAt: 1234 };
