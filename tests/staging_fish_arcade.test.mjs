@@ -456,6 +456,33 @@ test("processes a shared hit before removing its fish from the local world", () 
     "a repeated hit cannot create another impact after the fish is removed");
 });
 
+test("shows synchronized zero-reward impacts for shared hazard hits", () => {
+  for (const [kind, label] of [
+    ["shark", "SHARK CLEARED"],
+    ["scorpion", "SCORPION CLEARED"],
+    ["bomb", "BOMB CLEARED"],
+  ]) {
+    const fish = new Map([[kind, {
+      fish_id: kind, x: 0.25, y: 0.75, kind, reward: 0,
+    }]]);
+    const event = {
+      type: "shot_resolved",
+      payload: {
+        hit: true, amount: 3, reward: 0, entity_type: kind, fish_id: kind,
+      },
+    };
+
+    const feedback = createWorldShotFeedback(event, fish, 789);
+    applyWorldEvent(fish, event);
+
+    assert.equal(feedback.label, label);
+    assert.equal(feedback.impact, true);
+    assert.equal(feedback.x, 0.25);
+    assert.equal(feedback.y, 0.75);
+    assert.equal(fish.has(kind), false);
+  }
+});
+
 test("creates deterministic radial arcade impact particles", () => {
   const effect = { x: 0.4, y: 0.6, createdAt: 123 };
   const first = impactParticlePosition(effect, 0, 0.5);
