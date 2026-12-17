@@ -327,6 +327,24 @@ export function fishVisualOffset(fishId, frame) {
   return Math.sin(frame * 0.055 + (seed % 628) / 100) * 3.5;
 }
 
+export function fishCurrentDrift(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A gentle two-axis current gives each fish a slightly different swimming path.
+  const phase = (seed % 628) / 100;
+  const speed = 0.014 + (seed % 5) * 0.002;
+  return {
+    x: Math.sin(frame * speed + phase) * (0.7 + (seed % 3) * 0.25),
+    y: Math.cos(frame * speed * 0.73 + phase * 1.4) * (0.8 + (seed % 4) * 0.22),
+  };
+}
+
 export function fishHorizontalOffset(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1256,8 +1274,9 @@ export function startStagingFishArcade({
     if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
     for (const item of fish.values()) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
-      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame);
-      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame);
+      const currentDrift = fishCurrentDrift(item.fish_id, frame);
+      const x = displayPosition.x * width + fishHorizontalOffset(item.fish_id, frame) + currentDrift.x;
+      const y = displayPosition.y * height + fishVisualOffset(item.fish_id, frame) + currentDrift.y;
       const appearance = entityAppearance(item.kind);
       const fontSize = Math.max(25, Math.min(64, item.radius * Math.min(width, height) * 2.2)) * entityVisualScale(item.kind, item.fish_id);
       const margin = fontSize * 0.7;
