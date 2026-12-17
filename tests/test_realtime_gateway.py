@@ -247,6 +247,40 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
                         websocket.receive_text()
                 self.assertEqual(caught.exception.code, 1013)
 
+    def test_accepts_valid_snapshot_entities_for_every_arcade_kind(self):
+        entities = [
+            {
+                "fish_id": "ordinary", "kind": "fish",
+                "x": 0.5, "y": 0.5, "vx": 0.06, "vy": -0.04,
+                "radius": 0.035, "reward": 1000,
+            },
+            {
+                "fish_id": "golden", "kind": "golden_fish",
+                "x": 0.2, "y": 0.8, "vx": -0.03, "vy": 0.02,
+                "radius": 0.045, "reward": 80,
+            },
+            *[
+                {
+                    "fish_id": kind, "kind": kind,
+                    "x": 0.4, "y": 0.6, "vx": 0.01, "vy": 0.01,
+                    "radius": 0.04, "reward": 0,
+                }
+                for kind in ("shark", "scorpion", "bomb")
+            ],
+        ]
+        snapshot = {
+            "world_id": "ethiopia-public-ocean",
+            "sequence": 7,
+            "fish": entities,
+        }
+        with self.make_client(snapshot_loader=lambda: snapshot).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            received = websocket.receive_json()
+        self.assertEqual(received["type"], "snapshot")
+        self.assertEqual(received["payload"]["fish"], entities)
+
     def test_rate_limits_realtime_ping_frames(self):
         with self.make_client().websocket_connect(
             "/ws/world", headers={"origin": "https://game.example"}
