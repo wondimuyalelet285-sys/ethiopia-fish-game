@@ -987,6 +987,22 @@ export function reefAnemoneMotion(index, frame) {
   };
 }
 
+export function seabedSparkleMotion(index, frame, width, height) {
+  if (!Number.isInteger(index) || index < 0 || index >= 16 ||
+      ![frame, width, height].every(Number.isFinite) ||
+      frame < 0 || width <= 0 || height <= 0) {
+    throw new TypeError("invalid_seabed_sparkle");
+  }
+  const phase = index * 2.17;
+  const pulse = 0.5 + 0.5 * Math.sin(frame * 0.07 + phase);
+  return {
+    x: ((index * 71 + Math.sin(frame * 0.012 + phase) * 7) % width + width) % width,
+    y: height - 8 - (index % 4) * 5 + Math.sin(frame * 0.025 + phase) * 1.8,
+    radius: 0.7 + pulse * 1.1,
+    alpha: 0.05 + pulse * 0.2,
+  };
+}
+
 export function underwaterLightRayMotion(index, frame, width, height) {
   if (!Number.isInteger(index) || index < 0 || index >= 5 ||
       ![frame, width, height].every(Number.isFinite) ||
@@ -1586,6 +1602,19 @@ export function startStagingFishArcade({
     ctx.quadraticCurveTo(width * 0.76, height - 58, width, height - 34);
     ctx.stroke();
     ctx.restore();
+    // Tiny sand glints shimmer along the seabed as a decorative depth layer.
+    for (let i = 0; i < 16; i++) {
+      const sparkle = seabedSparkleMotion(i, frame, width, height);
+      ctx.save();
+      ctx.globalAlpha = sparkle.alpha;
+      ctx.fillStyle = "#b9f7ee";
+      ctx.shadowColor = "#8cebdc";
+      ctx.shadowBlur = 5;
+      ctx.beginPath();
+      ctx.arc(sparkle.x, sparkle.y, sparkle.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
     // Decorative reef gardens stay anchored to the seabed while their soft
     // branches sway gently; they never participate in collision or rewards.
     for (let side = 0; side < 2; side += 1) {
