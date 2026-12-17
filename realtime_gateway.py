@@ -137,7 +137,9 @@ def install_world_websocket(
     async def send_snapshot(
         websocket: WebSocket, send_lock: asyncio.Lock, *, minimum_sequence: int = 0
     ) -> int:
-        snapshot = await asyncio.to_thread(snapshot_loader)
+        # Snapshot loading may block on PostgreSQL. Reuse the bounded worker
+        # gate so a stalled database cannot exhaust the process thread pool.
+        snapshot = await run_auth_check(snapshot_loader)
         if not isinstance(snapshot, dict) or snapshot.get("world_id") != world_id:
             raise GatewayRetryable("shared-world snapshot unavailable")
         sequence = snapshot.get("sequence")
