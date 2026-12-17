@@ -346,13 +346,25 @@ export function fishSchoolMotion(fish, peers, frame) {
   const centerX = nearby.reduce((sum, peer) => sum + peer.x, 0) / nearby.length;
   const centerY = nearby.reduce((sum, peer) => sum + peer.y, 0) / nearby.length;
   const count = nearby.length;
+  // A small separation force prevents same-species fish from visually stacking.
+  // This is render-only guidance; authoritative positions remain on the server.
+  const close = nearby.filter((peer) => Math.hypot(peer.x - fish.x, peer.y - fish.y) < 0.065);
+  const separation = close.reduce((force, peer) => {
+    const dx = fish.x - peer.x;
+    const dy = fish.y - peer.y;
+    const distance = Math.max(0.0001, Math.hypot(dx, dy));
+    force.x += (dx / distance) * (0.065 - distance) * 18;
+    force.y += (dy / distance) * (0.065 - distance) * 18;
+    return force;
+  }, { x: 0, y: 0 });
   const phase = (fish.fish_id.length * 37 + fish.fish_id.charCodeAt(0)) % 628 / 100;
   return {
-    x: Math.max(-2.4, Math.min(2.4, (centerX - fish.x) * 12)) +
-      Math.sin(frame * 0.035 + phase) * 0.45,
-    y: Math.max(-2.4, Math.min(2.4, (centerY - fish.y) * 12)) +
-      Math.cos(frame * 0.029 + phase) * 0.35,
+    x: Math.max(-2.85, Math.min(2.85,
+      (centerX - fish.x) * 12 + separation.x + Math.sin(frame * 0.035 + phase) * 0.45)),
+    y: Math.max(-2.75, Math.min(2.75,
+      (centerY - fish.y) * 12 + separation.y + Math.cos(frame * 0.029 + phase) * 0.35)),
     count,
+    separated: close.length,
   };
 }
 
