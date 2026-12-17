@@ -1,5 +1,8 @@
+import tempfile
 import unittest
-from unittest.mock import patch
+from pathlib import Path
+
+from scripts.build_staging_frontend import build_frontend_package
 
 from staging_telegram_bot_worker import (
     create_staging_dispatcher,
@@ -60,6 +63,23 @@ class StagingTelegramBotWorkerTests(unittest.TestCase):
             "ethiopia-fish-game-staging-entry",
         )
 
+
+    def test_frontend_build_output_and_bot_entry_share_the_root_url(self):
+        repository_root = Path(__file__).resolve().parents[1]
+        frontend_origin = "https://fish-ui-staging.example.test"
+        build_env = {
+            "STAGING_FRONTEND_ORIGIN": frontend_origin,
+            "STAGING_SHOT_API_URL": "https://fish-shot-staging.example.test/api/shoot",
+            "STAGING_GATEWAY_WSS_URL": "wss://fish-ws-staging.example.test/ws/world",
+        }
+        with tempfile.TemporaryDirectory() as temp:
+            output = Path(temp) / "published"
+            build_frontend_package(repository_root, output, build_env)
+            self.assertTrue((output / "index.html").is_file())
+            bot_env = valid_env()
+            bot_env["STAGING_PUBLIC_ORIGIN"] = frontend_origin
+            bot_env["STAGING_WEBAPP_URL"] = frontend_origin + "/"
+            self.assertEqual(load_staging_bot_config(bot_env)[1], frontend_origin + "/")
 
 if __name__ == "__main__":
     unittest.main()
