@@ -68,6 +68,72 @@ def _valid_world_entity(entity: Any) -> bool:
 
 
 
+def _valid_broker_event(event: dict[str, Any]) -> bool:
+    """Validate event-specific Redis payloads before they reach WebSocket clients."""
+    payload = event.get("payload")
+    if not isinstance(payload, dict):
+        return False
+    event_type = event.get("type")
+    if event_type == "fish_moved":
+        return (
+            set(payload) == {"dt", "moved_fish"}
+            and type(payload["dt"]) in (int, float)
+            and math.isfinite(payload["dt"])
+            and 0 < payload["dt"] <= 1
+            and type(payload["moved_fish"]) is int
+            and 0 <= payload["moved_fish"] <= MAX_WORLD_ENTITIES
+        )
+    if event_type == "fish_removed":
+        ids = payload.get("fish_ids")
+        return (
+            set(payload) == {"fish_ids"}
+            and isinstance(ids, list)
+            and len(ids) <= MAX_WORLD_ENTITIES
+            and all(isinstance(item, str) and 0 < len(item) <= 64 for item in ids)
+            and len(set(ids)) == len(ids)
+        )
+    if event_type == "fish_spawned":
+        entities = payload.get("entities")
+        if (
+            set(payload) != {"entities"}
+            or not isinstance(entities, list)
+            or not 1 <= len(entities) <= 2
+        ):
+            return False
+        normalized = []
+        for entity in entities:
+            if not isinstance(entity, dict) or "entity_type" not in entity:
+                return False
+            candidate = dict(entity)
+            candidate["kind"] = candidate.pop("entity_type")
+            normalized.append(candidate)
+        return (
+            all(_valid_world_entity(entity) for entity in normalized)
+            and len({entity["fish_id"] for entity in normalized}) == len(normalized)
+        )
+    if event_type == "shot_resolved":
+        if set(payload) != {"hit", "amount", "reward", "entity_type", "fish_id"}:
+            return False
+        hit, amount, reward = payload["hit"], payload["amount"], payload["reward"]
+        kind, fish_id = payload["entity_type"], payload["fish_id"]
+        if (
+            type(hit) is not bool
+            or type(amount) is not int or not 1 <= amount <= 50
+            or type(reward) is not int or not 0 <= reward <= 1000
+        ):
+            return False
+        if not hit:
+            return reward == 0 and kind is None and fish_id is None
+        if not isinstance(fish_id, str) or not 0 < len(fish_id) <= 64:
+            return False
+        if kind == "fish":
+            return 1 <= reward <= 1000
+        if kind == "golden_fish":
+            return reward == 80
+        return kind in {"shark", "scorpion", "bomb"} and reward == 0
+    return False
+
+
 class GatewayRejected(ValueError):
     """Raised when the realtime connection cannot be authorized."""
 
@@ -289,6 +355,8 @@ def install_world_websocket(
                 event = decode_world_event(raw_event)
                 if event["world_id"] != world_id:
                     raise GatewayRejected("broker delivered an event for another world")
+                if not _valid_broker_event(event):
+                    raise GatewayRejected("broker delivered a malformed world event")
                 sequence = event["sequence"]
                 if sequence <= last_sequence:
                     continue
