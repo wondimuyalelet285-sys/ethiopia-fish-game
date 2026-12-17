@@ -38,6 +38,7 @@ import {
   fishHorizontalOffset,
   fishCurrentDrift,
   fishSchoolMotion,
+  fishSchoolHeading,
   fishSpeciesSwimMotion,
   fishScaleShimmer,
   fishTailSwing,
@@ -68,6 +69,20 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("nearby same-species fish gently align their swim heading", () => {
+  const fish = { fish_id: "heading-a", kind: "fish", x: 0.4, y: 0.5, vx: 0.04, vy: 0 };
+  const peers = [
+    fish,
+    { fish_id: "heading-b", kind: "fish", x: 0.45, y: 0.5, vx: 0, vy: 0.04 },
+    { fish_id: "heading-c", kind: "fish", x: 0.46, y: 0.51, vx: 0, vy: 0.04 },
+    { fish_id: "shark", kind: "shark", x: 0.41, y: 0.5, vx: 0, vy: 0.1 },
+  ];
+  const angle = fishSchoolHeading(fish, peers);
+  assert.ok(angle > 0 && angle < 0.22);
+  assert.equal(fishSchoolHeading(fish, [fish]), 0);
+  assert.throws(() => fishSchoolHeading({ ...fish, vx: NaN }, peers), /invalid_fish_school_heading/);
+});
 
 test("nearby fish of the same type gently swim as a school", () => {
   const lead = { fish_id: "school-a", kind: "fish", x: 0.4, y: 0.5 };
