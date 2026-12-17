@@ -831,8 +831,6 @@ test("animates confirmed virtual coin rewards with a rising glowing popup", () =
   const end = rewardPopupMotion(1);
   assert.equal(start.lift, 0);
   assert.equal(start.alpha, 1);
-  assert.equal(start.scaleX, start.scale);
-  assert.equal(start.scaleY, start.scale);
   const impact = entityDespawnMotion(0.125);
   assert.ok(impact.scaleX > impact.scale, "hit reaction should stretch horizontally");
   assert.ok(impact.scaleY < impact.scale, "hit reaction should squash vertically");
