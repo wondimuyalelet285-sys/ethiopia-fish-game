@@ -964,6 +964,15 @@ export function startStagingFishArcade({
   // Load the authenticated balance on entry and after every established
   // multiplayer reconnect. A newer request supersedes any older in-flight
   // response so stale balances can never overwrite the latest server state.
+  const invalidateBalanceRead = () => {
+    // A pending balance GET may have captured the pre-shot balance. Invalidate
+    // it before sending a shot so its delayed response cannot overwrite the
+    // authoritative balance returned by the shot transaction.
+    balanceLoadVersion += 1;
+    if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
+    balanceRetryTimer = null;
+  };
+
   const loadBalance = async () => {
     const requestVersion = ++balanceLoadVersion;
     if (balanceRetryTimer !== null) globalThis.clearTimeout(balanceRetryTimer);
@@ -1099,6 +1108,7 @@ export function startStagingFishArcade({
     const y = aim.y;
     projectiles.push({ x, y, createdAt: now });
     message.textContent = "Shot sent to the shared ocean…";
+    invalidateBalanceRead();
     try {
       const result = await shotClient.fire({ x, y, amount: clampShotAmount(amountInput.value) });
       if (result.error === "player_banned") accountRestricted = true;
@@ -1115,6 +1125,9 @@ export function startStagingFishArcade({
     } catch (error) {
       if (error?.code === "player_banned") accountRestricted = true;
       message.textContent = shotErrorMessage(error);
+      // The request may have committed even if its response was lost. Refresh
+      // the private balance instead of trusting a possibly stale local value.
+      if (!accountRestricted) loadBalance();
     }
   };
   const fireButton = root.querySelector("#fire-button");
