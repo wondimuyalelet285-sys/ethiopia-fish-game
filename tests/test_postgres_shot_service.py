@@ -173,13 +173,35 @@ class PostgresShotServiceTests(unittest.TestCase):
         with self.assertRaisesRegex(ShotRejected, "different request"):
             self.service.fire(self.players[0], command, 0.26, 0.5, 3)
 
-    def test_hazard_hit_consumes_entity_without_awarding_virtual_coins(self):
-        self.add_fish(reward=0, entity_type="shark")
-        result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3)
-        self.assertTrue(result["hit"])
-        self.assertEqual(result["entity_type"], "shark")
-        self.assertEqual(result["reward"], 0)
-        self.assertEqual(result["coins"], 97)
+    def test_shark_hit_awards_server_defined_virtual_coins_once(self):
+        for reward in (30, 400):
+            with self.subTest(reward=reward):
+                self.add_fish(reward=reward, entity_type="shark")
+                result = self.service.fire(
+                    self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
+                )
+                self.assertTrue(result["hit"])
+                self.assertEqual(result["entity_type"], "shark")
+                self.assertEqual(result["reward"], reward)
+                self.assertEqual(result["coins"], 97 + reward)
+                with self.connect() as conn, conn.cursor() as cur:
+                    cur.execute(
+                        "SELECT delta, reason FROM coin_ledger WHERE user_id=%s AND reason='fish_reward' ORDER BY ledger_id DESC LIMIT 1",
+                        (self.players[0],),
+                    )
+                    self.assertEqual(cur.fetchone(), (reward, "fish_reward"))
+
+    def test_non_shark_hazards_still_award_no_virtual_coins(self):
+        for kind in ("scorpion", "bomb"):
+            with self.subTest(kind=kind):
+                self.add_fish(reward=0, entity_type=kind)
+                result = self.service.fire(
+                    self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
+                )
+                self.assertTrue(result["hit"])
+                self.assertEqual(result["entity_type"], kind)
+                self.assertEqual(result["reward"], 0)
+                self.assertEqual(result["coins"], 97)
 
     def test_database_rejects_coin_reward_for_hazards(self):
         with self.assertRaises(psycopg.errors.CheckViolation):
