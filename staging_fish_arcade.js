@@ -454,6 +454,22 @@ export function fishFinFlutter(fishId, frame, fontSize) {
   return Math.sin(frame * frequency + phase) * fontSize * 0.075;
 }
 
+export function fishMarkingStyle(fishId) {
+  if (typeof fishId !== "string" || !fishId) {
+    throw new TypeError("invalid_fish_markings");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const styles = ["spots", "stripes", "speckles", "plain"];
+  return {
+    pattern: styles[seed % styles.length],
+    count: 2 + ((seed >>> 3) % 3),
+    offset: ((seed >>> 6) % 100) / 100,
+  };
+}
+
 export function fishColorPalette(fishId, kind = "fish") {
   if (typeof fishId !== "string" || !fishId ||
       !["fish", "golden_fish"].includes(kind)) {
@@ -1401,6 +1417,34 @@ export function startStagingFishArcade({
           ctx.ellipse(0, 0, bodyLength * 0.48, bodyHeight, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
+          // Each fish gets a deterministic natural marking pattern.
+          const markings = fishMarkingStyle(item.fish_id);
+          if (markings.pattern !== "plain") {
+            ctx.save();
+            ctx.beginPath();
+            ctx.ellipse(0, 0, bodyLength * 0.46, bodyHeight * 0.94, 0, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.strokeStyle = palette.detail;
+            ctx.fillStyle = palette.detail;
+            ctx.lineWidth = Math.max(1, fontSize * 0.025);
+            for (let mark = 0; mark < markings.count; mark += 1) {
+              const x = (mark - (markings.count - 1) / 2) * bodyLength * 0.2;
+              if (markings.pattern === "spots" || markings.pattern === "speckles") {
+                const radius = bodyHeight * (markings.pattern === "spots" ? 0.13 : 0.07);
+                ctx.beginPath();
+                ctx.arc(x + (markings.offset - 0.5) * bodyLength * 0.06,
+                  -bodyHeight * 0.08, radius, 0, Math.PI * 2);
+                ctx.fill();
+              } else {
+                ctx.beginPath();
+                ctx.moveTo(x - bodyLength * 0.035, -bodyHeight * 0.78);
+                ctx.quadraticCurveTo(x + bodyLength * 0.08, 0,
+                  x - bodyLength * 0.035, bodyHeight * 0.78);
+                ctx.stroke();
+              }
+            }
+            ctx.restore();
+          }
           // Dorsal and lower fins.
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
