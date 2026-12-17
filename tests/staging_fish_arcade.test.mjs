@@ -36,6 +36,7 @@ import {
   fishVisualOffset,
   fishHorizontalOffset,
   fishCurrentDrift,
+  fishSchoolMotion,
   fishScaleShimmer,
   fishTailSwing,
   fishEyeOpenness,
@@ -65,6 +66,25 @@ import {
   goldenFishAura,
 } from "../staging_fish_arcade.js";
 
+
+test("nearby fish of the same type gently swim as a school", () => {
+  const lead = { fish_id: "school-a", kind: "fish", x: 0.4, y: 0.5 };
+  const peers = [
+    lead,
+    { fish_id: "school-b", kind: "fish", x: 0.48, y: 0.52 },
+    { fish_id: "school-c", kind: "fish", x: 0.44, y: 0.46 },
+    { fish_id: "shark-a", kind: "shark", x: 0.41, y: 0.5 },
+    { fish_id: "far-a", kind: "fish", x: 0.9, y: 0.9 },
+  ];
+  const first = fishSchoolMotion(lead, peers, 100);
+  assert.deepEqual(first, fishSchoolMotion(lead, peers, 100));
+  assert.equal(first.count, 2);
+  assert.ok(Math.abs(first.x) <= 2.85);
+  assert.ok(Math.abs(first.y) <= 2.75);
+  assert.deepEqual(fishSchoolMotion(lead, [lead], 100), { x: 0, y: 0, count: 0 });
+  assert.throws(() => fishSchoolMotion(null, peers, 0), /invalid_fish_school_motion/);
+  assert.throws(() => fishSchoolMotion(lead, peers, -1), /invalid_fish_school_motion/);
+});
 
 test("individual fish current drift is subtle and deterministic", () => {
   const first = fishCurrentDrift("current-fish-1", 120);
