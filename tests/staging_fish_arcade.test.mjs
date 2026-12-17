@@ -23,6 +23,7 @@ import {
   impactBurstMotion,
   entityDespawnMotion,
   rewardPopupMotion,
+  coinCounterValue,
   projectileMuzzleOrigin,
   projectilePoint,
   projectileTravelDuration,
@@ -594,6 +595,18 @@ test("launches each projectile from the cannon muzzle in its fired direction", (
   assert.throws(() => projectileMuzzleOrigin({ x: 0, y: 0 }, Infinity), /invalid_projectile_muzzle_origin/);
 });
 
+
+
+test("smoothly counts only between authoritative virtual coin balances", () => {
+  assert.equal(coinCounterValue(100, 200, 0), 100);
+  assert.equal(coinCounterValue(100, 200, 1), 200);
+  assert.ok(coinCounterValue(100, 200, 0.5) > 100);
+  assert.ok(coinCounterValue(100, 200, 0.5) < 200);
+  assert.equal(coinCounterValue(200, 100, 1), 100);
+  assert.throws(() => coinCounterValue(-1, 10, 0.5), /invalid_coin_counter_value/);
+  assert.throws(() => coinCounterValue(0, 10, 1.1), /invalid_coin_counter_value/);
+  assert.throws(() => coinCounterValue(0.5, 10, 0.5), /invalid_coin_counter_value/);
+});
 
 test("animates confirmed virtual coin rewards with a rising glowing popup", () => {
   const start = rewardPopupMotion(0);
