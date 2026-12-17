@@ -424,5 +424,87 @@ class PostgresToWebSocketEndToEndTests(unittest.TestCase):
                 self.assertEqual(cur.fetchone()[0], 2)
 
 
+    def test_shared_hazard_hit_reaches_both_players_without_coin_reward(self):
+        # Turn the fixture entity into a zero-reward shark before either client
+        # connects, so both snapshots and the authoritative shot see the hazard.
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE world_fish SET entity_type='shark', reward=0 WHERE world_id=%s AND fish_id=%s",
+                (self.world, self.fish_id),
+            )
+
+        with self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as first, self.client.websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as second:
+            first.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-1"}'
+            )
+            second.send_text(
+                '{"type":"auth","init_data":"valid-test-init-data-player-2"}'
+            )
+            for websocket in (first, second):
+                snapshot = websocket.receive_json()
+                self.assertEqual(snapshot["type"], "snapshot")
+                self.assertEqual(snapshot["payload"]["fish"][0]["kind"], "shark")
+
+            result = PostgresShotService(
+                self.connect, world_id=self.world
+            ).fire(self.player_id, self.command_id, 0.5, 0.5, 2)
+            self.assertTrue(result["ok"])
+            self.assertTrue(result["hit"])
+            self.assertEqual(result["entity_type"], "shark")
+            self.assertEqual(result["reward"], 0)
+            self.assertEqual(result["coins"], 98)
+
+            publisher_redis = AsyncRedis.from_url(REDIS_URL, decode_responses=False)
+
+            async def dispatch():
+                try:
+                    dispatcher = PostgresOutboxDispatcher(
+                        self.connect, RedisWorldBroker(publisher_redis).publish
+                    )
+                    return await dispatcher.dispatch_once()
+                finally:
+                    await publisher_redis.aclose()
+
+            self.assertEqual(
+                asyncio.run(dispatch()),
+                {"claimed": 1, "published": 1, "failed": 0},
+            )
+
+            for websocket in (first, second):
+                event = websocket.receive_json()
+                self.assertEqual(event["world_id"], self.world)
+                self.assertEqual(event["sequence"], 1)
+                self.assertEqual(event["type"], "shot_resolved")
+                self.assertTrue(event["payload"]["hit"])
+                self.assertEqual(event["payload"]["entity_type"], "shark")
+                self.assertEqual(event["payload"]["reward"], 0)
+                self.assertEqual(event["payload"]["fish_id"], self.fish_id)
+                self.assertNotIn("coins", event["payload"])
+                self.assertNotIn("player_id", event["payload"])
+
+            with self.connect() as conn, conn.cursor() as cur:
+                cur.execute(
+                    "SELECT user_id, balance FROM coin_accounts WHERE user_id = ANY(%s)",
+                    ([self.player_id, self.observer_id],),
+                )
+                balances = dict(cur.fetchall())
+                self.assertEqual(balances[self.player_id], 98)
+                self.assertEqual(balances[self.observer_id], 100)
+                cur.execute(
+                    "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND reason='fish_reward'",
+                    (self.player_id,),
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
+                cur.execute(
+                    "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id=%s",
+                    (self.world, self.fish_id),
+                )
+                self.assertEqual(cur.fetchone()[0], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
