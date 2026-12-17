@@ -159,7 +159,9 @@ test("applies authoritative movement ticks to local interpolation", () => {
 });
 
 test("applies only valid authoritative shot resolutions", () => {
-  const fish = new Map([["fish-1", { fish_id: "fish-1" }]]);
+  const fish = new Map([["fish-1", {
+    fish_id: "fish-1", kind: "fish", reward: 10,
+  }]]);
   applyWorldEvent(fish, {
     type: "shot_resolved",
     payload: { hit: true, amount: 5, reward: 10, entity_type: "fish", fish_id: "fish-1" },
@@ -171,6 +173,24 @@ test("applies only valid authoritative shot resolutions", () => {
     payload: { hit: false, amount: 1, reward: 0, entity_type: null, fish_id: null },
   });
   assert.equal(fish.size, 0);
+});
+
+test("rejects shot events for missing or mismatched local fish", () => {
+  const fish = new Map([["fish-1", {
+    fish_id: "fish-1", kind: "golden_fish", reward: 80,
+  }]]);
+  const invalidEvents = [
+    { hit: true, amount: 1, reward: 80, entity_type: "golden_fish", fish_id: "missing-fish" },
+    { hit: true, amount: 1, reward: 80, entity_type: "fish", fish_id: "fish-1" },
+    { hit: true, amount: 1, reward: 79, entity_type: "golden_fish", fish_id: "fish-1" },
+  ];
+  for (const payload of invalidEvents) {
+    assert.throws(
+      () => applyWorldEvent(fish, { type: "shot_resolved", payload }),
+      /invalid_world_event/,
+    );
+    assert.deepEqual([...fish.keys()], ["fish-1"]);
+  }
 });
 
 test("rejects malformed shot resolutions without mutating the world", () => {
