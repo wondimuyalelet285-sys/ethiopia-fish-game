@@ -996,6 +996,22 @@ export function createWorldShotFeedback(event, fishMap, createdAt) {
   };
 }
 
+export function entitySpawnMotion(elapsedMs, durationMs = 650) {
+  if (!Number.isFinite(elapsedMs) || elapsedMs < 0 ||
+      !Number.isFinite(durationMs) || durationMs < 200 || durationMs > 2000) {
+    throw new TypeError("invalid_entity_spawn_time");
+  }
+  const progress = Math.min(1, elapsedMs / durationMs);
+  // A quick, soft scale-in gives newly arrived fish a lively arcade entrance.
+  const settle = 1 - Math.exp(-7 * progress) * Math.cos(progress * Math.PI * 2.2);
+  return {
+    alpha: Math.min(1, progress * 3.5),
+    scale: Math.max(0.35, Math.min(1.12, 0.35 + settle * 0.65)),
+    lift: (1 - progress) * 9,
+    complete: progress >= 1,
+  };
+}
+
 export function entityDespawnMotion(progress) {
   if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
     throw new TypeError("invalid_entity_despawn_progress");
@@ -1131,6 +1147,7 @@ export function startStagingFishArcade({
   telegram.ready?.();
   telegram.expand?.();
   const fish = new Map();
+  const fishSpawnedAt = new Map();
   let width = 0;
   let height = 0;
   let frame = 0;
@@ -1313,6 +1330,9 @@ export function startStagingFishArcade({
     }
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
+    for (const [fishId, spawnedAt] of fishSpawnedAt) {
+      if (!fish.has(fishId) || renderNow - spawnedAt >= 650) fishSpawnedAt.delete(fishId);
+    }
     const schoolPeers = [...fish.values()];
     for (const item of schoolPeers) {
       const displayPosition = fishDisplayPosition(item, visualElapsed);
@@ -1334,6 +1354,13 @@ export function startStagingFishArcade({
         ctx.save();
         ctx.translate(point.x, point.y);
         ctx.rotate(angle);
+        const spawnedAt = fishSpawnedAt.get(item.fish_id);
+        if (spawnedAt !== undefined) {
+          const entrance = entitySpawnMotion(Math.max(0, renderNow - spawnedAt));
+          ctx.globalAlpha *= entrance.alpha;
+          ctx.scale(entrance.scale, entrance.scale);
+          ctx.translate(0, -entrance.lift);
+        }
         if (!appearance.isHazard) {
           const bodyFlex = fishBodyFlex(item.fish_id, frame);
           ctx.scale(bodyFlex.scaleX, bodyFlex.scaleY);
@@ -2069,7 +2096,12 @@ export function startStagingFishArcade({
       try {
         const next = normalizeFishList(event.payload.fish);
         fish.clear();
-        for (const item of next) fish.set(item.fish_id, item);
+        fishSpawnedAt.clear();
+        const snapshotTime = Date.now();
+        for (const item of next) {
+          fish.set(item.fish_id, item);
+          fishSpawnedAt.set(item.fish_id, snapshotTime);
+        }
         if (lockedFishId !== null && !fish.has(lockedFishId)) {
           lockedFishId = null;
           stopAutoFire();
@@ -2093,6 +2125,14 @@ export function startStagingFishArcade({
           ? createWorldShotFeedback(event, fish, Date.now())
           : null;
         applyWorldEvent(fish, event);
+        if (event.type === "fish_spawned") {
+          const spawnedAt = Date.now();
+          for (const item of event.payload.entities) fishSpawnedAt.set(item.fish_id, spawnedAt);
+        } else if (event.type === "fish_removed") {
+          for (const fishId of event.payload.fish_ids) fishSpawnedAt.delete(fishId);
+        } else if (event.type === "shot_resolved" && event.payload.hit) {
+          fishSpawnedAt.delete(event.payload.fish_id);
+        }
         if (lockedFishId !== null && !fish.has(lockedFishId)) {
           lockedFishId = null;
           stopAutoFire();
