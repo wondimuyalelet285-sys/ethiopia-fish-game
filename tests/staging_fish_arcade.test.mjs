@@ -379,7 +379,7 @@ test("creates short-lived visual feedback from authoritative shot results", () =
 
 test("builds shared hit feedback from the authoritative fish position", () => {
   const fish = new Map([["fish-1", {
-    fish_id: "fish-1", x: 0.42, y: 0.63, kind: "golden_fish",
+    fish_id: "fish-1", x: 0.42, y: 0.63, kind: "golden_fish", reward: 80,
   }]]);
   const event = {
     type: "shot_resolved",
@@ -617,7 +617,7 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
   ];
   for (const [index, item] of valid.entries()) {
     const id = "fish-" + index;
-    const fish = new Map([[id, { fish_id: id }]]);
+    const fish = new Map([[id, { fish_id: id, kind: item.entity_type, reward: item.reward }]]);
     assert.doesNotThrow(() => applyWorldEvent(fish, {
       type: "shot_resolved",
       payload: { hit: true, amount: 50, reward: item.reward, entity_type: item.entity_type, fish_id: id },
@@ -633,7 +633,7 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "bomb", reward: 1 },
   ];
   for (const item of invalid) {
-    const fish = new Map([["target", { fish_id: "target" }]]);
+    const fish = new Map([["target", { fish_id: "target", kind: item.entity_type, reward: item.reward }]]);
     assert.throws(() => applyWorldEvent(fish, {
       type: "shot_resolved",
       payload: { hit: true, amount: 1, reward: item.reward, entity_type: item.entity_type, fish_id: "target" },
