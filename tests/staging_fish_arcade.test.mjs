@@ -1424,6 +1424,10 @@ test("shows a brief expanding and fading cannon muzzle flash", () => {
   assert.equal(fresh.radius, 7);
   assert.ok(middle.alpha > 0 && middle.alpha < fresh.alpha);
   assert.ok(middle.radius > fresh.radius);
+  assert.ok(fresh.rayOuter > fresh.rayInner);
+  assert.ok(middle.rayOuter > fresh.rayOuter);
+  assert.ok(fresh.coreRadius > middle.coreRadius);
+  assert.ok(fresh.rayAlpha > 0);
   assert.deepEqual(expired, { alpha: 0, radius: 0 });
   assert.deepEqual(cannonMuzzleFlash(900, 1000), { alpha: 0, radius: 0 });
   assert.throws(() => cannonMuzzleFlash(-1, 0), /invalid_cannon_muzzle_flash_time/);
