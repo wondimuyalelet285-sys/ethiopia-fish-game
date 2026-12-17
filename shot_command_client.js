@@ -74,6 +74,22 @@ function isValidShotResponse(result, requestedAmount) {
   return result.reward === 0 && result.entity_type === null && result.fish_id === null;
 }
 
+async function getInitDataWithTimeout(getInitData, timeoutMs) {
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(getInitData),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new ShotCommandClientError("telegram_auth_timeout", 408));
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 async function fetchWithTimeout(fetchImpl, url, options, timeoutMs, timeoutCode, unreachableCode) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -115,7 +131,7 @@ export function createShotCommandClient({
 
   return Object.freeze({
     async getBalance() {
-      const initData = await getInitData();
+      const initData = await getInitDataWithTimeout(getInitData, requestTimeoutMs);
       if (typeof initData !== "string" || !initData) {
         throw new ShotCommandClientError("telegram_auth_required", 401);
       }
@@ -157,12 +173,11 @@ export function createShotCommandClient({
       for (let attempt = 0; attempt < 2; attempt += 1) {
         // Telegram initData is refreshed on each attempt; the command ID and
         // immutable shot payload stay identical across retries.
-        const initData = await getInitData();
-        if (typeof initData !== "string" || !initData) {
-          throw new ShotCommandClientError("telegram_auth_required", 401);
-        }
-
         try {
+          const initData = await getInitDataWithTimeout(getInitData, requestTimeoutMs);
+          if (typeof initData !== "string" || !initData) {
+            throw new ShotCommandClientError("telegram_auth_required", 401);
+          }
           const response = await fetchWithTimeout(fetchImpl, url, {
             method: "POST",
             mode: "cors",
