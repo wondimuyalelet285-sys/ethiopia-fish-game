@@ -7,6 +7,7 @@ import {
   applyWorldEvent,
   clampShotAmount,
   sharkFinSway,
+  sharkThreatPulse,
   sharkJawOpen,
   entityAppearance,
   shotResultMessage,
@@ -678,6 +679,15 @@ test("assigns stable distinct color palettes to fish without changing golden fis
   assert.ok(first.light.startsWith("#"));
   assert.throws(() => fishColorPalette(""), /invalid_fish_palette/);
   assert.throws(() => fishColorPalette("fish-a", "shark"), /invalid_fish_palette/);
+});
+
+test("animates a bounded shark danger warning pulse", () => {
+  const first = sharkThreatPulse("shark-1", 12);
+  assert.equal(first, sharkThreatPulse("shark-1", 12));
+  assert.notEqual(first, sharkThreatPulse("shark-1", 30));
+  assert.ok(first >= 0 && first <= 1);
+  assert.throws(() => sharkThreatPulse("", 1), /invalid_shark_animation/);
+  assert.throws(() => sharkThreatPulse("shark-1", -1), /invalid_shark_animation/);
 });
 
 test("animates a bounded shark jaw opening cycle", () => {
