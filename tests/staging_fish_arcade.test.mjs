@@ -16,6 +16,7 @@ import {
   createShotFeedbackEffect,
   createWorldShotFeedback,
   cannonRecoil,
+  cannonMuzzleFlash,
   impactShakeOffset,
   impactParticlePosition,
   entityDespawnMotion,
@@ -915,4 +916,17 @@ test("adds subtle deterministic horizontal swimming motion without server mutati
   assert.ok(Math.abs(first) <= 2.75);
   assert.deepEqual(fish, { fish_id: "swimmer-7", x: 0.25, y: 0.4, vx: 0.03, vy: 0.01 });
   assert.throws(() => fishHorizontalOffset("", 1), /invalid_fish_animation/);
+});
+
+test("shows a brief expanding and fading cannon muzzle flash", () => {
+  const fresh = cannonMuzzleFlash(1000, 1000);
+  const middle = cannonMuzzleFlash(1050, 1000);
+  const expired = cannonMuzzleFlash(1105, 1000);
+  assert.equal(fresh.alpha, 1);
+  assert.equal(fresh.radius, 7);
+  assert.ok(middle.alpha > 0 && middle.alpha < fresh.alpha);
+  assert.ok(middle.radius > fresh.radius);
+  assert.deepEqual(expired, { alpha: 0, radius: 0 });
+  assert.deepEqual(cannonMuzzleFlash(900, 1000), { alpha: 0, radius: 0 });
+  assert.throws(() => cannonMuzzleFlash(-1, 0), /invalid_cannon_muzzle_flash_time/);
 });
