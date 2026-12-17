@@ -346,10 +346,54 @@ class PostgresShotServiceTests(unittest.TestCase):
 
         with ThreadPoolExecutor(max_workers=2) as pool:
             results = list(pool.map(fire, self.players))
-        self.assertEqual(sum(1 for result in results if result["hit"]), 1)
+
+        hit_results = [result for result in results if result["hit"]]
+        miss_results = [result for result in results if not result["hit"]]
+        self.assertEqual(len(hit_results), 1)
+        self.assertEqual(len(miss_results), 1)
+        self.assertEqual(hit_results[0]["reward"], 10)
+        self.assertEqual(hit_results[0]["coins"], 109)
+        self.assertEqual(miss_results[0]["reward"], 0)
+        self.assertEqual(miss_results[0]["coins"], 99)
+
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("SELECT COUNT(*) FROM world_fish WHERE world_id=%s", (self.world,))
             self.assertEqual(cur.fetchone()[0], 0)
+            cur.execute(
+                """SELECT user_id, balance FROM coin_accounts
+                   WHERE user_id = ANY(%s) ORDER BY user_id""",
+                (self.players,),
+            )
+            balances = dict(cur.fetchall())
+            cur.execute(
+                """SELECT user_id, COUNT(*) FROM coin_ledger
+                   WHERE user_id = ANY(%s) AND reason='fish_reward'
+                   GROUP BY user_id""",
+                (self.players,),
+            )
+            reward_rows = dict(cur.fetchall())
+            cur.execute(
+                """SELECT sequence, event_type, payload
+                   FROM world_event_outbox WHERE world_id=%s ORDER BY sequence""",
+                (self.world,),
+            )
+            events = cur.fetchall()
+
+        self.assertEqual(
+            balances,
+            {
+                self.players[0]: results[0]["coins"],
+                self.players[1]: results[1]["coins"],
+            },
+        )
+        self.assertEqual(sum(reward_rows.values()), 1)
+        self.assertEqual([row[0] for row in events], [1, 2])
+        self.assertTrue(all(row[1] == "shot_resolved" for row in events))
+        public_payloads = [row[2] for row in events]
+        self.assertEqual(sum(1 for payload in public_payloads if payload["hit"]), 1)
+        for payload in public_payloads:
+            self.assertNotIn("coins", payload)
+            self.assertNotIn("player_id", payload)
 
 
 class PostgresShotValidationTests(unittest.TestCase):
