@@ -687,6 +687,22 @@ test("rejects client movement speeds outside the authoritative world entity limi
 });
 
 
+
+test("accepts exact authoritative movement speed boundaries and wraps positions", () => {
+  const right = { fish_id: "right", x: 0.95, y: 0.5, vx: 0.1, vy: 0 };
+  const left = { fish_id: "left", x: 0.05, y: 0.5, vx: -0.1, vy: 0 };
+  const down = { fish_id: "down", x: 0.5, y: 0.05, vx: 0, vy: -0.1 };
+  const up = { fish_id: "up", x: 0.5, y: 0.95, vx: 0, vy: 0.1 };
+  const fish = new Map([right, left, down, up].map((item) => [item.fish_id, item]));
+  assert.doesNotThrow(() => applyWorldEvent(fish, {
+    type: "fish_moved", payload: { dt: 1, moved_fish: 4 },
+  }));
+  assert.ok(Math.abs(right.x - 0.05) < 1e-12);
+  assert.ok(Math.abs(left.x - 0.95) < 1e-12);
+  assert.ok(Math.abs(down.y - 0.95) < 1e-12);
+  assert.ok(Math.abs(up.y - 0.05) < 1e-12);
+});
+
 test("rejects fish identifiers longer than the server protocol limit", () => {
   const fish = new Map([["valid", { fish_id: "valid", kind: "fish", reward: 5 }]]);
   assert.throws(() => applyWorldEvent(fish, {
