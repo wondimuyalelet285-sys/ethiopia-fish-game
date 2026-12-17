@@ -121,7 +121,7 @@ export function applyWorldEvent(fishMap, event) {
         throw new TypeError("invalid_world_event");
       }
       const validReward = entityType === "fish"
-        ? reward >= 1
+        ? reward >= 1 && reward <= 1000
         : entityType === "golden_fish"
           ? reward === 80
           : entityType === "shark"
