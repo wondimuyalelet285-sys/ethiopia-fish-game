@@ -89,8 +89,9 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
 
         tiers = (
             (80, 0, 30, 0.050, "easy"),
+            (80, 50, 80, 0.050, "easy"),
             (84, 100, 100, 0.060, "medium"),
-            (84, 200, 200, 0.060, "medium"),
+            (84, 100, 200, 0.060, "medium"),
             (87, 0, 250, 0.075, "hard"),
             (87, 150, 400, 0.075, "hard"),
         )
