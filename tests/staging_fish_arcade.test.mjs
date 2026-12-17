@@ -81,6 +81,7 @@ test("nearby fish of the same type gently swim as a school", () => {
   assert.equal(first.count, 2);
   assert.ok(Math.abs(first.x) <= 2.85);
   assert.ok(Math.abs(first.y) <= 2.75);
+  assert.equal(first.separated, 1);
   assert.deepEqual(fishSchoolMotion(lead, [lead], 100), { x: 0, y: 0, count: 0 });
   assert.throws(() => fishSchoolMotion(null, peers, 0), /invalid_fish_school_motion/);
   assert.throws(() => fishSchoolMotion(lead, peers, -1), /invalid_fish_school_motion/);
@@ -1283,3 +1284,16 @@ test("animates a distinct bounded scorpion tail and stinger swing", () => {
   assert.throws(() => scorpionStingerSwing("scorpion-a", 1, "fish"), /invalid_scorpion_animation/);
 });
 
+
+
+test("gently separates same-species fish that are almost overlapping", () => {
+  const fish = { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 };
+  const peer = { fish_id: "crowded-b", kind: "fish", x: 0.51, y: 0.5 };
+  const motion = fishSchoolMotion(fish, [fish, peer], 40);
+  assert.equal(motion.count, 1);
+  assert.equal(motion.separated, 1);
+  assert.ok(motion.x < 0, "fish should drift away from the nearby peer");
+  assert.ok(Math.abs(motion.x) <= 2.85);
+  assert.ok(Math.abs(motion.y) <= 2.75);
+  assert.deepEqual(fish, { fish_id: "crowded-a", kind: "fish", x: 0.5, y: 0.5 });
+});
