@@ -174,11 +174,12 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.service.fire(self.players[0], command, 0.26, 0.5, 3)
 
     def test_shark_hit_awards_server_defined_virtual_coins_once(self):
-        for reward in (30, 400):
+        for player_index, reward in enumerate((30, 400)):
             with self.subTest(reward=reward):
+                player_id = self.players[player_index]
                 self.add_fish(reward=reward, entity_type="shark")
                 result = self.service.fire(
-                    self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
+                    player_id, str(uuid.uuid4()), 0.5, 0.5, 3
                 )
                 self.assertTrue(result["hit"])
                 self.assertEqual(result["entity_type"], "shark")
@@ -187,7 +188,7 @@ class PostgresShotServiceTests(unittest.TestCase):
                 with self.connect() as conn, conn.cursor() as cur:
                     cur.execute(
                         "SELECT delta, reason FROM coin_ledger WHERE user_id=%s AND reason='fish_reward' ORDER BY ledger_id DESC LIMIT 1",
-                        (self.players[0],),
+                        (player_id,),
                     )
                     self.assertEqual(cur.fetchone(), (reward, "fish_reward"))
 
