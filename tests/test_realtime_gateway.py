@@ -50,6 +50,17 @@ class _GapBroker:
 
 
 
+class _GapThenFreshBroker:
+    async def listen(self, world_id, *, ready=None):
+        if ready is not None:
+            ready.set()
+        # Sequence 9 forces a snapshot refresh; sequence 10 must still be
+        # delivered from the queue after that refresh completes.
+        yield encode_world_event(world_id, 9, "fish_moved", {"dt": 0.1, "moved_fish": 1})
+        yield encode_world_event(world_id, 10, "fish_moved", {"dt": 0.1, "moved_fish": 2})
+        await __import__("asyncio").Event().wait()
+
+
 class _ConcurrentSendBroker:
     def __init__(self):
         self.pong_started = asyncio.Event()
@@ -369,6 +380,38 @@ class RealtimeGatewayRouteTests(unittest.TestCase):
             self.assertEqual(event["type"], "fish_moved")
             self.assertEqual(event["sequence"], 8)
             self.assertEqual(event["payload"]["moved_fish"], 2)
+
+    def test_gap_recovery_delivers_queued_events_after_authoritative_snapshot(self):
+        calls = []
+
+        def snapshot_loader():
+            calls.append(len(calls))
+            return {
+                "world_id": "ethiopia-public-ocean",
+                "sequence": 7 if len(calls) == 1 else 9,
+                "fish": [],
+            }
+
+        with self.make_client(
+            broker=_GapThenFreshBroker(), snapshot_loader=snapshot_loader
+        ).websocket_connect(
+            "/ws/world", headers={"origin": "https://game.example"}
+        ) as websocket:
+            websocket.send_text('{"type":"auth","init_data":"valid-signed-data"}')
+            initial = websocket.receive_json()
+            self.assertEqual(initial["type"], "snapshot")
+            self.assertEqual(initial["sequence"], 7)
+
+            recovered = websocket.receive_json()
+            self.assertEqual(recovered["type"], "snapshot")
+            self.assertEqual(recovered["sequence"], 9)
+
+            event = websocket.receive_json()
+            self.assertEqual(event["type"], "fish_moved")
+            self.assertEqual(event["sequence"], 10)
+            self.assertEqual(event["payload"]["moved_fish"], 2)
+
+        self.assertEqual(len(calls), 2)
 
     def test_rejects_stale_snapshot_during_sequence_gap_recovery(self):
         calls = []
