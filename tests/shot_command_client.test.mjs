@@ -130,6 +130,48 @@ test("loads the balance with fresh Telegram initData and no player ID", async ()
   assert.equal("player_id" in requests[0].options, false);
 });
 
+test("bounds a stalled Telegram initData provider for balance reads", async () => {
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: () => new Promise(() => {}),
+    requestTimeoutMs: 1000,
+    fetchImpl: async () => { throw new Error("fetch must not run"); },
+  });
+  await assert.rejects(
+    client.getBalance(),
+    (error) => error instanceof ShotCommandClientError &&
+      error.code === "telegram_auth_timeout" && error.status === 408,
+  );
+});
+
+test("retries a stalled Telegram initData provider with a fresh value for shots", async () => {
+  let authCalls = 0;
+  let requests = 0;
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: () => {
+      authCalls += 1;
+      return authCalls === 1
+        ? new Promise(() => {})
+        : "fresh-after-auth-timeout";
+    },
+    createCommandId: () => "stable-auth-timeout-command",
+    requestTimeoutMs: 1000,
+    fetchImpl: async (_url, options) => {
+      requests += 1;
+      assert.equal(options.headers["X-Telegram-Init-Data"], "fresh-after-auth-timeout");
+      return response(200, {
+        ok: true, hit: false, amount: 1, reward: 0, entity_type: null,
+        coins: 99, world_id: "test-world", sequence: 1, fish_id: null,
+      });
+    },
+  });
+  const result = await client.fire({ x: 0.5, y: 0.5, amount: 1 });
+  assert.equal(result.coins, 99);
+  assert.equal(authCalls, 2);
+  assert.equal(requests, 1);
+});
+
 test("rejects malformed balance responses", async () => {
   const client = createShotCommandClient({
     endpoint: "https://fish-staging.example.test/api/shoot",
