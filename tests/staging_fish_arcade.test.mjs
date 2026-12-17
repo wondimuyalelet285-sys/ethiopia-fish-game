@@ -11,6 +11,7 @@ import {
   balanceErrorMessage,
   worldEventErrorMessage,
   balanceRetryDelay,
+  shouldRefreshBalanceOnConnection,
   createShotFeedbackEffect,
   createWorldShotFeedback,
   cannonRecoil,
@@ -618,6 +619,15 @@ test("retries transient balance failures with bounded exponential backoff", () =
   for (const attempt of [0, 5, 1.5, "1"]) {
     assert.throws(() => balanceRetryDelay(attempt), /invalid_balance_retry_attempt/);
   }
+});
+
+test("refreshes balance on first world connection when initial balance is still unavailable", () => {
+  assert.equal(shouldRefreshBalanceOnConnection(false, false), true);
+  assert.equal(shouldRefreshBalanceOnConnection(false, true), false);
+  assert.equal(shouldRefreshBalanceOnConnection(true, true), true);
+  assert.equal(shouldRefreshBalanceOnConnection(true, false), true);
+  assert.throws(() => shouldRefreshBalanceOnConnection(1, false), /invalid_balance_connection_state/);
+  assert.throws(() => shouldRefreshBalanceOnConnection(false, null), /invalid_balance_connection_state/);
 });
 
 test("animates subtle, staggered mouth movement for each fish", () => {
