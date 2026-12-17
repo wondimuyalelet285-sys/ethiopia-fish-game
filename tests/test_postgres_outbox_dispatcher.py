@@ -179,6 +179,45 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(lease_token, replacement_token)
         self.assertIsNone(published_at)
 
+    async def test_timed_out_publish_is_retried_without_losing_event(self):
+        async def slow_publish(raw):
+            await asyncio.sleep(0.3)
+
+        dispatcher = PostgresOutboxDispatcher(
+            self.connect, slow_publish, publish_timeout=0.1
+        )
+        result = await dispatcher.dispatch_once()
+        self.assertEqual(result, {"claimed": 1, "published": 0, "failed": 1})
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT published_at, attempts, lease_until, last_error "
+                "FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            published_at, attempts, lease_until, last_error = cur.fetchone()
+            cur.execute(
+                "UPDATE world_event_outbox SET available_at=NOW()-INTERVAL '1 second' "
+                "WHERE event_id=%s",
+                (self.event_id,),
+            )
+        self.assertIsNone(published_at)
+        self.assertEqual(attempts, 1)
+        self.assertIsNone(lease_until)
+        self.assertEqual(last_error, "TimeoutError")
+
+        delivered = []
+
+        async def retry_publish(raw):
+            delivered.append(decode_world_event(raw))
+
+        retried = await PostgresOutboxDispatcher(
+            self.connect, retry_publish
+        ).dispatch_once()
+        self.assertEqual(retried, {"claimed": 1, "published": 1, "failed": 0})
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual(delivered[0]["sequence"], 1)
+
     async def test_failed_publish_is_retried_without_losing_event(self):
         async def fail_publish(raw):
             raise ConnectionError("do not persist arbitrary exception text")
