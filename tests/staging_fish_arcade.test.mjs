@@ -151,7 +151,8 @@ test("rejects entity rewards outside the authoritative arcade profile", () => {
   }
   assert.equal(normalizeFishList([{
     ...base, fish_id: "max-fish", kind: "fish", reward: 1000,
-  }])[0].reward, 1000);  assert.equal(normalizeFishList([{
+  }])[0].reward, 1000);
+  assert.equal(normalizeFishList([{
     ...base, fish_id: "min-shark", kind: "shark", reward: 30,
   }])[0].reward, 30);
   assert.equal(normalizeFishList([{
