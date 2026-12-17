@@ -39,10 +39,12 @@ def _wave_positions(size: int, start: float, pattern: str = "line") -> list[floa
         raise ValueError("invalid_wave_size")
     if type(start) not in (int, float) or not math.isfinite(start) or not 0.08 <= start <= 0.92:
         raise ValueError("invalid_wave_start")
-    if pattern not in ("line", "fan"):
+    if pattern not in ("line", "fan", "wide"):
         raise ValueError("invalid_wave_pattern")
     if pattern == "fan":
         offsets = [(index - (size - 1) / 2) * 0.07 for index in range(size)]
+    elif pattern == "wide":
+        offsets = [(index - (size - 1) / 2) * 0.16 for index in range(size)]
     else:
         offsets = [index * 0.07 for index in range(size)]
     return [min(0.92, max(0.08, float(start) + offset)) for offset in offsets]
