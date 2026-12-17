@@ -14,10 +14,10 @@ export function normalizeFishList(value) {
       ? Object.keys(fish) : [];
     if (!fish || typeof fish !== "object" || Array.isArray(fish) ||
         fields.some((field) => !allowedFields.has(field)) ||
-        fields.length !== 8 ||
+        ![7, 8].includes(fields.length) ||
         !["fish_id", "x", "y", "vx", "vy", "radius", "reward"].every((field) =>
           Object.hasOwn(fish, field)) ||
-        (Object.hasOwn(fish, "kind") === Object.hasOwn(fish, "entity_type")) ||
+        (Object.hasOwn(fish, "kind") && Object.hasOwn(fish, "entity_type")) ||
         typeof fish.fish_id !== "string" || !fish.fish_id || fish.fish_id.length > 64 ||
         (fish.kind !== undefined && !entityKinds.has(fish.kind)) ||
         (fish.entity_type !== undefined && !entityKinds.has(fish.entity_type)) ||
