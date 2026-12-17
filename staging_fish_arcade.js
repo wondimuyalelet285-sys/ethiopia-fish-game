@@ -1171,7 +1171,7 @@ export function rewardPopupMotion(progress) {
   return {
     lift: eased * 52,
     alpha: Math.pow(1 - progress, 1.35),
-    scale: 0.78 + Math.sin(Math.min(1, progress * 3) * Math.PI / 2) * 0.32,
+    scale: 0.78 + 0.32 * (1 - Math.exp(-8 * progress) * Math.cos(12 * progress)),
   };
 }
 
