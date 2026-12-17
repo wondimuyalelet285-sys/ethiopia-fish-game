@@ -19,7 +19,9 @@ class LoadTestSafetyTests(unittest.TestCase):
         self.assertIn("The live Render demo is forbidden", self.script)
         self.assertIn("targetsLiveRender(wsUrl)", self.script)
         self.assertIn("targetsLiveRender(origin)", self.script)
-        self.assertIn("authority.lastIndexOf", self.script)
+        self.assertIn("value.indexOf('://')", self.script)
+        self.assertIn("split(/[/?#]/, 1)", self.script)
+        self.assertIn("authority.split('@').pop().split(':')[0]", self.script)
         self.assertIn("hostname.endsWith", self.script)
         self.assertIn("auth_failures: ['count==0']", self.script)
 
