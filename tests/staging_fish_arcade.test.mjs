@@ -28,6 +28,7 @@ import {
   fishMouthOpenness,
   fishBodyBob,
   fishVisualScale,
+  entityVisualScale,
   fishFacingAngle,
   fishDisplayPosition,
   hazardMotion,
@@ -860,6 +861,19 @@ test("rejects fish identifiers longer than the server protocol limit", () => {
     },
   }), /invalid_world_event/);
   assert.deepEqual([...fish.keys()], ["valid"]);
+});
+
+test("gives arcade entity classes distinct stable visual sizes", () => {
+  const kinds = ["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"];
+  const scales = kinds.map((kind) => entityVisualScale(kind, "entity-visual-1"));
+  assert.ok(scales[2] > scales[1]);
+  assert.ok(scales[1] > scales[0]);
+  assert.ok(scales[0] > scales[3]);
+  assert.ok(scales[3] > scales[5]);
+  assert.ok(scales[1] > scales[4] * 0.9);
+  assert.deepEqual(scales, kinds.map((kind) => entityVisualScale(kind, "entity-visual-1")));
+  assert.throws(() => entityVisualScale("unknown", "entity-1"), /invalid_entity_visual_scale/);
+  assert.throws(() => entityVisualScale("fish", ""), /invalid_entity_visual_scale/);
 });
 
 test("animates hazard classes with stable, bounded motion personalities", () => {
