@@ -593,6 +593,25 @@ export function fishBodyFlex(fishId, frame) {
   };
 }
 
+export function fishWakeMotion(fishId, frame, speed) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0 ||
+      !Number.isFinite(speed) || speed < 0 || speed > 1) {
+    throw new TypeError("invalid_fish_wake_motion");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  const pulse = 0.5 + (Math.sin(frame * 0.12 + phase) + 1) * 0.25;
+  return {
+    alpha: (0.08 + speed * 0.22) * pulse,
+    length: 8 + speed * 18 + pulse * 5,
+    spread: 2 + speed * 7 + pulse * 2,
+  };
+}
+
 export function fishGillPulse(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -1779,6 +1798,24 @@ export function startStagingFishArcade({
           const bodyLength = fontSize * 0.92 * bodyProfile.length;
           const bodyHeight = fontSize * 0.52 * bodyProfile.height;
           const tailSwing = fishTailSwing(item.fish_id, frame, fontSize, item.radius);
+          const wake = fishWakeMotion(item.fish_id, frame, Math.hypot(item.vx, item.vy));
+          ctx.save();
+          ctx.globalAlpha *= wake.alpha;
+          ctx.strokeStyle = item.kind === "golden_fish" ? "#ffe8a6" : "#b8eaff";
+          ctx.lineWidth = Math.max(1, fontSize * 0.025);
+          ctx.lineCap = "round";
+          for (const side of [-1, 1]) {
+            ctx.beginPath();
+            ctx.moveTo(-bodyLength * 0.48, side * bodyHeight * 0.16 + tailSwing * 0.12);
+            ctx.quadraticCurveTo(
+              -bodyLength * 0.48 - wake.length * 0.5,
+              side * (bodyHeight * 0.16 + wake.spread),
+              -bodyLength * 0.48 - wake.length,
+              side * (bodyHeight * 0.16 + wake.spread * 1.4),
+            );
+            ctx.stroke();
+          }
+          ctx.restore();
           const bodyGradient = ctx.createLinearGradient(-bodyLength * 0.45, -bodyHeight, bodyLength * 0.4, bodyHeight);
           const palette = fishColorPalette(item.fish_id, item.kind);
           bodyGradient.addColorStop(0, palette.light);
