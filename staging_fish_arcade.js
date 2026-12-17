@@ -886,6 +886,20 @@ export function rewardPopupMotion(progress) {
   };
 }
 
+export function bombExplosionMotion(progress) {
+  if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
+    throw new TypeError("invalid_bomb_explosion_progress");
+  }
+  const eased = 1 - Math.pow(1 - progress, 2);
+  return {
+    radius: 12 + eased * 64,
+    innerRadius: 5 + eased * 28,
+    alpha: Math.pow(1 - progress, 1.25),
+    flashAlpha: Math.max(0, 1 - progress * 4),
+    ringWidth: 2 + (1 - progress) * 4,
+  };
+}
+
 export function impactBurstMotion(progress) {
   if (!Number.isFinite(progress) || progress < 0 || progress > 1) {
     throw new TypeError("invalid_impact_burst_progress");
@@ -1590,6 +1604,31 @@ export function startStagingFishArcade({
         const burst = impactBurstMotion(progress);
         const impactX = effect.x * width;
         const impactY = effect.y * height;
+        if (effect.entityKind === "bomb") {
+          const blast = bombExplosionMotion(progress);
+          ctx.save();
+          ctx.globalAlpha = blast.alpha;
+          ctx.strokeStyle = "#ffb347";
+          ctx.lineWidth = blast.ringWidth;
+          ctx.shadowColor = "#ff5b24";
+          ctx.shadowBlur = 12 * (1 - progress);
+          ctx.beginPath();
+          ctx.arc(impactX, impactY, blast.radius, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.strokeStyle = "#fff0a6";
+          ctx.lineWidth = Math.max(1, blast.ringWidth * 0.65);
+          ctx.beginPath();
+          ctx.arc(impactX, impactY, blast.innerRadius, 0, Math.PI * 2);
+          ctx.stroke();
+          if (blast.flashAlpha > 0) {
+            ctx.globalAlpha = blast.flashAlpha;
+            ctx.fillStyle = "#fff4c2";
+            ctx.beginPath();
+            ctx.arc(impactX, impactY, 5 + blast.flashAlpha * 9, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.restore();
+        }
         // Two expanding shockwaves and a brief central flash create a punchier
         // arcade-style burst while remaining tied to the authoritative hit.
         ctx.strokeStyle = impactColor;
