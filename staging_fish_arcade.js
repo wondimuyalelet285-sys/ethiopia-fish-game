@@ -289,6 +289,20 @@ export function fishEyeOpenness(fishId, frame) {
   return 0.16 + 0.84 * (blinkDistance / 4.5);
 }
 
+export function fishScaleShimmer(fishId, frame) {
+  if (typeof fishId !== "string" || !fishId ||
+      !Number.isFinite(frame) || frame < 0) {
+    throw new TypeError("invalid_fish_animation");
+  }
+  let seed = 0;
+  for (let i = 0; i < fishId.length; i += 1) {
+    seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
+  }
+  // A slow, staggered glint gives each fish a subtle wet-scale sparkle.
+  const phase = (seed % 628) / 100;
+  return 0.18 + (Math.sin(frame * 0.045 + phase) + 1) * 0.19;
+}
+
 export function fishTailSwing(fishId, frame, fontSize) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0 ||
@@ -1193,6 +1207,18 @@ export function startStagingFishArcade({
           ctx.ellipse(bodyLength * 0.445, bodyHeight * 0.16, bodyLength * 0.045,
             bodyHeight * (0.035 + mouthOpen * 0.12), 0, 0, Math.PI * 2);
           ctx.fill();
+          const shimmer = fishScaleShimmer(item.fish_id, frame);
+          ctx.globalAlpha = shimmer;
+          ctx.fillStyle = "#ffffff";
+          for (let scale = 0; scale < 3; scale += 1) {
+            const scaleX = -bodyLength * 0.12 + scale * bodyLength * 0.17;
+            const scaleY = -bodyHeight * (0.42 + (scale % 2) * 0.12);
+            ctx.beginPath();
+            ctx.ellipse(scaleX, scaleY, Math.max(1, fontSize * 0.035),
+              Math.max(1, fontSize * 0.022), -0.25, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
           const eyeOpen = fishEyeOpenness(item.fish_id, frame);
           const eyeRadius = Math.max(2, fontSize * 0.065);
           ctx.fillStyle = "#fff";
