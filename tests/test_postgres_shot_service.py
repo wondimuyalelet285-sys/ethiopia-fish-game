@@ -207,6 +207,33 @@ class PostgresShotServiceTests(unittest.TestCase):
             )
             self.assertEqual(cur.fetchone()[0], 1)
 
+    def test_miss_outbox_event_is_public_safe_and_has_no_reward(self):
+        command = str(uuid.uuid4())
+        result = self.service.fire(self.players[0], command, 0.1, 0.1, 4)
+        self.assertFalse(result["hit"])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT event_type, sequence, payload
+                   FROM world_event_outbox WHERE world_id=%s""",
+                (self.world,),
+            )
+            event_type, sequence, payload = cur.fetchone()
+        self.assertEqual(event_type, "shot_resolved")
+        self.assertEqual(sequence, result["sequence"])
+        self.assertEqual(
+            payload,
+            {
+                "hit": False,
+                "amount": 4,
+                "reward": 0,
+                "entity_type": None,
+                "fish_id": None,
+            },
+        )
+        self.assertNotIn("coins", payload)
+        self.assertNotIn("player_id", payload)
+        self.assertEqual(result["coins"], 96)
+
     def test_banned_player_cannot_fire_or_spend_coins(self):
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute("UPDATE players SET banned=TRUE WHERE user_id=%s", (self.players[0],))
