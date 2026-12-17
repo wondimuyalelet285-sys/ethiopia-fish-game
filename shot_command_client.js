@@ -46,7 +46,7 @@ function validateShot({ x, y, amount }) {
 
 const SHOT_ENTITY_TYPES = new Set(["fish", "golden_fish", "shark", "scorpion", "bomb"]);
 
-function isValidShotResponse(result) {
+function isValidShotResponse(result, requestedAmount) {
   if (!result || typeof result !== "object" || Array.isArray(result)) return false;
   if (result.ok === false) {
     return typeof result.error === "string" && result.error.length > 0 &&
@@ -55,7 +55,7 @@ function isValidShotResponse(result) {
   }
   if (result.ok !== true ||
       typeof result.hit !== "boolean" ||
-      !Number.isInteger(result.amount) || result.amount < 1 || result.amount > 50 ||
+      !Number.isInteger(result.amount) || result.amount !== requestedAmount ||
       !Number.isInteger(result.reward) || result.reward < 0 || result.reward > 1000 ||
       !Number.isSafeInteger(result.coins) || result.coins < 0 ||
       typeof result.world_id !== "string" || !result.world_id ||
@@ -183,7 +183,7 @@ export function createShotCommandClient({
               : "shot_request_failed";
             throw new ShotCommandClientError(code, response.status);
           }
-          if (!isValidShotResponse(result)) {
+          if (!isValidShotResponse(result, amount)) {
             throw new ShotCommandClientError("invalid_shot_service_response", response.status);
           }
           return result;
