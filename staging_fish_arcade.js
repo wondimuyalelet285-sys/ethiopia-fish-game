@@ -994,6 +994,50 @@ export function startStagingFishArcade({
     ctx.quadraticCurveTo(width * 0.76, height - 58, width, height - 34);
     ctx.stroke();
     ctx.restore();
+    // Decorative reef gardens stay anchored to the seabed while their soft
+    // branches sway gently; they never participate in collision or rewards.
+    for (let side = 0; side < 2; side += 1) {
+      const reefX = side === 0 ? width * 0.08 : width * 0.92;
+      for (let branch = 0; branch < 4; branch += 1) {
+        const baseX = reefX + (branch - 1.5) * 13;
+        const baseY = height - 5;
+        const sway = Math.sin(frame * 0.025 + branch * 1.7 + side) * 5;
+        const stemHeight = 25 + ((branch * 17 + side * 11) % 24);
+        ctx.save();
+        ctx.lineCap = "round";
+        ctx.strokeStyle = ["#e77b75", "#f1b65d", "#69c9a7", "#9a8be8"][branch];
+        ctx.globalAlpha = 0.72;
+        ctx.lineWidth = 4 + (branch % 2);
+        ctx.beginPath();
+        ctx.moveTo(baseX, baseY);
+        ctx.quadraticCurveTo(baseX + sway, baseY - stemHeight * 0.55,
+          baseX + sway * 1.5, baseY - stemHeight);
+        ctx.stroke();
+        ctx.fillStyle = ["#ff9a8e", "#ffd27a", "#8ce4bd", "#b7a8ff"][branch];
+        for (let bud = 1; bud <= 3; bud += 1) {
+          const budY = baseY - stemHeight * bud / 4;
+          const budX = baseX + sway * bud / 4;
+          ctx.beginPath();
+          ctx.arc(budX - 5, budY, 3.2, 0, Math.PI * 2);
+          ctx.arc(budX + 5, budY - 2, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+      for (let leaf = 0; leaf < 3; leaf += 1) {
+        const x = reefX + (leaf - 1) * 10;
+        const sway = Math.sin(frame * 0.035 + leaf + side) * 7;
+        ctx.save();
+        ctx.strokeStyle = "#45b99a";
+        ctx.lineWidth = 3;
+        ctx.globalAlpha = 0.55;
+        ctx.beginPath();
+        ctx.moveTo(x, height - 2);
+        ctx.quadraticCurveTo(x + sway, height - 24, x + sway * 1.8, height - 48 - leaf * 5);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     const visualElapsed = Math.min(0.2, Math.max(0, (Date.now() - lastWorldMoveAt) / 1000));
     if (lockedFishId !== null && !fish.has(lockedFishId)) lockedFishId = null;
     for (const item of fish.values()) {
