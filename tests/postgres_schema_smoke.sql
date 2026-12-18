@@ -116,13 +116,13 @@ BEGIN
         NULL;
     END;
 
-    -- Shark rewards are bounded virtual coins; other hazards remain zero-reward.
+    -- Arcade entity rewards are fixed or bounded virtual coins.
     INSERT INTO world_fish(world_id, fish_id, entity_type, x, y, vx, vy, radius, reward)
     VALUES
         ('schema-test-world', '00000000-0000-4000-8000-000000000011', 'shark', 0.5, 0.5, 0, 0, 0.05, 30),
         ('schema-test-world', '00000000-0000-4000-8000-000000000012', 'shark', 0.5, 0.5, 0, 0, 0.05, 400),
-        ('schema-test-world', '00000000-0000-4000-8000-000000000013', 'scorpion', 0.5, 0.5, 0, 0, 0.05, 0),
-        ('schema-test-world', '00000000-0000-4000-8000-000000000014', 'bomb', 0.5, 0.5, 0, 0, 0.05, 0),
+        ('schema-test-world', '00000000-0000-4000-8000-000000000013', 'scorpion', 0.5, 0.5, 0, 0, 0.05, 120),
+        ('schema-test-world', '00000000-0000-4000-8000-000000000014', 'bomb', 0.5, 0.5, 0, 0, 0.05, 780),
         ('schema-test-world', '00000000-0000-4000-8000-000000000017', 'strong_scorpion', 0.5, 0.5, 0, 0, 0.055, 0);
 
     BEGIN
@@ -135,8 +135,8 @@ BEGIN
 
     BEGIN
         INSERT INTO world_fish(world_id, fish_id, entity_type, x, y, vx, vy, radius, reward)
-        VALUES ('schema-test-world', '00000000-0000-4000-8000-000000000016', 'bomb', 0.5, 0.5, 0, 0, 0.05, 30);
-        RAISE EXCEPTION 'non-shark hazard reward unexpectedly accepted';
+        VALUES ('schema-test-world', '00000000-0000-4000-8000-000000000016', 'bomb', 0.5, 0.5, 0, 0, 0.05, 779);
+        RAISE EXCEPTION 'invalid bomb reward unexpectedly accepted';
     EXCEPTION WHEN check_violation THEN
         NULL;
     END;
