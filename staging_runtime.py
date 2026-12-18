@@ -109,6 +109,14 @@ def create_staging_runtime_app(
                 allowed_origins=allowed_origins,
             ))
 
+    @app.middleware("http")
+    async def prevent_private_api_caching(request, call_next):
+        response = await call_next(request)
+        if request.url.path in {"/api/balance", "/api/shoot"}:
+            response.headers["Cache-Control"] = "no-store, private"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     @app.get("/healthz")
     async def healthz():
         return {"ok": True, "environment": "staging", "role": app.state.staging_process_role}
