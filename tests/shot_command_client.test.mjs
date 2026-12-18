@@ -380,3 +380,18 @@ test("bounds request timeout configuration", () => {
     }), /requestTimeoutMs/);
   }
 });
+
+test("accepts the fixed 780 virtual coin bomb kill reward", async () => {
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-bomb-reward",
+    fetchImpl: async () => response(200, {
+      ok: true, hit: true, amount: 3, reward: 780, entity_type: "bomb",
+      coins: 877, world_id: "test-world", sequence: 3, fish_id: "bomb-1",
+    }),
+  });
+  const result = await client.fire({ x: 0.5, y: 0.5, amount: 3 });
+  assert.equal(result.reward, 780);
+  assert.equal(result.coins, 877);
+});
