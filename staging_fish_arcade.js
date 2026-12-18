@@ -206,15 +206,6 @@ export function clampShotAmount(value) {
 }
 
 const entityKinds = new Set(["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"]);
-const entityEmoji = Object.freeze({
-  fish: "🐟",
-  golden_fish: "🐡",
-  shark: "🦈",
-  scorpion: "🦂",
-  strong_scorpion: "🦂",
-  bomb: "💣",
-});
-
 export function cannonMuzzleFlash(now, lastShotAt) {
   if (!Number.isFinite(now) || now < 0 ||
       !Number.isFinite(lastShotAt) || lastShotAt < 0) {
@@ -351,7 +342,7 @@ export function sharkFinSway(fishId, frame) {
 
 export function entityAppearance(kind) {
   if (!entityKinds.has(kind)) throw new TypeError("invalid_entity_type");
-  return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "strong_scorpion" || kind === "bomb" };
+  return { isHazard: kind === "shark" || kind === "scorpion" || kind === "strong_scorpion" || kind === "bomb" };
 }
 
 function drawArcadeHazard(ctx, kind, size, frame = 0) {
@@ -1347,16 +1338,16 @@ export function shotResultMessage(result) {
       : "Shot was not accepted.";
   }
   if (!result.hit) return "Shot fired — no fish hit.";
-  if (result.entity_type === "shark") return "🦈 Shark defeated! +" + result.reward + " virtual coins";
+  if (result.entity_type === "shark") return "Shark defeated! +" + result.reward + " virtual coins";
   if (result.entity_type === "strong_scorpion") {
     if (!Number.isSafeInteger(result.reward) || result.reward < 300 || result.reward > 15000 ||
         result.reward % 300 !== 0) return "Shot result unavailable.";
-    return "🦂 Strong scorpion defeated! +" + result.reward + " virtual coins";
+    return "Strong scorpion defeated! +" + result.reward + " virtual coins";
   }
-  if (result.entity_type === "scorpion") return "🦂 Scorpion cleared — no coins awarded.";
-  if (result.entity_type === "bomb") return "💣 Bomb cleared — no coins awarded.";
-  if (result.entity_type === "golden_fish") return `🌟 Golden fish! +${result.reward} virtual coins`;
-  return `🎯 Hit! +${result.reward} virtual coins`;
+  if (result.entity_type === "scorpion") return "Scorpion cleared — no coins awarded.";
+  if (result.entity_type === "bomb") return "Bomb cleared — no coins awarded.";
+  if (result.entity_type === "golden_fish") return `Golden fish! +${result.reward} virtual coins`;
+  return `Hit! +${result.reward} virtual coins`;
 }
 
 export function createShotFeedbackEffect(result, x, y, createdAt) {
@@ -1672,7 +1663,7 @@ export function startStagingFishArcade({
   const updateSoundButton = () => {
     if (!soundButton) return;
     const enabled = soundController.isEnabled();
-    soundButton.textContent = enabled ? "🔊 Sound on" : "🔇 Sound off";
+    soundButton.textContent = enabled ? "Sound on" : "Sound off";
     soundButton.setAttribute("aria-pressed", String(enabled));
   };
   const toggleSound = () => {
@@ -3059,14 +3050,14 @@ export function startStagingFishArcade({
     if (autoFireTimer !== null) globalThis.clearInterval(autoFireTimer);
     autoFireTimer = null;
     if (autoButton) {
-      autoButton.textContent = "⚙ AUTO";
+      autoButton.textContent = "AUTO";
       autoButton.setAttribute("aria-pressed", "false");
     }
   };
   const updateLockButton = () => {
     if (!lockButton) return;
     const active = lockedFishId !== null;
-    lockButton.textContent = active ? "🔒 Unlock" : "🎯 LOCK";
+    lockButton.textContent = active ? "Unlock" : "LOCK";
     lockButton.setAttribute("aria-pressed", String(active));
   };
   const toggleLock = () => {
@@ -3103,7 +3094,7 @@ export function startStagingFishArcade({
       message.textContent = "AUTO is unavailable until your account is ready.";
       return;
     }
-    autoButton.textContent = "⏹ AUTO";
+    autoButton.textContent = "STOP AUTO";
     autoButton.setAttribute("aria-pressed", "true");
     message.textContent = "AUTO is active. Shooting at the locked target.";
     autoFireTimer = globalThis.setInterval(() => {
