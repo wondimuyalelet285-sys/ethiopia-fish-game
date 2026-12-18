@@ -25,7 +25,7 @@ def valid_env(role="web"):
             "ALLOWED_ORIGINS": "https://fish-staging.example.test",
         })
     if redis_setting:
-        env[redis_setting] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
+        env[redis_setting] = "redis://red-staging-kv:6379/0"
     return env
 
 
@@ -65,15 +65,21 @@ class StagingPreflightTests(unittest.TestCase):
             with self.subTest(setting=setting), self.assertRaisesRegex(PreflightError, "another role"):
                 validate_staging_environment(env, role="web")
 
-    def test_rejects_default_or_missing_redis_acl_identity(self):
+    def test_accepts_render_free_private_redis_without_acl(self):
+        env = valid_env()
+        env["WEB_REDIS_URL"] = "redis://red-staging-kv:6379/0"
+        validate_staging_environment(env, role="web")
+
+    def test_rejects_public_or_authenticated_redis_urls(self):
         for url in (
-            "rediss://:secret@redis.example.test:6379/0",
-            "rediss://default:secret@redis.example.test:6379/0",
-            "rediss://user@redis.example.test:6379/0",
+            "rediss://web:secret@cache.example.test:6379/0",
+            "redis://user:secret@red-staging-kv:6379/0",
+            "redis://cache.example.test:6379/0",
+            "redis://ethiopia-fish-game.onrender.com:6379/0",
         ):
             env = valid_env()
             env["WEB_REDIS_URL"] = url
-            with self.subTest(url=url), self.assertRaisesRegex(PreflightError, "ACL username and password"):
+            with self.subTest(url=url), self.assertRaises(PreflightError):
                 validate_staging_environment(env, role="web")
 
     def test_rejects_missing_telegram_secret_for_client_facing_roles(self):
@@ -117,10 +123,10 @@ class StagingPreflightTests(unittest.TestCase):
         with self.assertRaisesRegex(PreflightError, "exact staging origin"):
             validate_staging_environment(env, role="web")
 
-    def test_rejects_plaintext_redis(self):
+    def test_rejects_redis_without_render_internal_hostname(self):
         env = valid_env()
-        env["WEB_REDIS_URL"] = "redis://web:secret@redis.example.test:6379/0"
-        with self.assertRaisesRegex(PreflightError, "rediss"):
+        env["WEB_REDIS_URL"] = "redis://cache.example.test:6379/0"
+        with self.assertRaisesRegex(PreflightError, "internal Render Key Value"):
             validate_staging_environment(env, role="web")
 
     def test_rejects_postgres_without_tls(self):
