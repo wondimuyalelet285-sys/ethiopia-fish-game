@@ -236,24 +236,36 @@ class PostgresShotServiceTests(unittest.TestCase):
                     )
                     self.assertEqual(cur.fetchone()[0], expected_reward)
 
-    def test_non_shark_hazards_still_award_no_virtual_coins(self):
-        for player_index, kind in enumerate(("scorpion", "bomb")):
-            with self.subTest(kind=kind):
-                self.add_fish(reward=0, entity_type=kind)
-                result = self.service.fire(
-                    self.players[player_index], str(uuid.uuid4()), 0.5, 0.5, 3
-                )
-                self.assertTrue(result["hit"])
-                self.assertEqual(result["entity_type"], kind)
-                self.assertEqual(result["reward"], 0)
-                self.assertEqual(result["coins"], 97)
+    def test_scorpion_awards_no_coins_but_bomb_awards_fixed_780(self):
+        self.add_fish(reward=0, entity_type="scorpion")
+        scorpion = self.service.fire(
+            self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
+        )
+        self.assertTrue(scorpion["hit"])
+        self.assertEqual(scorpion["reward"], 0)
+        self.assertEqual(scorpion["coins"], 97)
 
-    def test_database_rejects_coin_reward_for_hazards(self):
+        self.add_fish(reward=780, entity_type="bomb")
+        bomb = self.service.fire(
+            self.players[1], str(uuid.uuid4()), 0.5, 0.5, 3
+        )
+        self.assertTrue(bomb["hit"])
+        self.assertEqual(bomb["entity_type"], "bomb")
+        self.assertEqual(bomb["reward"], 780)
+        self.assertEqual(bomb["coins"], 877)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT delta FROM coin_ledger WHERE user_id=%s AND reason='fish_reward' ORDER BY ledger_id DESC LIMIT 1",
+                (self.players[1],),
+            )
+            self.assertEqual(cur.fetchone()[0], 780)
+
+    def test_database_rejects_wrong_bomb_reward(self):
         with self.assertRaises(psycopg.errors.CheckViolation):
             with self.connect() as conn, conn.cursor() as cur:
                 cur.execute(
                     """INSERT INTO world_fish(world_id,fish_id,x,y,vx,vy,radius,reward,entity_type)
-                       VALUES (%s,%s,0.5,0.5,0,0,0.08,5,'bomb')""",
+                       VALUES (%s,%s,0.5,0.5,0,0,0.08,779,'bomb')""",
                     (self.world, uuid.uuid4()),
                 )
 
