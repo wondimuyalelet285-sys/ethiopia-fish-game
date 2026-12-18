@@ -13,6 +13,7 @@ import sys
 from pathlib import Path
 
 import psycopg
+from psycopg.conninfo import conninfo_to_dict
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 MIGRATIONS_DIR = REPO_ROOT / "migrations" / "postgres"
@@ -52,7 +53,7 @@ def main() -> int:
     if not dsn:
         fail("FISH_STAGING_DATABASE_URL is required; do not use DATABASE_URL")
     try:
-        conninfo = psycopg.conninfo.conninfo_to_dict(dsn)
+        conninfo = conninfo_to_dict(dsn)
     except Exception as exc:
         fail(f"database URL could not be parsed ({type(exc).__name__})")
 
