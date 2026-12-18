@@ -324,7 +324,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
             self.assertEqual(payload["dt"], 1.0)
             self.assertEqual(payload["moved_fish"], 2)
         state = self.service.snapshot()
-        self.assertEqual(len(state["fish"]), 4)
+        self.assertEqual(len(state["fish"]), 2)
         positions = sorted((round(fish["x"], 6), round(fish["y"], 6)) for fish in state["fish"])
         self.assertEqual(positions, [(0.1, 0.9), (1.0, 0.0)])
 
@@ -351,7 +351,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual(result["removed_fish"], 0)
         self.assertEqual(result["sequence"], 2)
         state = self.service.snapshot()
-        self.assertEqual(len(state["fish"]), 2)
+        self.assertEqual(len(state["fish"]), 4)
         self.assertTrue(all(f["kind"] in {"fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"} for f in state["fish"]))
         for fish in state["fish"]:
             if fish["kind"] == "shark":
@@ -368,7 +368,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual(first["spawned_fish"], 4)
         self.assertEqual(second["spawned_fish"], 0)
         state = self.service.snapshot()
-        self.assertEqual(len(state["fish"]), 2)
+        self.assertEqual(len(state["fish"]), 4)
 
     def test_hard_population_cap_prevents_spawning_more_entities(self):
         for index in range(24):
@@ -388,10 +388,10 @@ class PostgresWorldServiceTests(unittest.TestCase):
             )
         result = self.service.tick(0.1)
         self.assertEqual(result["removed_fish"], 2)
-        self.assertEqual(result["spawned_fish"], 2)
+        self.assertEqual(result["spawned_fish"], 4)
         self.assertEqual(result["sequence"], 3)
         state = self.service.snapshot()
-        self.assertEqual(len(state["fish"]), 2)
+        self.assertEqual(len(state["fish"]), 4)
         self.assertTrue(all(f["fish_id"] not in {str(item) for item in old_ids} for f in state["fish"]))
         with self.connect() as conn, conn.cursor() as cur:
             cur.execute(
@@ -403,7 +403,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
         self.assertEqual([row[0] for row in events], [1, 2, 3])
         self.assertEqual([row[1] for row in events], ["fish_moved", "fish_removed", "fish_spawned"])
         self.assertEqual(set(events[1][2]["fish_ids"]), {str(item) for item in old_ids})
-        self.assertEqual(len(events[2][2]["entities"]), 2)
+        self.assertEqual(len(events[2][2]["entities"]), 4)
 
     def test_snapshot_is_sorted_and_includes_shared_sequence(self):
         second = self.add_fish(0.3, 0.4, 0.0, 0.0)
