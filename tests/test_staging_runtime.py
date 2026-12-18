@@ -144,6 +144,33 @@ class StagingRuntimeTests(unittest.TestCase):
         self.assertEqual(app.state.staging_process_role, "worker")
         self.assertNotIn("/ws/world", [route.path for route in app.routes])
 
+    def test_runtime_mounts_shot_router_only_when_separate_pool_is_supplied(self):
+        shot_pool = FakePool()
+        app = create_staging_runtime_app(
+            pool=FakePool(),
+            shot_pool=shot_pool,
+            broker=FakeBroker(),
+            verify_init_data=lambda value: {"id": 777},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+        )
+        paths = [route.path for route in app.routes]
+        self.assertIn("/api/balance", paths)
+        self.assertIn("/api/shoot", paths)
+        self.assertFalse(shot_pool.opened)
+
+    def test_runtime_rejects_shot_pool_without_gateway(self):
+        with self.assertRaisesRegex(ValueError, "shot_pool"):
+            create_staging_runtime_app(
+                pool=FakePool(),
+                shot_pool=FakePool(),
+                broker=None,
+                verify_init_data=lambda value: {"id": 777},
+                allowed_origins=("https://staging.example.test",),
+                env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+                enable_gateway=False,
+            )
+
     def test_runtime_rejects_unbounded_or_invalid_pool_shape(self):
         with self.assertRaisesRegex(ValueError, "PostgreSQL pool"):
             create_staging_runtime_app(
@@ -198,6 +225,25 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(pool.closed)
         self.assertTrue(broker.closed)
         self.assertTrue(broker.redis.closed)
+
+    async def test_lifespan_opens_and_closes_separate_shot_pool(self):
+        web_pool = FakePool()
+        shot_pool = FakePool()
+        broker = FakeBroker()
+        app = create_staging_runtime_app(
+            pool=web_pool,
+            shot_pool=shot_pool,
+            broker=broker,
+            verify_init_data=lambda value: {"id": 777},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+        )
+        async with app.router.lifespan_context(app):
+            self.assertTrue(web_pool.opened)
+            self.assertTrue(shot_pool.opened)
+            self.assertFalse(shot_pool.closed)
+        self.assertTrue(shot_pool.closed)
+        self.assertTrue(web_pool.closed)
 
     async def test_redis_startup_failure_closes_opened_pool(self):
         pool = FakePool()
