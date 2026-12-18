@@ -130,6 +130,22 @@ class StagingRuntimeTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json()["role"], "web")
 
+    def test_mounted_player_api_responses_are_never_cached(self):
+        shot_pool = FakePool()
+        app = create_staging_runtime_app(
+            pool=FakePool(),
+            shot_pool=shot_pool,
+            broker=FakeBroker(),
+            verify_init_data=lambda value: {"id": 777},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+        )
+        with TestClient(app) as client:
+            response = client.get("/api/balance", headers={"Origin": "https://staging.example.test"})
+        self.assertEqual(response.status_code, 401)
+        self.assertEqual(response.headers["cache-control"], "no-store, private")
+        self.assertEqual(response.headers["pragma"], "no-cache")
+
     def test_worker_runtime_does_not_expose_websocket_gateway(self):
         app = create_staging_runtime_app(
             pool=FakePool(),
@@ -158,6 +174,18 @@ class StagingRuntimeTests(unittest.TestCase):
         self.assertIn("/api/balance", paths)
         self.assertIn("/api/shoot", paths)
         self.assertFalse(shot_pool.opened)
+
+    def test_runtime_rejects_reused_pool_across_database_roles(self):
+        shared = FakePool()
+        with self.assertRaisesRegex(ValueError, "distinct pool"):
+            create_staging_runtime_app(
+                pool=shared,
+                shot_pool=shared,
+                broker=FakeBroker(),
+                verify_init_data=lambda value: {"id": 777},
+                allowed_origins=("https://staging.example.test",),
+                env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+            )
 
     def test_runtime_rejects_shot_pool_without_gateway(self):
         with self.assertRaisesRegex(ValueError, "shot_pool"):
