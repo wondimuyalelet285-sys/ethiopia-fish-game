@@ -15,6 +15,7 @@ from postgres_outbox_dispatcher import PostgresOutboxDispatcher
 from postgres_outbox_worker import PostgresOutboxWorker
 from postgres_world_service import PostgresWorldService
 from staging_app import create_staging_app
+from shot_command_router import create_shot_command_router
 
 
 def create_staging_runtime_app(
@@ -29,6 +30,7 @@ def create_staging_runtime_app(
     run_world_tick: bool = False,
     run_outbox_worker: bool = False,
     enable_gateway: bool = True,
+    shot_pool: Any | None = None,
 ):
     """Wire already-created staging adapters and own their startup/shutdown.
 
@@ -48,6 +50,13 @@ def create_staging_runtime_app(
         raise ValueError("a staging Redis broker with a ping-capable client is required for gateway/outbox roles")
     if not needs_broker and broker is not None:
         raise ValueError("world-tick-only runtime must not receive Redis credentials")
+    if shot_pool is not None and (
+        not enable_gateway
+        or not callable(getattr(shot_pool, "open", None))
+        or not callable(getattr(shot_pool, "close", None))
+        or not callable(getattr(shot_pool, "connection", None))
+    ):
+        raise ValueError("shot_pool must be a separate unopened PostgreSQL pool used only with the gateway")
     if isinstance(tick_interval, bool) or not isinstance(tick_interval, (int, float)) or not 0.05 <= tick_interval <= 1:
         raise ValueError("tick_interval must be between 0.05 and 1 second")
 
@@ -79,6 +88,12 @@ def create_staging_runtime_app(
 
     if enable_gateway:
         app.state.staging_process_role = "web"
+        if shot_pool is not None:
+            app.include_router(create_shot_command_router(
+                pool=shot_pool,
+                verify_init_data=verify_init_data,
+                allowed_origins=allowed_origins,
+            ))
 
     @app.get("/healthz")
     async def healthz():
@@ -106,11 +121,15 @@ def create_staging_runtime_app(
     async def lifespan(_app):
         nonlocal repository
         opened = False
+        shot_pool_opened = False
         tick_lock_context = None
         tick_lock_connection = None
         try:
             await asyncio.to_thread(pool.open, wait=True)
             opened = True
+            if shot_pool is not None:
+                await asyncio.to_thread(shot_pool.open, wait=True)
+                shot_pool_opened = True
             if run_world_tick:
                 # Hold a session-level advisory lock for the full worker
                 # lifetime. A second tick process for this world must fail
@@ -206,8 +225,12 @@ def create_staging_runtime_app(
                         finally:
                             tick_lock_context.__exit__(None, None, None)
                 finally:
-                    if opened:
-                        await asyncio.to_thread(pool.close)
+                    try:
+                        if shot_pool_opened:
+                            await asyncio.to_thread(shot_pool.close)
+                    finally:
+                        if opened:
+                            await asyncio.to_thread(pool.close)
 
     app.router.lifespan_context = lifespan
     return app
