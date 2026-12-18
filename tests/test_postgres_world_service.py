@@ -386,8 +386,10 @@ class PostgresWorldServiceTests(unittest.TestCase):
             if fish["kind"] == "shark":
                 self.assertGreaterEqual(fish["reward"], 30)
                 self.assertLessEqual(fish["reward"], 400)
-            elif fish["kind"] in {"scorpion", "bomb"}:
-                self.assertEqual(fish["reward"], 0)
+            elif fish["kind"] == "scorpion":
+                self.assertEqual(fish["reward"], 120)
+            elif fish["kind"] == "bomb":
+                self.assertEqual(fish["reward"], 780)
             elif fish["kind"] == "golden_fish":
                 self.assertEqual(fish["reward"], 80)
 
@@ -468,8 +470,8 @@ class PostgresWorldServiceTests(unittest.TestCase):
         # All valid boundaries remain insertable, including the 80-coin golden fish.
         for entity_type, reward in (("fish", 1), ("fish", 1000),
                                     ("golden_fish", 80), ("shark", 30),
-                                    ("shark", 400), ("scorpion", 0),
-                                    ("strong_scorpion", 0), ("bomb", 0)):
+                                    ("shark", 400), ("scorpion", 120),
+                                    ("strong_scorpion", 0), ("bomb", 780)):
             with self.subTest(valid_entity_type=entity_type, reward=reward):
                 self.add_fish(0.5, 0.5, 0, 0, entity_type, reward)
 
