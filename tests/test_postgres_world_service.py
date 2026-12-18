@@ -23,6 +23,20 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         self.assertAlmostEqual(wide[1] - wide[0], 0.16)
         self.assertTrue(all(0.08 <= point <= 0.92 for point in wide))
 
+    def test_four_fish_can_form_a_spaced_arcade_wave(self):
+        from postgres_world_service import _wave_positions, _wave_drift
+
+        for pattern in ("line", "fan", "wide", "sweep"):
+            positions = _wave_positions(4, 0.5, pattern)
+            self.assertEqual(len(positions), 4)
+            self.assertTrue(all(0.08 <= point <= 0.92 for point in positions))
+            drifts = [_wave_drift(0, index, 4, pattern) for index in range(4)]
+            self.assertTrue(all(abs(value) <= 0.054 for value in drifts))
+            if pattern == "sweep":
+                self.assertLess(drifts[0], 0)
+                self.assertGreater(drifts[-1], 0)
+                self.assertAlmostEqual(sum(drifts), 0.0)
+
     def test_sweep_wave_assigns_opposite_lateral_drift(self):
         from postgres_world_service import _wave_drift
 
@@ -38,13 +52,13 @@ class WorldEntitySpawnUnitTests(unittest.TestCase):
         from postgres_world_service import _wave_drift
 
         with self.assertRaises(ValueError):
-            _wave_drift(0, 2, 2, "sweep")
+            _wave_drift(0, 4, 4, "sweep")
 
     def test_wave_formation_rejects_unknown_pattern(self):
         from postgres_world_service import _wave_positions
 
         with self.assertRaises(ValueError):
-            _wave_positions(2, 0.5, "spiral")
+            _wave_positions(4, 0.5, "spiral")
 
     def test_spawn_can_enter_from_all_four_edges(self):
         from unittest.mock import patch
