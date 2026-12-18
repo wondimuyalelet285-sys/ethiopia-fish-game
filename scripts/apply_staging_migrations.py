@@ -78,16 +78,15 @@ def main() -> int:
 
         conn.execute("SELECT pg_advisory_lock(%s)", (ADVISORY_LOCK_KEY,))
         try:
-            conn.execute("""
-                CREATE TABLE IF NOT EXISTS public.schema_migrations (
-                    migration_name TEXT PRIMARY KEY,
-                    sha256 CHAR(64) NOT NULL,
-                    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-                )
-            """)
-            applied_rows = conn.execute(
-                "SELECT migration_name, sha256 FROM public.schema_migrations"
-            ).fetchall()
+            history_exists = conn.execute(
+                "SELECT to_regclass('public.schema_migrations') IS NOT NULL"
+            ).fetchone()[0]
+            if history_exists:
+                applied_rows = conn.execute(
+                    "SELECT migration_name, sha256 FROM public.schema_migrations"
+                ).fetchall()
+            else:
+                applied_rows = []
             applied = {name: digest.strip() for name, digest in applied_rows}
 
             if not applied:
@@ -119,8 +118,17 @@ def main() -> int:
             for path, digest, _ in pending:
                 print(f"  PENDING {path.name} sha256={digest}")
             if not args.apply:
-                print("DRY RUN ONLY. No migration SQL was executed. Re-run with --apply after backup and explicit approval.")
+                print("DRY RUN ONLY. No database objects or migration SQL were changed.")
                 return 0
+
+            if not history_exists:
+                conn.execute("""
+                    CREATE TABLE public.schema_migrations (
+                        migration_name TEXT PRIMARY KEY,
+                        sha256 CHAR(64) NOT NULL,
+                        applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+                    )
+                """)
 
             if not pending:
                 print("Nothing to apply.")
