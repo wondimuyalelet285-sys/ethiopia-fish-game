@@ -18,7 +18,7 @@ production changes, a merge, or a Render deployment.
 ## 1. Provision isolated services
 
 - [ ] Provision a dedicated PostgreSQL database with TLS required.
-- [ ] Provision a dedicated Redis service with TLS and ACL support; the shot-command process does not use Redis.
+- [ ] Provision the dedicated Render Free Key Value instance for disposable staging only. Use its private internal URL; external access stays disabled. This Free profile has no internal TLS, separate ACL users, or persistence.
 - [ ] Provision a staging-only Telegram bot and keep its token in the provider's
       secret manager.
 - [ ] Provision four separately managed processes from the same reviewed
@@ -50,30 +50,29 @@ production changes, a merge, or a Render deployment.
       staging-only seed procedure.
 - [ ] Verify backup restoration and document the recovery procedure.
 
-## 3. Prepare Redis ACL users
+## 3. Configure Render Free Key Value (staging-only exception)
 
-- [ ] Create separate non-default ACL users for web and outbox only; world tick uses PostgreSQL only.
-- [ ] Start from deny-all; grant only the exact commands and channel pattern in
-      `docs/STAGING_LAUNCHER.md`.
-- [ ] Deny key reads and writes for both users.
-- [ ] Run `RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py` from a
-      controlled operator environment using staging credentials only.
-- [ ] Confirm each wrong-password attempt is rejected; the intended username
-      authenticates; and PING plus the exact CLIENT SETINFO subcommand work.
-- [ ] Confirm the web user can subscribe only within the approved channel
-      namespace and cannot publish; the outbox user can publish only within
-      that namespace and cannot subscribe.
-- [ ] Confirm GET/SET are denied for both users and no credential values appear
-      in terminal output or saved evidence.
-- [ ] Do not proceed if any denied operation succeeds or any required operation
-      fails. Record only pass/fail outcomes and non-secret server metadata.
+- [ ] Keep external access disabled; do not add any public IP allow-list entries.
+- [ ] Use the private internal `redis://red-<instance-id>:6379/0` URL only
+      from services in the same Render workspace and Oregon region.
+- [ ] Set `WEB_REDIS_URL` only on the web gateway and
+      `OUTBOX_WORKER_REDIS_URL` only on the outbox worker. Both point to the
+      same internal instance; world tick and shot command receive no Redis URL.
+- [ ] Do not configure TLS or ACL expectations on this Free instance; those
+      capabilities are unavailable on its internal connection.
+- [ ] Confirm the broker is used only for transient Pub/Sub notifications.
+      PostgreSQL remains the durable source of world state and outbox events.
+- [ ] Verify clients recover from a Key Value restart by fetching a fresh
+      authoritative PostgreSQL snapshot.
+- [ ] Record that Free Key Value data is lost on restart/upgrade and this setup
+      is not suitable for production.
 
 ## 4. Configure each process
 
-- [ ] Web gateway receives only `WEB_DATABASE_URL` and `WEB_REDIS_URL`.
+- [ ] Web gateway receives only `WEB_DATABASE_URL` and `WEB_REDIS_URL` (private internal Render Free URL).
 - [ ] World tick receives only `WORLD_TICK_DATABASE_URL`; it does not need Redis.
 - [ ] Outbox worker receives only `OUTBOX_WORKER_DATABASE_URL` and
-      `OUTBOX_WORKER_REDIS_URL`.
+      `OUTBOX_WORKER_REDIS_URL` (same private internal URL as the web gateway).
 - [ ] Shot-command API receives only `SHOT_COMMAND_DATABASE_URL`, the staging
       bot token, and exact staging origin settings; it receives no Redis URL.
 - [ ] Every process receives `FISH_GAME_ENV=staging`.
@@ -81,7 +80,7 @@ production changes, a merge, or a Render deployment.
       exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
       Private world-tick and outbox workers must not receive these client-facing
       secrets or settings.
-- [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`.
+- [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`. Redis URL is internal-only and unauthenticated for this Free staging exception.
 - [ ] Run the role-specific preflight for all four roles before startup.
 - [ ] Start exactly one world-tick process. Do not add replicas or automatic
       failover until distributed leader election/lease is implemented.
@@ -127,7 +126,7 @@ production changes, a merge, or a Render deployment.
 
 This is a preparation checklist, not evidence that infrastructure exists.
 CI uses disposable test services; it does not provision or validate the actual
-staging provider, staging login credentials, real Redis ACL users, backups,
+staging provider, staging login credentials, private-network Key Value restart recovery, backups,
 or production-scale capacity.
 
 
