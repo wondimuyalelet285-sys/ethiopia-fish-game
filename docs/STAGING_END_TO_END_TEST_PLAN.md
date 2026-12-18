@@ -16,11 +16,14 @@ steps against production without explicit approval.
       account-provisioning INSERT grants from migration 008.
 - [ ] Four PostgreSQL LOGINs are verified against their intended group roles;
       no login is shared and no runtime login is elevated.
-- [ ] The two dedicated Redis ACL users (`fish_web` and `fish_outbox`) pass
-      `tests/redis_acl_smoke.py`; no key permissions are granted and channel
-      restrictions are verified. The world-tick and shot-command processes do
-      not receive Redis credentials.
-- [ ] All URLs use TLS. Every process has only its own role-scoped credentials.
+- [ ] Render Free Key Value is reachable only over the same-region private
+      network; external access remains disabled. This Free staging exception
+      has no internal TLS, separate ACL users, or persistence.
+- [ ] The web gateway and outbox worker receive the same internal Key Value URL
+      under separate role-specific settings; world-tick and shot-command
+      processes receive no Redis credentials.
+- [ ] PostgreSQL URLs require TLS. Every process has only its own
+      role-scoped database credentials.
 - [ ] `FISH_GAME_ENV=staging`; the exact HTTPS staging origin is used for both
       `STAGING_PUBLIC_ORIGIN` and `ALLOWED_ORIGINS`.
 - [ ] The live host `https://ethiopia-fish-game.onrender.com` is not configured
@@ -128,9 +131,11 @@ restore the service.
       outage; uncommitted events are never published.
 - [ ] Outbox retry/lease behavior recovers after worker restart without losing
       or double-applying a shot result.
-- [ ] Redis ACL checks still deny Web publish and Outbox subscribe, and deny
-      all key GET/SET operations. The world-tick and shot-command processes
-      have no Redis connection or credentials.
+- [ ] Render Free Key Value is treated as a transient Pub/Sub notification
+      channel, not durable storage. After a controlled Key Value restart,
+      clients reconnect and resynchronize from an authoritative PostgreSQL
+      snapshot. Do not claim per-role ACL isolation on this Free profile.
+      The world-tick and shot-command processes have no Redis connection.
 - [ ] PostgreSQL or Redis connection loss is surfaced as a bounded unhealthy
       service state and recovers after dependencies return.
 
