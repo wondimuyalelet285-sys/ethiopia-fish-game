@@ -585,6 +585,19 @@ test("applies authoritative batch fish removals and new spawns", () => {
   assert.equal(fish.get("new-golden").reward, 80);
 });
 
+test("accepts a coordinated four-fish wave from all ocean edges", () => {
+  const fish = new Map();
+  const entities = [
+    { fish_id: "left", kind: "fish", x: 0, y: 0.25, vx: 0.02, vy: 0, radius: 0.03, reward: 5 },
+    { fish_id: "right", kind: "fish", x: 1, y: 0.35, vx: -0.02, vy: 0, radius: 0.03, reward: 5 },
+    { fish_id: "top", kind: "golden_fish", x: 0.45, y: 0, vx: 0, vy: 0.02, radius: 0.04, reward: 80 },
+    { fish_id: "bottom", kind: "fish", x: 0.65, y: 1, vx: 0, vy: -0.02, radius: 0.03, reward: 10 },
+  ];
+  applyWorldEvent(fish, { type: "fish_spawned", payload: { entities } });
+  assert.equal(fish.size, 4);
+  assert.deepEqual([...fish.keys()], ["left", "right", "top", "bottom"]);
+});
+
 test("rejects duplicate IDs in a spawn event and IDs already in the world", () => {
   const fish = new Map([["existing", { fish_id: "existing" }]]);
   const entity = {
