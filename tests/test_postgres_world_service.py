@@ -353,6 +353,23 @@ class PostgresWorldServiceTests(unittest.TestCase):
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 4)
         self.assertTrue(all(f["kind"] in {"fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"} for f in state["fish"]))
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT payload FROM world_event_outbox WHERE world_id=%s AND event_type='fish_spawned'",
+                (self.world,),
+            )
+            entities = cur.fetchone()[0]["entities"]
+        entry_edges = set()
+        for entity in entities:
+            if entity["x"] == 0:
+                entry_edges.add("left")
+            elif entity["x"] == 1:
+                entry_edges.add("right")
+            elif entity["y"] == 0:
+                entry_edges.add("top")
+            elif entity["y"] == 1:
+                entry_edges.add("bottom")
+        self.assertEqual(entry_edges, {"left", "right", "top", "bottom"})
         for fish in state["fish"]:
             if fish["kind"] == "shark":
                 self.assertGreaterEqual(fish["reward"], 30)
