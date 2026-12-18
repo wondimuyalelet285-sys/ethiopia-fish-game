@@ -51,3 +51,6 @@ this lifecycle. Apply migrations 001-006 only to disposable/staging databases.
 
 
 The PostgreSQL coordinate constraint allows a 0.25 normalized off-screen margin so a maximum one-second movement tick can cross the 0.12 removal threshold without violating the database constraint before cleanup.
+
+
+Each four-entity wave rotates its members across left, right, top and bottom entry edges so fish can enter the shared ocean from all directions within the same spawn wave.
