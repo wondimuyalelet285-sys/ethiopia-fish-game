@@ -89,7 +89,9 @@ export function normalizeFishList(value) {
         ? fish.reward === 80
         : kind === "shark"
           ? Number.isSafeInteger(fish.reward) && fish.reward >= 30 && fish.reward <= 400
-          : fish.reward === 0;
+          : kind === "bomb"
+            ? fish.reward === 780
+            : fish.reward === 0;
     if (!validReward) throw new TypeError("invalid_world_fish_reward");
     seenIds.add(fish.fish_id);
     return { ...fish, kind };
@@ -181,7 +183,9 @@ export function applyWorldEvent(fishMap, event) {
             ? reward >= 30 && reward <= 400
             : entityType === "strong_scorpion"
               ? reward === amount * 300
-              : reward === 0;
+              : entityType === "bomb"
+                ? reward === 780
+                : reward === 0;
       const targetFish = fishMap.get(fishId);
       const targetKind = targetFish?.kind ?? targetFish?.entity_type ?? "fish";
       if (!validReward || !targetFish || targetFish.fish_id !== fishId ||
