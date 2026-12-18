@@ -27,7 +27,7 @@ ENTITY_PROFILE = (
     ("shark", 4, 30, 80, 0.050),   # easy
     ("shark", 3, 100, 200, 0.060), # medium
     ("shark", 1, 250, 400, 0.075), # hard
-    ("scorpion", 6, 0, 0, 0.040),
+    ("scorpion", 6, 120, 120, 0.040),
     ("strong_scorpion", 3, 0, 0, 0.055),
     ("bomb", 3, 780, 780, 0.035),
 )
