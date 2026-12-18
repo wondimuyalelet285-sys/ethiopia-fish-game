@@ -77,7 +77,7 @@ export function normalizeFishList(value) {
         (fish.entity_type !== undefined && !entityKinds.has(fish.entity_type)) ||
         ![fish.x, fish.y, fish.vx, fish.vy, fish.radius, fish.reward].every(Number.isFinite) ||
         Math.abs(fish.vx) > 0.1 || Math.abs(fish.vy) > 0.1 ||
-        fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
+        fish.x < -0.12 || fish.x > 1.12 || fish.y < -0.12 || fish.y > 1.12 ||
         fish.radius <= 0 || fish.radius > 0.1 || fish.reward < 0 ||
         seenIds.has(fish.fish_id)) {
       throw new TypeError("invalid_world_fish");
@@ -120,14 +120,13 @@ export function applyWorldEvent(fishMap, event) {
     const updates = [];
     for (const [id, fish] of fishMap) {
       if (!fish || typeof fish !== "object" || fish.fish_id !== id ||
-          !Number.isFinite(fish.x) || fish.x < 0 || fish.x > 1 ||
-          !Number.isFinite(fish.y) || fish.y < 0 || fish.y > 1 ||
+          !Number.isFinite(fish.x) || fish.x < -0.12 || fish.x > 1.12 ||
+          !Number.isFinite(fish.y) || fish.y < -0.12 || fish.y > 1.12 ||
           !Number.isFinite(fish.vx) || Math.abs(fish.vx) > 0.1 ||
           !Number.isFinite(fish.vy) || Math.abs(fish.vy) > 0.1) {
         throw new TypeError("invalid_world_event");
       }
-      updates.push([fish, ((fish.x + fish.vx * dt) % 1 + 1) % 1,
-        ((fish.y + fish.vy * dt) % 1 + 1) % 1]);
+      updates.push([fish, fish.x + fish.vx * dt, fish.y + fish.vy * dt]);
     }
     for (const [fish, x, y] of updates) {
       fish.x = x;
@@ -895,8 +894,8 @@ export function findAimTarget(fishMap, aim, elapsedSeconds = 0) {
     const position = fishDisplayPosition(fish, elapsedSeconds);
     const dxRaw = Math.abs(position.x - aim.x);
     const dyRaw = Math.abs(position.y - aim.y);
-    const dx = Math.min(dxRaw, 1 - dxRaw);
-    const dy = Math.min(dyRaw, 1 - dyRaw);
+    const dx = dxRaw;
+    const dy = dyRaw;
     const distance = Math.hypot(dx, dy);
     if (distance <= fish.radius && (!nearest || distance < nearest.distance)) {
       nearest = { fishId: fish.fish_id, kind: fish.kind, distance, radius: fish.radius };
@@ -930,16 +929,16 @@ export function assistedAimPoint(fishMap, aim, elapsedSeconds = 0) {
 
 export function fishDisplayPosition(fish, elapsedSeconds) {
   if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, elapsedSeconds].every(Number.isFinite) ||
-      fish.x < 0 || fish.x > 1 || fish.y < 0 || fish.y > 1 ||
+      fish.x < -0.12 || fish.x > 1.12 || fish.y < -0.12 || fish.y > 1.12 ||
       elapsedSeconds < 0 || elapsedSeconds > 0.2) {
     throw new TypeError("invalid_fish_display_position");
   }
   // Render-only extrapolation smooths movement between authoritative server ticks.
-  // The stored fish coordinates remain untouched and are reset by each server event.
-  const wrap = (value) => value >= 0 && value < 1 ? value : ((value % 1) + 1) % 1;
+  // Coordinates stay continuous beyond the ocean edge until the server removes
+  // the entity; never teleport a fish to the opposite side of the screen.
   return {
-    x: wrap(fish.x + fish.vx * elapsedSeconds),
-    y: wrap(fish.y + fish.vy * elapsedSeconds),
+    x: fish.x + fish.vx * elapsedSeconds,
+    y: fish.y + fish.vy * elapsedSeconds,
   };
 }
 
@@ -971,13 +970,9 @@ export function fishRenderPositions(x, y, margin, width, height) {
       margin < 0 || width <= 0 || height <= 0) {
     throw new TypeError("invalid_fish_render_position");
   }
-  const xs = [x];
-  const ys = [y];
-  if (x < margin) xs.push(x + width);
-  else if (x > width - margin) xs.push(x - width);
-  if (y < margin) ys.push(y + height);
-  else if (y > height - margin) ys.push(y - height);
-  return xs.flatMap((px) => ys.map((py) => ({ x: px, y: py })));
+  // One physical fish has one continuous position. The canvas clips it
+  // naturally as it swims out; no mirrored copies appear at opposite edges.
+  return [{ x, y }];
 }
 
 export function goldenFishAura(frame, fontSize) {
