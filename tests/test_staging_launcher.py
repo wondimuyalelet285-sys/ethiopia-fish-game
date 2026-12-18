@@ -27,7 +27,7 @@ def valid_env(role="web"):
             "ALLOWED_ORIGINS": "https://fish-staging.example.test",
         })
     if redis:
-        env[redis] = f"rediss://{role.replace('-', '_')}:secret@redis.example.test:6379/0"
+        env[redis] = "redis://red-staging-kv:6379/0"
     return env
 
 
@@ -88,7 +88,7 @@ class StagingLauncherTests(unittest.TestCase):
     def test_shared_urls_are_rejected_before_adapters(self):
         for setting in ("DATABASE_URL", "REDIS_URL"):
             env = valid_env()
-            env[setting] = "rediss://user:secret@redis.example.test:6379/0"
+            env[setting] = "redis://red-staging-kv:6379/0"
             calls = []
             with self.subTest(setting=setting), self.assertRaisesRegex(PreflightError, "Shared"):
                 create_app(
@@ -100,7 +100,7 @@ class StagingLauncherTests(unittest.TestCase):
 
     def test_another_roles_credentials_are_rejected(self):
         env = valid_env()
-        env["OUTBOX_WORKER_REDIS_URL"] = "rediss://outbox:secret@redis.example.test:6379/0"
+        env["OUTBOX_WORKER_REDIS_URL"] = "redis://red-staging-kv:6379/0"
         with self.assertRaisesRegex(PreflightError, "another role"):
             create_app("web", env)
 
