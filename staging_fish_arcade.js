@@ -144,7 +144,7 @@ export function applyWorldEvent(fishMap, event) {
   } else if (event.type === "fish_spawned") {
     if (Object.keys(payload).length !== 1 || !Object.hasOwn(payload, "entities") ||
         !Array.isArray(payload.entities) || payload.entities.length < 1 ||
-        payload.entities.length > 2) {
+        payload.entities.length > 4) {
       throw new TypeError("invalid_world_event");
     }
     const spawned = normalizeFishList(payload.entities);
