@@ -236,14 +236,14 @@ class PostgresShotServiceTests(unittest.TestCase):
                     )
                     self.assertEqual(cur.fetchone()[0], expected_reward)
 
-    def test_scorpion_awards_no_coins_but_bomb_awards_fixed_780(self):
-        self.add_fish(reward=0, entity_type="scorpion")
+    def test_scorpion_awards_120_and_bomb_awards_fixed_780(self):
+        self.add_fish(reward=120, entity_type="scorpion")
         scorpion = self.service.fire(
             self.players[0], str(uuid.uuid4()), 0.5, 0.5, 3
         )
         self.assertTrue(scorpion["hit"])
-        self.assertEqual(scorpion["reward"], 0)
-        self.assertEqual(scorpion["coins"], 97)
+        self.assertEqual(scorpion["reward"], 120)
+        self.assertEqual(scorpion["coins"], 217)
 
         self.add_fish(reward=780, entity_type="bomb")
         bomb = self.service.fire(
