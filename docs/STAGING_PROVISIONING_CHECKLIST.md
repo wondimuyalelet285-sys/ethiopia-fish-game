@@ -9,8 +9,9 @@ production changes, a merge, or a Render deployment.
       service, production database, production Redis, or production bot token.
 - [ ] Keep the current live virtual-coin demo unchanged.
 - [ ] Select a hosting setup that supports a public HTTPS WebSocket gateway, a
-      public HTTPS shot-command API, and two private worker processes. If the
-      provider cannot isolate the private workers, stop here.
+      public HTTPS gateway/API and a supervised single-process runtime. Use
+      the combined Free staging profile only as disposable staging; do not
+      alter the existing live service.
 - [ ] Record the staging owner, region, provider, backup policy, and recovery
       contact before creating resources.
 - [ ] Do not put credentials in GitHub, chat, source files, screenshots, or logs.
@@ -21,11 +22,10 @@ production changes, a merge, or a Render deployment.
 - [ ] Provision the dedicated Render Free Key Value instance for disposable staging only. Use its private internal URL; external access stays disabled. This Free profile has no internal TLS, separate ACL users, or persistence.
 - [ ] Provision a staging-only Telegram bot and keep its token in the provider's
       secret manager.
-- [ ] Provision four separately managed processes from the same reviewed
-      staging branch: web gateway, shot-command API, world-tick worker, and
-      outbox worker.
-- [ ] Expose only the web gateway and shot-command API publicly over HTTPS.
-      Keep both workers private/internal; only the gateway accepts WebSockets.
+- [ ] Provision one separate Free Web Service for the combined staging
+      profile, using `python staging_launcher.py --role combined`.
+- [ ] The combined process hosts the WebSocket gateway, authenticated shot
+      API, world-tick loop, and outbox publisher. Do not create paid workers.
 - [ ] Configure health checks, resource limits, logs, metrics, and alerts.
 
 ## 2. Prepare PostgreSQL
@@ -55,9 +55,9 @@ production changes, a merge, or a Render deployment.
 - [ ] Keep external access disabled; do not add any public IP allow-list entries.
 - [ ] Use the private internal `redis://red-<instance-id>:6379/0` URL only
       from services in the same Render workspace and Oregon region.
-- [ ] Set `WEB_REDIS_URL` only on the web gateway and
-      `OUTBOX_WORKER_REDIS_URL` only on the outbox worker. Both point to the
-      same internal instance; world tick and shot command receive no Redis URL.
+- [ ] For combined mode, set `WEB_REDIS_URL` on the staging service only.
+      The same in-process broker is used by gateway/outbox; Render Free has no
+      per-role Redis ACL boundary.
 - [ ] Do not configure TLS or ACL expectations on this Free instance; those
       capabilities are unavailable on its internal connection.
 - [ ] Confirm the broker is used only for transient Pub/Sub notifications.
@@ -69,22 +69,19 @@ production changes, a merge, or a Render deployment.
 
 ## 4. Configure each process
 
-- [ ] Web gateway receives only `WEB_DATABASE_URL` and `WEB_REDIS_URL` (private internal Render Free URL).
-- [ ] World tick receives only `WORLD_TICK_DATABASE_URL`; it does not need Redis.
-- [ ] Outbox worker receives only `OUTBOX_WORKER_DATABASE_URL` and
-      `OUTBOX_WORKER_REDIS_URL` (same private internal URL as the web gateway).
-- [ ] Shot-command API receives only `SHOT_COMMAND_DATABASE_URL`, the staging
-      bot token, and exact staging origin settings; it receives no Redis URL.
-- [ ] Every process receives `FISH_GAME_ENV=staging`.
-- [ ] Only web gateway and shot-command API receive the staging bot token,
-      exact HTTPS `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
-      Private world-tick and outbox workers must not receive these client-facing
-      secrets or settings.
+- [ ] The combined service receives four distinct role-scoped URLs:
+      `WEB_DATABASE_URL`, `WORLD_TICK_DATABASE_URL`,
+      `OUTBOX_WORKER_DATABASE_URL`, and `SHOT_COMMAND_DATABASE_URL`.
+- [ ] Set `WEB_REDIS_URL` to the private internal Render Free URL.
+- [ ] Set `FISH_GAME_ENV=staging`, the staging-only bot token, exact HTTPS
+      `STAGING_PUBLIC_ORIGIN`, and matching `ALLOWED_ORIGINS`.
+- [ ] Run `python staging_preflight.py --role web` only for the legacy
+      split-role setup; combined mode validates all four roles with
+      `python staging_launcher.py --role combined` before constructing pools.
 - [ ] Do not set generic `DATABASE_URL` or `REDIS_URL`. Redis URL is internal-only and unauthenticated for this Free staging exception.
 - [ ] Run the role-specific preflight for all four roles before startup.
-- [ ] Start exactly one world-tick process. Do not add replicas or automatic
-      failover until distributed leader election/lease is implemented.
-- [ ] Start the outbox worker separately; keep both worker services private.
+- [ ] Run exactly one combined service instance. Do not add replicas or
+      automatic failover until distributed leader election/lease is implemented.
 
 ## 5. Staging acceptance tests
 
