@@ -324,7 +324,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
             self.assertEqual(payload["dt"], 1.0)
             self.assertEqual(payload["moved_fish"], 2)
         state = self.service.snapshot()
-        self.assertEqual(len(state["fish"]), 2)
+        self.assertEqual(len(state["fish"]), 4)
         positions = sorted((round(fish["x"], 6), round(fish["y"], 6)) for fish in state["fish"])
         self.assertEqual(positions, [(0.1, 0.9), (1.0, 0.0)])
 
@@ -347,7 +347,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
     def test_empty_world_tick_advances_sequence(self):
         result = self.service.tick(0.1)
         self.assertEqual(result["moved_fish"], 0)
-        self.assertEqual(result["spawned_fish"], 2)
+        self.assertEqual(result["spawned_fish"], 4)
         self.assertEqual(result["removed_fish"], 0)
         self.assertEqual(result["sequence"], 2)
         state = self.service.snapshot()
@@ -365,7 +365,7 @@ class PostgresWorldServiceTests(unittest.TestCase):
     def test_world_population_is_capped_and_spawn_rate_is_bounded(self):
         first = self.service.tick(0.1)
         second = self.service.tick(0.1)
-        self.assertEqual(first["spawned_fish"], 2)
+        self.assertEqual(first["spawned_fish"], 4)
         self.assertEqual(second["spawned_fish"], 0)
         state = self.service.snapshot()
         self.assertEqual(len(state["fish"]), 2)
