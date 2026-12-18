@@ -367,6 +367,24 @@ test("accepts only secure staging API endpoints and rejects the live Render host
   ), false);
 });
 
+test("assigns distinct illustrated fish species and fin silhouettes", () => {
+  const species = new Set();
+  const finStyles = new Set();
+  for (let index = 0; index < 80; index += 1) {
+    const profile = fishBodyProfile(`species-fish-${index}`);
+    species.add(profile.species);
+    finStyles.add(profile.dorsalStyle);
+  }
+  assert.deepEqual([...species].sort(),
+    ["angelfish", "butterflyfish", "puffer", "reef", "tuna"]);
+  assert.ok(finStyles.has("sail"));
+  assert.ok(finStyles.has("spiny"));
+  assert.ok(finStyles.has("twin"));
+  const golden = fishBodyProfile("golden-species", "golden_fish");
+  assert.ok(golden.species);
+  assert.ok(golden.dorsalStyle);
+});
+
 test("normalizes authoritative fish snapshots", () => {
   const fish = normalizeFishList([{
     fish_id: "fish-1", x: 0.2, y: 0.4, vx: 0.1, vy: -0.1, radius: 0.04, reward: 10,
