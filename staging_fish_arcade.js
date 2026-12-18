@@ -1820,6 +1820,49 @@ export function startStagingFishArcade({
       ctx.fill();
       ctx.restore();
     }
+    // Rounded reef stones and sand ripples add a layered arcade seabed.
+    // These are visual-only decorations and never affect collision or rewards.
+    for (let side = 0; side < 2; side += 1) {
+      const reefX = side === 0 ? width * 0.055 : width * 0.945;
+      for (let rock = 0; rock < 4; rock += 1) {
+        const rockX = reefX + (rock - 1.5) * width * 0.018;
+        const rockY = height - 9 - (rock % 2) * 8;
+        const rockW = width * (0.018 + (rock % 3) * 0.006);
+        const rockH = height * (0.018 + (rock % 2) * 0.012);
+        const stone = ctx.createLinearGradient(rockX, rockY - rockH, rockX, rockY + rockH);
+        stone.addColorStop(0, ["#8caeb0", "#8c9d9d", "#789da0", "#a6aaa0"][rock]);
+        stone.addColorStop(1, "#294c59");
+        ctx.save();
+        ctx.fillStyle = stone;
+        ctx.strokeStyle = "rgba(190,232,222,.24)";
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.ellipse(rockX, rockY, rockW, rockH, (rock - 1.5) * 0.12, Math.PI, Math.PI * 2);
+        ctx.lineTo(rockX + rockW, height + 2);
+        ctx.lineTo(rockX - rockW, height + 2);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.globalAlpha = 0.32;
+        ctx.fillStyle = "#d8eee0";
+        ctx.beginPath();
+        ctx.ellipse(rockX - rockW * 0.22, rockY - rockH * 0.42, rockW * 0.22, rockH * 0.13, -0.25, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    for (let ripple = 0; ripple < 9; ripple += 1) {
+      const x = ((ripple * 0.137 + 0.04) % 1) * width;
+      const y = height - 7 - (ripple % 3) * 5;
+      ctx.save();
+      ctx.globalAlpha = 0.16 + (ripple % 3) * 0.035;
+      ctx.strokeStyle = ripple % 2 ? "#f5d59a" : "#9bd8c8";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 8 + (ripple % 4) * 4, 1.8, 0, 0.15, Math.PI * 0.9);
+      ctx.stroke();
+      ctx.restore();
+    }
     // Decorative reef gardens stay anchored to the seabed while their soft
     // branches sway gently; they never participate in collision or rewards.
     for (let side = 0; side < 2; side += 1) {
