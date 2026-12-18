@@ -32,11 +32,13 @@ def migration_files() -> list[Path]:
 
 
 def strip_outer_transaction(sql: str, path: Path) -> str:
-    # Every checked-in migration is expected to own exactly one outer transaction.
-    lines = sql.strip().splitlines()
-    if not lines or lines[0].strip().upper() != "BEGIN;" or lines[-1].strip().upper() != "COMMIT;":
-        fail(f"{path.name} must start with BEGIN; and end with COMMIT;")
-    return "\n".join(lines[1:-1]).strip()
+    # Keep leading comments, but remove transaction markers so SQL and its
+    # history row commit atomically together.
+    begin = list(re.finditer(r"(?im)^\\s*BEGIN;\\s*$", sql))
+    commit = list(re.finditer(r"(?im)^\\s*COMMIT;\\s*$", sql))
+    if len(begin) != 1 or len(commit) != 1 or begin[0].start() >= commit[0].start():
+        fail(f"{path.name} must contain exactly one BEGIN; followed by one COMMIT;")
+    return (sql[:begin[0].start()] + sql[begin[0].end():commit[0].start()] + sql[commit[0].end():]).strip()
 
 
 def main() -> int:
