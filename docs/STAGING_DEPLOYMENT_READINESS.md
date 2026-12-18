@@ -46,3 +46,6 @@ Redis Pub/Sub is at-most-once. The gateway must continue detecting sequence gaps
 6. Run k6 at 100 connections, inspect all metrics, then decide whether to proceed to 500. Continue only after each stage is reviewed.
 
 A successful CI run or a successful 100-connection test does not establish 100,000-player capacity. Capacity requires measured multi-instance tests, failure testing, and infrastructure/cost planning.
+
+
+- The world-fish coordinate constraints must include the off-screen margin from migration 012; otherwise continuous movement will fail when an entity crosses the visible edge.
