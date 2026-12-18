@@ -718,8 +718,8 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }), /Golden fish.*80/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 30 }), /Shark defeated.*30.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "strong_scorpion", reward: 15000 }), /Strong scorpion defeated.*15000.*virtual coins/);
-  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion defeated.*120.*virtual coins/);
-  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*780.*virtual coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 120 }), /Scorpion defeated.*120.*virtual coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 780 }), /Bomb cleared.*780.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
   assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
   assert.match(shotResultMessage({ ok: false, error: "player_banned" }), /restricted.*disabled/);
@@ -743,7 +743,7 @@ test("creates short-lived visual feedback from authoritative shot results", () =
     ["bomb", "BOMB +780", "bomb"],
   ]) {
     const effect = createShotFeedbackEffect(
-      { ok: true, hit: true, entity_type: kind, reward: 0 }, 0.2, 0.3, 100,
+      { ok: true, hit: true, entity_type: kind, reward: kind === "scorpion" ? 120 : 780 }, 0.2, 0.3, 100,
     );
     assert.equal(effect.label, label);
     assert.equal(effect.tone, tone);
@@ -832,7 +832,7 @@ test("awards strong scorpion rewards as 300 times the shot amount", () => {
   }), /invalid_world_event/);
 });
 
-test("shows synchronized zero-reward impacts for non-shark hazards", () => {
+test("shows synchronized reward impacts for scorpions and bombs", () => {
   for (const [kind, label] of [
     ["scorpion", "SCORPION +120"],
     ["bomb", "BOMB +780"],
@@ -843,7 +843,7 @@ test("shows synchronized zero-reward impacts for non-shark hazards", () => {
     const event = {
       type: "shot_resolved",
       payload: {
-        hit: true, amount: 3, reward: 0, entity_type: kind, fish_id: kind,
+        hit: true, amount: 3, reward: kind === "scorpion" ? 120 : 780, entity_type: kind, fish_id: kind,
       },
     };
 
