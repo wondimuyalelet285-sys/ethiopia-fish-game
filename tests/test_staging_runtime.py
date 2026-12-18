@@ -293,8 +293,10 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
         async def idle_worker(_worker, stop):
             await stop.wait()
 
-        with patch("staging_runtime.PostgresOutboxWorker.run", new=idle_worker), \\
-             patch("staging_runtime.PostgresWorldService.tick", return_value={"sequence": 1}):
+        with (
+            patch("staging_runtime.PostgresOutboxWorker.run", new=idle_worker),
+            patch("staging_runtime.PostgresWorldService.tick", return_value={"sequence": 1}),
+        ):
             async with app.router.lifespan_context(app):
                 self.assertTrue(all(pool.opened for pool in (web_pool, world_pool, outbox_pool, shot_pool)))
                 self.assertTrue(all(not pool.closed for pool in (web_pool, world_pool, outbox_pool, shot_pool)))
