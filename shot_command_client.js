@@ -44,7 +44,7 @@ function validateShot({ x, y, amount }) {
   }
 }
 
-const SHOT_ENTITY_TYPES = new Set(["fish", "golden_fish", "shark", "scorpion", "bomb"]);
+const SHOT_ENTITY_TYPES = new Set(["fish", "golden_fish", "shark", "scorpion", "strong_scorpion", "bomb"]);
 
 function isValidShotResponse(result, requestedAmount) {
   if (!result || typeof result !== "object" || Array.isArray(result)) return false;
@@ -56,7 +56,7 @@ function isValidShotResponse(result, requestedAmount) {
   if (result.ok !== true ||
       typeof result.hit !== "boolean" ||
       !Number.isInteger(result.amount) || result.amount !== requestedAmount ||
-      !Number.isInteger(result.reward) || result.reward < 0 || result.reward > 1000 ||
+      !Number.isInteger(result.reward) || result.reward < 0 || result.reward > 15000 ||
       !Number.isSafeInteger(result.coins) || result.coins < 0 ||
       typeof result.world_id !== "string" || !result.world_id ||
       !Number.isSafeInteger(result.sequence) || result.sequence < 1) return false;
@@ -69,6 +69,8 @@ function isValidShotResponse(result, requestedAmount) {
     if (result.entity_type === null || result.fish_id === null) return false;
     if (result.entity_type === "fish") return result.reward >= 1 && result.reward <= 1000;
     if (result.entity_type === "golden_fish") return result.reward === 80;
+    if (result.entity_type === "shark") return result.reward >= 30 && result.reward <= 400;
+    if (result.entity_type === "strong_scorpion") return result.reward === requestedAmount * 300;
     return result.reward === 0;
   }
   return result.reward === 0 && result.entity_type === null && result.fish_id === null;
