@@ -70,6 +70,7 @@ function isValidShotResponse(result, requestedAmount) {
     if (result.entity_type === "fish") return result.reward >= 1 && result.reward <= 1000;
     if (result.entity_type === "golden_fish") return result.reward === 80;
     if (result.entity_type === "shark") return result.reward >= 30 && result.reward <= 400;
+    if (result.entity_type === "scorpion") return result.reward === 120;
     if (result.entity_type === "strong_scorpion") return result.reward === requestedAmount * 300;
     if (result.entity_type === "bomb") return result.reward === 780;
     return result.reward === 0;
