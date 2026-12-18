@@ -395,3 +395,18 @@ test("accepts the fixed 780 virtual coin bomb kill reward", async () => {
   assert.equal(result.reward, 780);
   assert.equal(result.coins, 877);
 });
+
+test("accepts the fixed 120 virtual coin scorpion kill reward", async () => {
+  const client = createShotCommandClient({
+    endpoint: "https://fish-staging.example.test/api/shoot",
+    getInitData: async () => "signed-init-data",
+    createCommandId: () => "command-scorpion-reward",
+    fetchImpl: async () => response(200, {
+      ok: true, hit: true, amount: 3, reward: 120, entity_type: "scorpion",
+      coins: 217, world_id: "test-world", sequence: 4, fish_id: "scorpion-1",
+    }),
+  });
+  const result = await client.fire({ x: 0.5, y: 0.5, amount: 3 });
+  assert.equal(result.reward, 120);
+  assert.equal(result.coins, 217);
+});
