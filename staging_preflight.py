@@ -98,10 +98,19 @@ def validate_staging_environment(
 
     if redis_setting is not None:
         redis = _parse_url(values[redis_setting], redis_setting)
-        if redis.scheme != "rediss" or not redis.hostname:
-            raise PreflightError(f"{redis_setting} must use rediss:// with TLS")
-        if not redis.username or redis.username.lower() == "default" or not redis.password:
-            raise PreflightError(f"{redis_setting} must use a dedicated Redis ACL username and password")
+        # Render Free Key Value is reachable only over the workspace private
+        # network using redis://, without TLS or per-role ACL users. Restrict
+        # this staging-only mode to Render's internal red-* hostname.
+        if (
+            redis.scheme != "redis"
+            or not redis.hostname
+            or not redis.hostname.lower().startswith("red-")
+            or redis.username
+            or redis.password
+        ):
+            raise PreflightError(
+                f"{redis_setting} must use the unauthenticated redis:// internal Render Key Value hostname"
+            )
 
     checks = [
         "Environment is explicitly staging.",
@@ -115,7 +124,7 @@ def validate_staging_environment(
             "Required Telegram secret is present (value not displayed).",
         ))
     if redis_setting is not None:
-        checks.append("Redis uses TLS and a dedicated ACL identity.")
+        checks.append("Redis uses the private Render network; this Free staging instance has no TLS, ACL separation, or persistence.")
     return checks
 
 
