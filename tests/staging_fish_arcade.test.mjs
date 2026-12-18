@@ -462,12 +462,12 @@ test("rejects malformed, oversized, or duplicate-ID fish snapshots", () => {
   }]), /invalid_world_fish/);
 });
 
-test("applies authoritative movement ticks to local interpolation", () => {
+test("applies authoritative movement ticks without teleporting fish across edges", () => {
   const fish = new Map([["fish-1", {
     fish_id: "fish-1", x: 0.95, y: 0.2, vx: 0.1, vy: -0.1, radius: 0.05, reward: 5,
   }]]);
   applyWorldEvent(fish, { type: "fish_moved", payload: { dt: 1, moved_fish: 1 } });
-  assert.ok(Math.abs(fish.get("fish-1").x - 0.05) < 1e-9);
+  assert.ok(Math.abs(fish.get("fish-1").x - 1.05) < 1e-9);
   assert.ok(Math.abs(fish.get("fish-1").y - 0.1) < 1e-9);
 });
 
@@ -1688,4 +1688,25 @@ test("reef branches sway and softly pulse with stable individual phases", () => 
   assert.notEqual(first.sway, reefBranchMotion(4, 48).sway);
   assert.throws(() => reefBranchMotion(8, 0), /invalid_reef_branch_motion/);
   assert.throws(() => reefBranchMotion(0, -1), /invalid_reef_branch_motion/);
+});
+
+
+test("keeps fish positions continuous as they swim off-screen", () => {
+  const [entering] = normalizeFishList([{
+    fish_id: "entering-fish", x: -0.04, y: 0.5, vx: 0.02, vy: 0,
+    radius: 0.04, reward: 5,
+  }]);
+  assert.equal(entering.x, -0.04);
+  assert.deepEqual(fishDisplayPosition({
+    fish_id: "leaving-fish", x: 0.98, y: 0.5, vx: 0.1, vy: 0, radius: 0.04,
+  }, 0.2), { x: 1.0, y: 0.5 });
+  assert.throws(() => normalizeFishList([{
+    fish_id: "too-far", x: 1.13, y: 0.5, vx: 0, vy: 0,
+    radius: 0.04, reward: 5,
+  }]), /invalid_world_fish/);
+});
+
+test("renders one continuous fish position without opposite-edge copies", () => {
+  assert.deepEqual(fishRenderPositions(4, 250, 32, 800, 500), [{ x: 4, y: 250 }]);
+  assert.deepEqual(fishRenderPositions(796, 4, 32, 800, 500), [{ x: 796, y: 4 }]);
 });
