@@ -354,6 +354,63 @@ export function entityAppearance(kind) {
   return { emoji: entityEmoji[kind], isHazard: kind === "shark" || kind === "scorpion" || kind === "strong_scorpion" || kind === "bomb" };
 }
 
+function drawArcadeHazard(ctx, kind, size, frame = 0) {
+  if (!ctx || !Number.isFinite(size) || size <= 0) return;
+  ctx.save();
+  if (kind === "bomb") {
+    const pulse = (Math.sin(frame * 0.22) + 1) / 2;
+    const radius = size * 0.34;
+    const gradient = ctx.createRadialGradient(-radius * 0.35, -radius * 0.4, radius * 0.08, 0, 0, radius);
+    gradient.addColorStop(0, "#fff1bd");
+    gradient.addColorStop(0.35, "#ffb45e");
+    gradient.addColorStop(1, "#a92e22");
+    ctx.fillStyle = gradient;
+    ctx.strokeStyle = "#ffe0a0";
+    ctx.lineWidth = Math.max(1.5, size * 0.055);
+    ctx.beginPath();
+    ctx.arc(0, 0, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.strokeStyle = "#563a36";
+    ctx.lineWidth = Math.max(2, size * 0.075);
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(radius * 0.35, -radius * 0.82);
+    ctx.quadraticCurveTo(radius * 0.65, -radius * 1.25, radius * 0.95, -radius * 1.05);
+    ctx.stroke();
+    ctx.fillStyle = pulse > 0.5 ? "#fff6a8" : "#ff713d";
+    ctx.shadowColor = "#ff8b42";
+    ctx.shadowBlur = 5 + pulse * 12;
+    ctx.beginPath();
+    ctx.arc(radius * 0.96, -radius * 1.06, size * 0.055, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    const strong = kind === "strong_scorpion";
+    const shell = ctx.createLinearGradient(0, -size * 0.34, 0, size * 0.34);
+    shell.addColorStop(0, strong ? "#ffd0a1" : "#e6c4ff");
+    shell.addColorStop(0.5, strong ? "#d65b42" : "#8955b6");
+    shell.addColorStop(1, strong ? "#6c2331" : "#3f285f");
+    ctx.fillStyle = shell;
+    ctx.strokeStyle = strong ? "#ffcf9b" : "#e8d2ff";
+    ctx.lineWidth = Math.max(1.5, size * 0.045);
+    ctx.beginPath();
+    ctx.ellipse(0, size * 0.04, size * 0.28, size * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    for (let segment = 1; segment <= 3; segment += 1) {
+      ctx.beginPath();
+      ctx.ellipse(0, size * (0.1 + segment * 0.13), size * (0.22 - segment * 0.025), size * 0.095, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#fff0cf";
+    ctx.beginPath();
+    ctx.arc(-size * 0.1, -size * 0.08, size * 0.035, 0, Math.PI * 2);
+    ctx.arc(size * 0.1, -size * 0.08, size * 0.035, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 export function fishVisualOffset(fishId, frame) {
   if (typeof fishId !== "string" || !fishId ||
       !Number.isFinite(frame) || frame < 0) {
@@ -2042,10 +2099,9 @@ export function startStagingFishArcade({
               ctx.fill();
             }
           } else {
-            ctx.font = `${fontSize}px system-ui`;
-            ctx.textAlign = "center";
-            ctx.textBaseline = "middle";
-            ctx.fillText(appearance.emoji, 0, 0);
+            if (item.kind === "bomb" || item.kind === "scorpion" || item.kind === "strong_scorpion") {
+              drawArcadeHazard(ctx, item.kind, fontSize, frame);
+            }
             if (item.kind === "scorpion" || item.kind === "strong_scorpion") {
               const snap = scorpionClawSnap(item.fish_id, frame);
               const clawScale = item.kind === "strong_scorpion" ? 1.22 : 1;
@@ -2551,7 +2607,6 @@ export function startStagingFishArcade({
         // The hit entity briefly shrinks, rises and spins away before fading.
         if (effect.entityKind && Number.isFinite(effect.entityRadius)) {
           const pop = entityDespawnMotion(progress);
-          const emoji = entityAppearance(effect.entityKind).emoji;
           const popRadius = Number.isFinite(effect.entityRadius) ? effect.entityRadius : 0.02;
           const popSize = Math.max(22, Math.min(58, popRadius * Math.min(width, height) * 2.2));
           ctx.save();
@@ -2559,10 +2614,9 @@ export function startStagingFishArcade({
           ctx.translate(effect.x * width, effect.y * height - pop.lift);
           ctx.rotate(pop.rotation);
           ctx.scale(pop.scaleX, pop.scaleY);
-          ctx.font = `${popSize}px system-ui`;
-          ctx.textAlign = "center";
-          ctx.textBaseline = "middle";
-          ctx.fillText(emoji, 0, 0);
+          if (["shark", "scorpion", "strong_scorpion", "bomb"].includes(effect.entityKind)) {
+            drawArcadeHazard(ctx, effect.entityKind === "shark" ? "scorpion" : effect.entityKind, popSize, frame);
+          }
           ctx.restore();
         }
         // Twelve short sparks radiate from the confirmed hit location.
