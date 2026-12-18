@@ -458,13 +458,24 @@ export function fishSchoolMotion(fish, peers, frame) {
       !Number.isFinite(frame) || frame < 0) {
     throw new TypeError("invalid_fish_school_motion");
   }
-  const nearby = peers.filter((peer) =>
-    peer && peer.fish_id !== fish.fish_id && peer.kind === fish.kind &&
-    Number.isFinite(peer.x) && Number.isFinite(peer.y) &&
-    Math.hypot(peer.x - fish.x, peer.y - fish.y) <= 0.18);
+  // Limit each fish to its six nearest same-species neighbours. This keeps
+  // dense shoals coherent without letting distant fish pull the whole school.
+  const nearby = peers
+    .filter((peer) =>
+      peer && peer.fish_id !== fish.fish_id && peer.kind === fish.kind &&
+      Number.isFinite(peer.x) && Number.isFinite(peer.y) &&
+      Math.hypot(peer.x - fish.x, peer.y - fish.y) <= 0.18)
+    .map((peer) => ({ peer, distance: Math.hypot(peer.x - fish.x, peer.y - fish.y) }))
+    .sort((a, b) => a.distance - b.distance || a.peer.fish_id.localeCompare(b.peer.fish_id))
+    .slice(0, 6)
+    .map(({ peer, distance }) => ({ ...peer, schoolDistance: distance }));
   if (nearby.length === 0) return { x: 0, y: 0, count: 0 };
-  const centerX = nearby.reduce((sum, peer) => sum + peer.x, 0) / nearby.length;
-  const centerY = nearby.reduce((sum, peer) => sum + peer.y, 0) / nearby.length;
+  // Closer neighbours have a little more influence on the shoal centre.
+  const totalWeight = nearby.reduce((sum, peer) => sum + 1 / Math.max(0.025, peer.schoolDistance), 0);
+  const centerX = nearby.reduce((sum, peer) =>
+    sum + peer.x / Math.max(0.025, peer.schoolDistance), 0) / totalWeight;
+  const centerY = nearby.reduce((sum, peer) =>
+    sum + peer.y / Math.max(0.025, peer.schoolDistance), 0) / totalWeight;
   const count = nearby.length;
   // A small separation force prevents same-species fish from visually stacking.
   // This is render-only guidance; authoritative positions remain on the server.
