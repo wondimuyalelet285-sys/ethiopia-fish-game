@@ -15,7 +15,7 @@ replace or import into the live `index.html`. Its module:
   balance, hit result, or fish ID.
 - Displays the persisted server response rather than inventing a local reward.
 - Draws a rotating cannon aimed at the latest tap and a short-lived cosmetic projectile tracer. This animation is presentation-only; hit detection, rewards, and balance remain server-authoritative.
-- Adds gentle per-fish swim bobbing, rotates each fish along its server velocity, and draws edge copies near the ocean boundary so wraparound movement looks like a continuous entrance/exit. It also adds a gold glow and reward badge for golden fish, plus a subtle warning ring for hazards. These are cosmetic only and do not move authoritative hitboxes.
+- Adds gentle per-fish swim bobbing and rotates each fish along its server velocity. Fish retain one continuous position as they cross the visible boundary; they are not mirrored to the opposite edge. The canvas clips them naturally while the server removes them after they leave the off-screen margin. It also adds a gold glow and reward badge for golden fish, plus a subtle warning ring for hazards. These are cosmetic only and do not move authoritative hitboxes.
 
 ## Staging configuration
 
