@@ -128,6 +128,72 @@ def validate_staging_environment(
     return checks
 
 
+COMBINED_DATABASE_SETTINGS = (
+    "WEB_DATABASE_URL",
+    "WORLD_TICK_DATABASE_URL",
+    "OUTBOX_WORKER_DATABASE_URL",
+    "SHOT_COMMAND_DATABASE_URL",
+)
+
+
+def validate_combined_staging_environment(env: dict[str, str] | None = None) -> list[str]:
+    """Validate the one-service profile before creating any adapters."""
+    values = os.environ if env is None else env
+    required = [
+        "FISH_GAME_ENV", "TELEGRAM_BOT_TOKEN", "STAGING_PUBLIC_ORIGIN",
+        "ALLOWED_ORIGINS", "WEB_REDIS_URL", *COMBINED_DATABASE_SETTINGS,
+    ]
+    missing = [key for key in required if not values.get(key, "").strip()]
+    if missing:
+        raise PreflightError("Missing required combined staging settings: " + ", ".join(missing))
+    if values["FISH_GAME_ENV"].strip().lower() != "staging":
+        raise PreflightError("FISH_GAME_ENV must be exactly 'staging'")
+    if any(values.get(key, "").strip() for key in ("DATABASE_URL", "REDIS_URL")):
+        raise PreflightError("Shared DATABASE_URL/REDIS_URL is forbidden; use role-specific settings")
+
+    origin_value = values["STAGING_PUBLIC_ORIGIN"].strip()
+    origin = _parse_url(origin_value, "STAGING_PUBLIC_ORIGIN")
+    if (
+        origin.scheme != "https" or not origin.hostname or origin.username or origin.password
+        or origin.path not in ("", "/") or origin.params or origin.query or origin.fragment
+        or origin.hostname.rstrip(".").lower() == LIVE_HOST
+    ):
+        raise PreflightError("STAGING_PUBLIC_ORIGIN must be a separate bare HTTPS staging origin")
+    allowed = [item.strip() for item in values["ALLOWED_ORIGINS"].split(",") if item.strip()]
+    if allowed != [origin_value]:
+        raise PreflightError("ALLOWED_ORIGINS must contain only the exact staging origin")
+
+    database_urls = []
+    for setting in COMBINED_DATABASE_SETTINGS:
+        parsed = _parse_url(values[setting], setting)
+        if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
+            raise PreflightError(f"{setting} must be a PostgreSQL connection URL")
+        ssl_modes = parse_qs(parsed.query, keep_blank_values=True).get("sslmode", [])
+        if len(ssl_modes) != 1 or ssl_modes[0].lower() not in ("require", "verify-ca", "verify-full"):
+            raise PreflightError(f"{setting} must require TLS and contain exactly one secure sslmode")
+        database_urls.append(values[setting].strip())
+    if len(set(database_urls)) != len(database_urls):
+        raise PreflightError("Each PostgreSQL role must use a distinct connection URL")
+
+    redis = _parse_url(values["WEB_REDIS_URL"], "WEB_REDIS_URL")
+    if (
+        redis.scheme != "redis" or not redis.hostname
+        or not redis.hostname.lower().startswith("red-")
+        or redis.username or redis.password
+    ):
+        raise PreflightError(
+            "WEB_REDIS_URL must use the unauthenticated redis:// internal Render Key Value hostname"
+        )
+    return [
+        "Environment is explicitly staging.",
+        "All four PostgreSQL roles use distinct TLS-required connection URLs.",
+        "Telegram credentials are present (value not displayed).",
+        "Staging origin is HTTPS and separate from the live host.",
+        "Redis uses private Render networking; Free Key Value has no TLS, ACL separation, or persistence.",
+    ]
+
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate one isolated staging process")
     parser.add_argument("--role", required=True, choices=tuple(ROLE_DATABASE_SETTINGS))
