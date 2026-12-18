@@ -39,8 +39,19 @@ def _validate_redis_url(redis_url: str) -> None:
         parsed = urlparse(redis_url)
     except ValueError:
         raise StagingAdapterConfigurationError("invalid staging Redis URL") from None
-    if parsed.scheme != "rediss" or not parsed.hostname:
-        raise StagingAdapterConfigurationError("staging Redis URL must use rediss:// with TLS")
+    # Render Free Key Value has no TLS or per-role ACL support on its internal
+    # URL. This exception is restricted to the private red-* Render hostname;
+    # never accept a public Redis URL in this staging adapter.
+    if (
+        parsed.scheme != "redis"
+        or not parsed.hostname
+        or not parsed.hostname.lower().startswith("red-")
+        or parsed.username
+        or parsed.password
+    ):
+        raise StagingAdapterConfigurationError(
+            "staging Redis URL must use unauthenticated redis:// on a private Render red-* hostname"
+        )
     if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as Redis host")
     if not parsed.username or parsed.username.lower() == "default" or not parsed.password:
