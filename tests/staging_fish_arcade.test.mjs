@@ -172,6 +172,21 @@ test("nearby same-species fish gently align their swim heading", () => {
   assert.throws(() => fishSchoolHeading({ ...fish, vx: NaN }, peers), /invalid_fish_school_heading/);
 });
 
+test("dense fish shoals follow only their six nearest neighbours deterministically", () => {
+  const lead = { fish_id: "school-lead", kind: "fish", x: 0.5, y: 0.5 };
+  const peers = Array.from({ length: 10 }, (_, index) => ({
+    fish_id: `shoal-${index}`,
+    kind: "fish",
+    x: 0.505 + index * 0.006,
+    y: 0.5 + (index % 2) * 0.004,
+  }));
+  const motion = fishSchoolMotion(lead, [lead, ...peers], 120);
+  assert.equal(motion.count, 6);
+  assert.deepEqual(motion, fishSchoolMotion(lead, [lead, ...peers].reverse(), 120));
+  assert.ok(Math.abs(motion.x) <= 2.85);
+  assert.ok(Math.abs(motion.y) <= 2.75);
+});
+
 test("nearby fish of the same type gently swim as a school", () => {
   const lead = { fish_id: "school-a", kind: "fish", x: 0.4, y: 0.5 };
   const peers = [
