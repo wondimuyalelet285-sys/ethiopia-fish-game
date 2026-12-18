@@ -54,8 +54,6 @@ def _validate_redis_url(redis_url: str) -> None:
         )
     if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as Redis host")
-    if not parsed.username or parsed.username.lower() == "default" or not parsed.password:
-        raise StagingAdapterConfigurationError("Redis must use a dedicated ACL username and password")
 
 
 class PostgresStagingRepository:
@@ -131,7 +129,7 @@ def create_staging_postgres_pool(
 
 
 def create_staging_redis_broker(redis_url: str, *, max_connections: int = 20) -> RedisWorldBroker:
-    """Create a TLS-only async Redis broker; caller owns client close lifecycle."""
+    """Create an async private-network Redis broker; caller owns client close lifecycle."""
     _validate_redis_url(redis_url)
     if type(max_connections) is not int or not 1 <= max_connections <= 500:
         raise ValueError("max_connections must be between 1 and 500")
