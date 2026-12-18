@@ -1012,10 +1012,8 @@ export function findAimTarget(fishMap, aim, elapsedSeconds = 0) {
     if (!fish || ![fish.x, fish.y, fish.vx, fish.vy, fish.radius].every(Number.isFinite) ||
         fish.radius <= 0) continue;
     const position = fishDisplayPosition(fish, elapsedSeconds);
-    const dxRaw = Math.abs(position.x - aim.x);
-    const dyRaw = Math.abs(position.y - aim.y);
-    const dx = dxRaw;
-    const dy = dyRaw;
+    const dx = Math.abs(position.x - aim.x);
+    const dy = Math.abs(position.y - aim.y);
     const distance = Math.hypot(dx, dy);
     if (distance <= fish.radius && (!nearest || distance < nearest.distance)) {
       nearest = { fishId: fish.fish_id, kind: fish.kind, distance, radius: fish.radius };
@@ -1383,8 +1381,10 @@ export function shotResultMessage(result) {
         result.reward % 300 !== 0) return "Shot result unavailable.";
     return "Strong scorpion defeated! +" + result.reward + " virtual coins";
   }
-  if (result.entity_type === "scorpion") return `Scorpion defeated! +${result.reward} virtual coins`;
-  if (result.entity_type === "bomb") return `Bomb cleared! +${result.reward} virtual coins`;
+  if (result.entity_type === "scorpion") return result.reward === 120
+    ? "Scorpion defeated! +120 virtual coins" : "Shot result unavailable.";
+  if (result.entity_type === "bomb") return result.reward === 780
+    ? "Bomb cleared! +780 virtual coins" : "Shot result unavailable.";
   if (result.entity_type === "golden_fish") return `Golden fish! +${result.reward} virtual coins`;
   return `Hit! +${result.reward} virtual coins`;
 }
@@ -1408,8 +1408,10 @@ export function createShotFeedbackEffect(result, x, y, createdAt) {
         result.reward % 300 !== 0) throw new TypeError("invalid_shot_feedback");
     return { label: "STRONG SCORPION +" + result.reward, tone: "scorpion", impact: true, x, y, createdAt };
   }
-  if (["scorpion", "bomb"].includes(result.entity_type)) {
-    const hazardLabels = { scorpion: "SCORPION CLEARED", bomb: "BOMB CLEARED" };
+  if (result.entity_type === "scorpion" || result.entity_type === "bomb") {
+    const expectedReward = result.entity_type === "scorpion" ? 120 : 780;
+    if (result.reward !== expectedReward) throw new TypeError("invalid_shot_feedback");
+    const hazardLabels = { scorpion: "SCORPION +120", bomb: "BOMB +780" };
     return { label: hazardLabels[result.entity_type], tone: result.entity_type, impact: true, x, y, createdAt };
   }
   if (!Number.isSafeInteger(result.reward) || result.reward < 0) {
