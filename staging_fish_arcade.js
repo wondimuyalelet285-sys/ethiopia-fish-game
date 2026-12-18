@@ -862,11 +862,11 @@ export function fishBodyProfile(fishId, kind = "fish") {
     seed = (seed * 31 + fishId.charCodeAt(i)) >>> 0;
   }
   const profiles = [
-    { length: 0.94, height: 0.88, tail: 0.92, tailFork: 0.66, dorsal: 1.12, pectoral: 0.92, bodyShape: "oval" },
-    { length: 1.08, height: 0.82, tail: 1.12, tailFork: 0.82, dorsal: 0.88, pectoral: 1.12, bodyShape: "slender" },
-    { length: 0.88, height: 1.12, tail: 0.96, tailFork: 0.72, dorsal: 1.24, pectoral: 1.04, bodyShape: "deep" },
-    { length: 1.02, height: 1.04, tail: 1.08, tailFork: 0.88, dorsal: 0.96, pectoral: 0.84, bodyShape: "diamond" },
-    { length: 0.98, height: 0.94, tail: 0.84, tailFork: 0.62, dorsal: 1.08, pectoral: 1.18, bodyShape: "round" },
+    { species: "reef", dorsalStyle: "rounded", length: 0.94, height: 0.88, tail: 0.92, tailFork: 0.66, dorsal: 1.12, pectoral: 0.92, bodyShape: "oval" },
+    { species: "tuna", dorsalStyle: "twin", length: 1.08, height: 0.82, tail: 1.12, tailFork: 0.82, dorsal: 0.88, pectoral: 1.12, bodyShape: "slender" },
+    { species: "angelfish", dorsalStyle: "sail", length: 0.88, height: 1.12, tail: 0.96, tailFork: 0.72, dorsal: 1.24, pectoral: 1.04, bodyShape: "deep" },
+    { species: "butterflyfish", dorsalStyle: "spiny", length: 1.02, height: 1.04, tail: 1.08, tailFork: 0.88, dorsal: 0.96, pectoral: 0.84, bodyShape: "diamond" },
+    { species: "puffer", dorsalStyle: "rounded", length: 0.98, height: 0.94, tail: 0.84, tailFork: 0.62, dorsal: 1.08, pectoral: 1.18, bodyShape: "round" },
   ];
   const profile = profiles[seed % profiles.length];
   // Golden fish keep a slightly fuller silhouette while retaining their own seed.
@@ -2302,11 +2302,32 @@ export function startStagingFishArcade({
           const finFlutter = fishFinFlutter(item.fish_id, frame, fontSize, item.radius);
           ctx.fillStyle = palette.fin;
           ctx.beginPath();
-          ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
-          ctx.quadraticCurveTo(
-            bodyLength * 0.02, -bodyHeight * (1.02 + bodyProfile.dorsal * 0.36) - finFlutter * 0.12,
-            bodyLength * 0.3, -bodyHeight * 0.62,
-          );
+          if (bodyProfile.dorsalStyle === "sail") {
+            ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.78);
+            ctx.bezierCurveTo(-bodyLength * 0.02, -bodyHeight * 1.18 - finFlutter * 0.12,
+              bodyLength * 0.12, -bodyHeight * (1.52 + bodyProfile.dorsal * 0.12),
+              bodyLength * 0.34, -bodyHeight * 0.58);
+          } else if (bodyProfile.dorsalStyle === "spiny") {
+            ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.78);
+            for (let spine = 0; spine < 5; spine += 1) {
+              const x = -bodyLength * 0.08 + spine * bodyLength * 0.075;
+              ctx.lineTo(x, -bodyHeight * (1.04 + (spine % 2) * 0.16) - finFlutter * 0.08);
+            }
+            ctx.lineTo(bodyLength * 0.3, -bodyHeight * 0.62);
+          } else if (bodyProfile.dorsalStyle === "twin") {
+            ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.8);
+            ctx.quadraticCurveTo(bodyLength * 0.0, -bodyHeight * 1.14 - finFlutter * 0.1,
+              bodyLength * 0.12, -bodyHeight * 0.78);
+            ctx.lineTo(bodyLength * 0.17, -bodyHeight * 0.82);
+            ctx.quadraticCurveTo(bodyLength * 0.24, -bodyHeight * 1.02,
+              bodyLength * 0.3, -bodyHeight * 0.62);
+          } else {
+            ctx.moveTo(-bodyLength * 0.12, -bodyHeight * 0.82);
+            ctx.quadraticCurveTo(
+              bodyLength * 0.02, -bodyHeight * (1.02 + bodyProfile.dorsal * 0.36) - finFlutter * 0.12,
+              bodyLength * 0.3, -bodyHeight * 0.62,
+            );
+          }
           ctx.closePath();
           ctx.fill();
           ctx.beginPath();
