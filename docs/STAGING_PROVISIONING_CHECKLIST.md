@@ -128,3 +128,6 @@ This is a preparation checklist, not evidence that infrastructure exists.
 CI uses disposable test services; it does not provision or validate the actual
 staging provider, staging login credentials, real Redis ACL users, backups,
 or production-scale capacity.
+
+
+- Apply `migrations/postgres/012_world_fish_offscreen_margin.sql` after migrations 001–011. This permits fish to cross a narrow off-screen margin before the authoritative worker removes them.
