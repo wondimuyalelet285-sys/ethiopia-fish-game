@@ -48,3 +48,6 @@ with increasing per-world sequence numbers in the same PostgreSQL transaction
 as the world changes. Migration 006 expands the event allowlist and grants
 the dedicated world-tick role only the INSERT/DELETE permissions needed for
 this lifecycle. Apply migrations 001-006 only to disposable/staging databases.
+
+
+The PostgreSQL coordinate constraint allows a 0.25 normalized off-screen margin so a maximum one-second movement tick can cross the 0.12 removal threshold without violating the database constraint before cleanup.
