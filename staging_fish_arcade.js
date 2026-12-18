@@ -357,7 +357,40 @@ export function entityAppearance(kind) {
 function drawArcadeHazard(ctx, kind, size, frame = 0) {
   if (!ctx || !Number.isFinite(size) || size <= 0) return;
   ctx.save();
-  if (kind === "bomb") {
+  if (kind === "shark") {
+    const gradient = ctx.createLinearGradient(0, -size * 0.3, 0, size * 0.3);
+    gradient.addColorStop(0, "#c8f1f2");
+    gradient.addColorStop(0.5, "#639eae");
+    gradient.addColorStop(1, "#294f6b");
+    ctx.fillStyle = gradient;
+    ctx.strokeStyle = "#d7fbff";
+    ctx.lineWidth = Math.max(1.5, size * 0.04);
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.48, 0);
+    ctx.quadraticCurveTo(-size * 0.12, -size * 0.34, size * 0.46, -size * 0.04);
+    ctx.quadraticCurveTo(size * 0.55, 0, size * 0.46, size * 0.04);
+    ctx.quadraticCurveTo(-size * 0.12, size * 0.3, -size * 0.48, 0);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#477c91";
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.34, 0);
+    ctx.lineTo(-size * 0.55, -size * 0.22);
+    ctx.lineTo(-size * 0.52, 0);
+    ctx.lineTo(-size * 0.55, size * 0.22);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.05, -size * 0.22);
+    ctx.lineTo(size * 0.08, -size * 0.48);
+    ctx.lineTo(size * 0.2, -size * 0.16);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = "#102b42";
+    ctx.beginPath();
+    ctx.arc(size * 0.3, -size * 0.07, size * 0.025, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === "bomb") {
     const pulse = (Math.sin(frame * 0.22) + 1) / 2;
     const radius = size * 0.34;
     const gradient = ctx.createRadialGradient(-radius * 0.35, -radius * 0.4, radius * 0.08, 0, 0, radius);
@@ -2615,7 +2648,7 @@ export function startStagingFishArcade({
           ctx.rotate(pop.rotation);
           ctx.scale(pop.scaleX, pop.scaleY);
           if (["shark", "scorpion", "strong_scorpion", "bomb"].includes(effect.entityKind)) {
-            drawArcadeHazard(ctx, effect.entityKind === "shark" ? "scorpion" : effect.entityKind, popSize, frame);
+            drawArcadeHazard(ctx, effect.entityKind, popSize, frame);
           }
           ctx.restore();
         }
