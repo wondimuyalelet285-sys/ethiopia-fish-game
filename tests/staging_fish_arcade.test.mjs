@@ -427,7 +427,7 @@ test("accepts only server-defined arcade entity types", () => {
   for (const kind of entities) {
     const [item] = normalizeFishList([{
       fish_id: kind, kind, x: 0.5, y: 0.5, vx: 0, vy: 0, radius: 0.05,
-      reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : kind === "shark" ? 30 : kind === "bomb" ? 780 : 0,
+      reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : kind === "shark" ? 30 : kind === "scorpion" ? 120 : kind === "bomb" ? 780 : 0,
     }]);
     assert.equal(item.kind, kind);
     assert.equal(typeof entityAppearance(kind).isHazard, "boolean");
