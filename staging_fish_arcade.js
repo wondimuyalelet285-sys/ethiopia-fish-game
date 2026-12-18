@@ -488,14 +488,34 @@ export function fishSchoolMotion(fish, peers, frame) {
     force.y += (dy / distance) * (0.065 - distance) * 18;
     return force;
   }, { x: 0, y: 0 });
-  const phase = (fish.fish_id.length * 37 + fish.fish_id.charCodeAt(0)) % 628 / 100;
+  let seed = 0;
+  for (let index = 0; index < fish.fish_id.length; index += 1) {
+    seed = (seed * 31 + fish.fish_id.charCodeAt(index)) >>> 0;
+  }
+  const phase = (seed % 628) / 100;
+  // Every fish gets a slightly staggered, gentle shoal-dispersion pulse.
+  // The pulse fades smoothly so the group naturally gathers again.
+  const cycle = ((frame + seed % 90) % 420) / 420;
+  const pulse = cycle > 0.34 && cycle < 0.48
+    ? Math.sin(((cycle - 0.34) / 0.14) * Math.PI) ** 2
+    : 0;
+  const awayX = fish.x - centerX;
+  const awayY = fish.y - centerY;
+  const awayLength = Math.hypot(awayX, awayY);
+  const fallbackAngle = phase + frame * 0.002;
+  const splitX = awayLength > 0.0001 ? awayX / awayLength : Math.cos(fallbackAngle);
+  const splitY = awayLength > 0.0001 ? awayY / awayLength : Math.sin(fallbackAngle);
+  const cohesion = 1 - pulse * 0.72;
   return {
     x: Math.max(-2.85, Math.min(2.85,
-      (centerX - fish.x) * 12 + separation.x + Math.sin(frame * 0.035 + phase) * 0.45)),
+      (centerX - fish.x) * 12 * cohesion + separation.x +
+      splitX * pulse * 0.72 + Math.sin(frame * 0.035 + phase) * 0.45)),
     y: Math.max(-2.75, Math.min(2.75,
-      (centerY - fish.y) * 12 + separation.y + Math.cos(frame * 0.029 + phase) * 0.35)),
+      (centerY - fish.y) * 12 * cohesion + separation.y +
+      splitY * pulse * 0.72 + Math.cos(frame * 0.029 + phase) * 0.35)),
     count,
     separated: close.length,
+    dispersion: pulse,
   };
 }
 
