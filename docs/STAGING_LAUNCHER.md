@@ -62,6 +62,37 @@ architecture, accepted only for isolated Free staging. A paid Redis-compatible
 provider with TLS and independent ACL identities is required to restore the
 original security boundary.
 
+## One-service Free staging profile
+
+A combined staging profile is now available for a **separate, disposable**
+Render Free Web Service. It does not modify the existing live service. Configure
+all of these settings on that staging service only:
+
+- `FISH_GAME_ENV=staging`
+- `WEB_DATABASE_URL`, `WORLD_TICK_DATABASE_URL`,
+  `OUTBOX_WORKER_DATABASE_URL`, and `SHOT_COMMAND_DATABASE_URL`
+  with four distinct PostgreSQL login credentials, each using TLS.
+- `WEB_REDIS_URL` with the private internal Render Free Key Value URL.
+- `TELEGRAM_BOT_TOKEN`, `STAGING_PUBLIC_ORIGIN`, and
+  `ALLOWED_ORIGINS` containing exactly the staging HTTPS origin.
+
+The combined preflight rejects duplicate role connection URLs, generic shared
+`DATABASE_URL`/`REDIS_URL`, the live Render hostname, and Redis URLs
+outside the private Render `red-*` network. The launcher constructs one
+pool per PostgreSQL role and mounts the authenticated shot API into the gateway.
+The world tick and outbox worker run as supervised tasks in the same process;
+the advisory lock prevents a second world tick loop for the same world.
+
+Use this start command only on the separate staging service:
+
+`python staging_launcher.py --role combined`
+
+This mode has one process and one service boundary, but it does **not** create
+per-role Redis ACL isolation: Render Free Key Value has a shared unauthenticated
+access boundary and no persistence. The profile is for disposable staging
+only. Do not deploy it until CI passes, the database roles/migrations/world seed
+are provisioned, and the owner explicitly approves a separate staging deploy.
+
 ## Run exactly one role per service
 
 Install `requirements-staging.txt`, then configure four separately managed
