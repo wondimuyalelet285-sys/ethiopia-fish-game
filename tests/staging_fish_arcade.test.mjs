@@ -668,7 +668,7 @@ test("rejects malformed spawn and batch removal events", () => {
   }), /invalid_world_event/);
   assert.throws(() => applyWorldEvent(fish, {
     type: "fish_spawned", payload: { entities: [{}, {}, {}] },
-  }), /invalid_world_event/);
+   }), /invalid_world_fish/);
 });
 
 test("rejects an over-cap spawn atomically without mutating the current world", () => {
@@ -718,8 +718,8 @@ test("shows distinct feedback for golden fish and arcade hazards", () => {
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "golden_fish", reward: 80 }), /Golden fish.*80/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "shark", reward: 30 }), /Shark defeated.*30.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "strong_scorpion", reward: 15000 }), /Strong scorpion defeated.*15000.*virtual coins/);
-  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion cleared.*no coins/);
-  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*no coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "scorpion", reward: 0 }), /Scorpion defeated.*120.*virtual coins/);
+  assert.match(shotResultMessage({ ok: true, hit: true, entity_type: "bomb", reward: 0 }), /Bomb cleared.*780.*virtual coins/);
   assert.match(shotResultMessage({ ok: true, hit: false }), /no fish hit/);
   assert.match(shotResultMessage({ ok: false, error: "insufficient_virtual_coins" }), /Not enough/);
   assert.match(shotResultMessage({ ok: false, error: "player_banned" }), /restricted.*disabled/);
@@ -739,8 +739,8 @@ test("creates short-lived visual feedback from authoritative shot results", () =
   assert.equal(sharkEffect.tone, "shark");
   assert.equal(sharkEffect.impact, true);
   for (const [kind, label, tone] of [
-    ["scorpion", "SCORPION CLEARED", "scorpion"],
-    ["bomb", "BOMB CLEARED", "bomb"],
+    ["scorpion", "SCORPION +120", "scorpion"],
+    ["bomb", "BOMB +780", "bomb"],
   ]) {
     const effect = createShotFeedbackEffect(
       { ok: true, hit: true, entity_type: kind, reward: 0 }, 0.2, 0.3, 100,
@@ -834,11 +834,11 @@ test("awards strong scorpion rewards as 300 times the shot amount", () => {
 
 test("shows synchronized zero-reward impacts for non-shark hazards", () => {
   for (const [kind, label] of [
-    ["scorpion", "SCORPION CLEARED"],
-    ["bomb", "BOMB CLEARED"],
+    ["scorpion", "SCORPION +120"],
+    ["bomb", "BOMB +780"],
   ]) {
     const fish = new Map([[kind, {
-      fish_id: kind, x: 0.25, y: 0.75, kind, reward: 0,
+      fish_id: kind, x: 0.25, y: 0.75, kind, reward: kind === "scorpion" ? 120 : 780,
     }]]);
     const event = {
       type: "shot_resolved",
@@ -1089,7 +1089,7 @@ test("previews the nearest fish inside the authoritative hit radius", () => {
   const moving = new Map([["edge", {
     fish_id: "edge", kind: "fish", x: 0.99, y: 0.5, vx: 0.1, vy: 0, radius: 0.03,
   }]]);
-  assert.equal(findAimTarget(moving, { x: 0.005, y: 0.5 }, 0.1).fishId, "edge");
+  assert.equal(findAimTarget(moving, { x: 0.005, y: 0.5 }, 0.1), null);
   assert.throws(() => findAimTarget(fish, { x: 2, y: 0.5 }), /invalid_aim_target/);
 });
 
@@ -1112,7 +1112,7 @@ test("smooths fish display between server ticks without mutating authoritative s
   const original = { ...fish };
   assert.deepEqual(fishDisplayPosition(fish, 0), { x: 0.98, y: 0.2 });
   const halfway = fishDisplayPosition(fish, 0.1);
-  assert.ok(Math.abs(halfway.x - 0.0) < 1e-9);
+  assert.ok(Math.abs(halfway.x - 1.0) < 1e-9);
   assert.ok(Math.abs(halfway.y - 0.19) < 1e-9);
   assert.deepEqual(fish, original);
   assert.throws(() => fishDisplayPosition(fish, 0.21), /invalid_fish_display_position/);
@@ -1137,14 +1137,14 @@ test("adds a subtle, distinct swimming turn to each fish", () => {
   assert.throws(() => fishSwimSway("fish-a", -1), /invalid_fish_animation/);
 });
 
-test("draws edge copies so wrapping fish enter smoothly from the opposite side", () => {
+test("keeps one continuous render position without opposite-edge copies", () => {
   assert.deepEqual(
     fishRenderPositions(4, 50, 10, 100, 100),
-    [{ x: 4, y: 50 }, { x: 104, y: 50 }],
+    [{ x: 4, y: 50 }],
   );
   assert.deepEqual(
     fishRenderPositions(96, 4, 10, 100, 100),
-    [{ x: 96, y: 4 }, { x: 96, y: 104 }, { x: -4, y: 4 }, { x: -4, y: 104 }],
+    [{ x: 96, y: 4 }],
   );
   assert.throws(() => fishRenderPositions(0, 0, -1, 100, 100), /invalid_fish_render_position/);
 });
@@ -1305,9 +1305,9 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "golden_fish", reward: 80 },
     { entity_type: "shark", reward: 30 },
     { entity_type: "shark", reward: 400 },
-    { entity_type: "scorpion", reward: 0 },
+    { entity_type: "scorpion", reward: 120 },
     { entity_type: "strong_scorpion", reward: 15000, storedReward: 0 },
-    { entity_type: "bomb", reward: 0 },
+    { entity_type: "bomb", reward: 780 },
   ];
   for (const [index, item] of valid.entries()) {
     const id = "fish-" + index;
@@ -1327,9 +1327,9 @@ test("enforces exact arcade reward boundaries on shared shot events", () => {
     { entity_type: "shark", reward: 0 },
     { entity_type: "shark", reward: 1 },
     { entity_type: "shark", reward: 401 },
-    { entity_type: "scorpion", reward: 1 },
+    { entity_type: "scorpion", reward: 119 },
     { entity_type: "strong_scorpion", reward: 1 },
-    { entity_type: "bomb", reward: 1 },
+    { entity_type: "bomb", reward: 779 },
   ];
   for (const item of invalid) {
     const fish = new Map([["target", { fish_id: "target", kind: item.entity_type, reward: item.reward }]]);
@@ -1364,10 +1364,10 @@ test("accepts exact authoritative movement speed boundaries and wraps positions"
   assert.doesNotThrow(() => applyWorldEvent(fish, {
     type: "fish_moved", payload: { dt: 1, moved_fish: 4 },
   }));
-  assert.ok(Math.abs(right.x - 0.05) < 1e-12);
-  assert.ok(Math.abs(left.x - 0.95) < 1e-12);
-  assert.ok(Math.abs(down.y - 0.95) < 1e-12);
-  assert.ok(Math.abs(up.y - 0.05) < 1e-12);
+  assert.ok(Math.abs(right.x - 1.05) < 1e-12);
+  assert.ok(Math.abs(left.x + 0.05) < 1e-12);
+  assert.ok(Math.abs(down.y + 0.05) < 1e-12);
+  assert.ok(Math.abs(up.y - 1.05) < 1e-12);
 });
 
 test("rejects fish identifiers longer than the server protocol limit", () => {
