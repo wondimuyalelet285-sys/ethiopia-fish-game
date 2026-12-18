@@ -8,7 +8,7 @@ application. It refuses to start unless the full staging preflight passes.
 Configure secrets only in the isolated staging provider's secret manager.
 Each service receives only the credentials its role actually needs:
 
-| Process | PostgreSQL setting | Redis ACL setting |
+| Process | PostgreSQL setting | Redis setting |
 | --- | --- | --- |
 | Web gateway | `WEB_DATABASE_URL` | `WEB_REDIS_URL` |
 | Authoritative world tick | `WORLD_TICK_DATABASE_URL` | Not required |
@@ -16,11 +16,14 @@ Each service receives only the credentials its role actually needs:
 | Shot command API | `SHOT_COMMAND_DATABASE_URL` | Not required |
 
 Every database URL must use PostgreSQL with `sslmode=require` or stronger.
-Every Redis URL must use `rediss://username:password@host:port/db` with a
-dedicated, non-default Redis ACL username and password. The shot-command API
-uses PostgreSQL only and must not receive any Redis credential. Do not set generic
-`DATABASE_URL` or `REDIS_URL`; the launcher rejects them. It also rejects
-credentials belonging to another process role.
+For the approved Render Free staging profile, both Redis settings point to the
+same private internal Key Value URL in the same workspace and Oregon region:
+`redis://red-<instance-id>:6379/0`. The URL has no username/password, TLS, or
+per-role ACL support. Keep external access disabled and do not use an external
+`rediss://` URL. The web and outbox processes still receive the URL only under
+their own role-specific setting; the shot-command and world-tick processes
+receive no Redis setting. Do not set generic `DATABASE_URL` or `REDIS_URL`.
+The launcher rejects public Redis hosts and authenticated URLs in this profile.
 
 Every process needs `FISH_GAME_ENV=staging` and its role-specific database/Redis credentials. Only the public web gateway and shot-command API need the following client-facing settings:
 
@@ -33,40 +36,31 @@ Private world-tick and outbox workers must not receive the Telegram bot token or
 Do not paste secret values into GitHub, issues, chat, source code, or logs.
 The launcher prints only the selected role and non-secret preflight checks.
 
-## Redis ACL policy
+## Render Free staging Redis security profile
 
-The broker uses Redis Pub/Sub only. All ACL users must start from a deny-all
-baseline, have no key permissions, and be restricted to the channel pattern
-`&ethiopia-fish:world:*`. Use separate users and the minimum command sets:
+Render Free Key Value is Valkey-compatible and is reachable from same-region
+services over Render's private network. This staging profile deliberately uses
+that private internal URL only. It does **not** provide TLS on the internal URL,
+multiple ACL users, per-role Redis command/channel restrictions, or persistence.
+The instance is therefore for disposable staging only, not production.
 
-- Web gateway: `+ping +client|setinfo +subscribe +unsubscribe`
-- World tick: no Redis credential or connection (it writes state and events
-  to PostgreSQL; the outbox worker publishes to Redis)
-- Outbox worker: `+ping +client|setinfo +publish`
+- Keep external access disabled; never add public IP allow-list entries.
+- Do not put the Key Value endpoint on the public internet.
+- Only the web gateway and outbox worker receive their own role-specific
+  environment variable, although both point to the same internal instance.
+- The world-tick and shot-command processes receive no Redis URL.
+- The broker uses Pub/Sub only. Authoritative state and the transactional outbox
+  remain in PostgreSQL; Redis is a transient notification channel. On Redis
+  restart, clients must resynchronize from PostgreSQL snapshots/events.
+- Configure `maxmemoryPolicy=noeviction` so the instance does not silently evict
+  keys if future code adds any; this does not make Free Redis durable.
+- Never reuse this profile for production or claim that it preserves events
+  during a Redis restart.
 
-The Web gateway must not publish; the Outbox worker must not subscribe. The
-World Tick has no Redis connection at all. Deny all key reads and writes.
-Do not grant broad categories such as `+@all`, `+@pubsub`, or key access.
-Redis versions differ in support for `CLIENT SETINFO`; verify the exact
-server version and redis-py 5.2.1 behavior in an isolated integration test.
-If the client requires another command, add only that exact subcommand after
-review. Never share the default ACL user or a credential between roles.
-
-Example ACL setup (replace the placeholder passwords in the provider's
-secret manager; do not put real passwords in shell history):
-
-```text
-ACL SETUSER web_user reset on >WEB_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo +subscribe +unsubscribe
-ACL SETUSER tick_user reset on >TICK_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo
-ACL SETUSER outbox_user reset on >OUTBOX_SECRET resetchannels &ethiopia-fish:world:* -@all +ping +client|setinfo +publish
-```
-
-These commands are a policy template, not an executed configuration. Test
-allowed and denied operations with each user: Web subscribe succeeds/publish
-fails; Tick ping succeeds/subscribe and publish fail; Outbox publish succeeds/
-subscribe fails; key GET/SET fail for all. Also verify the channel pattern
-restricts publish/subscribe to the intended world namespace. Do not deploy
-until these tests pass on the actual staging Redis service.
+This is a documented reduction from the original TLS + separate ACL-user
+architecture, accepted only for isolated Free staging. A paid Redis-compatible
+provider with TLS and independent ACL identities is required to restore the
+original security boundary.
 
 ## Run exactly one role per service
 
@@ -124,10 +118,10 @@ set before starting any staging process.
 ## What this does not do
 
 The launcher does not provision cloud resources, apply SQL migrations, create
-database roles or Redis ACL users, seed the shared world, or deploy itself.
+database roles or configure Key Value, seed the shared world, or deploy itself.
 Before first startup, an operator must review and apply migrations 001–014 in
 numerical order to the dedicated staging database, create least-privilege database login roles
-and Redis ACL users, make the shot-command login a member of
+and configure the private Render Free Key Value endpoint as described above, make the shot-command login a member of
 `fish_shot_runtime`, seed the initial world row and fish, and verify backup/restore.
 Use staging-only bot token and infrastructure. Do not point it at the live
 Render service or production data.
@@ -140,23 +134,9 @@ test. The 100,000-player capacity target remains unproven.
 
 ## Redis ACL smoke test
 
-After creating the two ACL users on the isolated staging Redis service, run
-the manual integration check from a controlled operator environment that can
-reach that staging endpoint:
-
-```sh
-RUN_REDIS_ACL_SMOKE=1 python tests/redis_acl_smoke.py
-```
-
-For this one-off check only, provide the `WEB_REDIS_URL` and
-`OUTBOX_WORKER_REDIS_URL` values to the test
-process through the operator's secret manager. Do not use this combined
-environment for any deployed application role: the launcher deliberately
-rejects credentials belonging to other roles. The smoke test verifies PING,
-each role's allowed/denied Pub/Sub operations, and denied key GET/SET. It
-prints pass/fail labels only and never prints credential values. It requires
-a dedicated staging Redis database and must never be pointed at production.
-
+The Redis ACL smoke test is not run against Render Free Key Value. Do not
+attempt to create ACL users or test TLS there; the platform does not expose
+those controls on the Free internal endpoint.
 
 ## Dedicated Telegram bot entry worker
 
