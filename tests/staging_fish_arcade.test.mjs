@@ -384,7 +384,7 @@ test("accepts only server-defined arcade entity types", () => {
       reward: kind === "fish" ? 1 : kind === "golden_fish" ? 80 : kind === "shark" ? 30 : 0,
     }]);
     assert.equal(item.kind, kind);
-    assert.ok(entityAppearance(kind).emoji);
+    assert.equal(typeof entityAppearance(kind).isHazard, "boolean");
   }
   assert.equal(entityAppearance("shark").isHazard, true);
   assert.equal(entityAppearance("scorpion").isHazard, true);
