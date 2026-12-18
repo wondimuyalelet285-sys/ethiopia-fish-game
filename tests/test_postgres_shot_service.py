@@ -143,6 +143,29 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.assertNotIn("coins", payload)
 
 
+    def test_killed_fish_is_removed_and_cannot_pay_a_second_reward(self):
+        fish_id = self.add_fish(reward=12)
+        first = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 5)
+        self.assertTrue(first["hit"])
+        self.assertEqual(first["reward"], 12)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM world_fish WHERE world_id=%s AND fish_id=%s",
+                (self.world, fish_id),
+            )
+            self.assertEqual(cur.fetchone()[0], 0)
+
+        second = self.service.fire(self.players[0], str(uuid.uuid4()), 0.5, 0.5, 1)
+        self.assertFalse(second["hit"])
+        self.assertEqual(second["reward"], 0)
+        self.assertEqual(second["coins"], first["coins"] - 1)
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s AND reason='fish_reward'",
+                (self.players[0],),
+            )
+            self.assertEqual(cur.fetchone()[0], 1)
+
     def test_hit_detection_wraps_across_horizontal_world_edge(self):
         self.add_fish(x=0.98, y=0.5, radius=0.05)
         result = self.service.fire(self.players[0], str(uuid.uuid4()), 0.02, 0.5, 2)
