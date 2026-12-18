@@ -89,9 +89,11 @@ export function normalizeFishList(value) {
         ? fish.reward === 80
         : kind === "shark"
           ? Number.isSafeInteger(fish.reward) && fish.reward >= 30 && fish.reward <= 400
-          : kind === "bomb"
-            ? fish.reward === 780
-            : fish.reward === 0;
+          : kind === "scorpion"
+            ? fish.reward === 120
+            : kind === "bomb"
+              ? fish.reward === 780
+              : fish.reward === 0;
     if (!validReward) throw new TypeError("invalid_world_fish_reward");
     seenIds.add(fish.fish_id);
     return { ...fish, kind };
@@ -183,9 +185,11 @@ export function applyWorldEvent(fishMap, event) {
             ? reward >= 30 && reward <= 400
             : entityType === "strong_scorpion"
               ? reward === amount * 300
-              : entityType === "bomb"
-                ? reward === 780
-                : reward === 0;
+              : entityType === "scorpion"
+                ? reward === 120
+                : entityType === "bomb"
+                  ? reward === 780
+                  : reward === 0;
       const targetFish = fishMap.get(fishId);
       const targetKind = targetFish?.kind ?? targetFish?.entity_type ?? "fish";
       if (!validReward || !targetFish || targetFish.fish_id !== fishId ||
@@ -1379,8 +1383,8 @@ export function shotResultMessage(result) {
         result.reward % 300 !== 0) return "Shot result unavailable.";
     return "Strong scorpion defeated! +" + result.reward + " virtual coins";
   }
-  if (result.entity_type === "scorpion") return "Scorpion cleared — no coins awarded.";
-  if (result.entity_type === "bomb") return "Bomb cleared — no coins awarded.";
+  if (result.entity_type === "scorpion") return `Scorpion defeated! +${result.reward} virtual coins`;
+  if (result.entity_type === "bomb") return `Bomb cleared! +${result.reward} virtual coins`;
   if (result.entity_type === "golden_fish") return `Golden fish! +${result.reward} virtual coins`;
   return `Hit! +${result.reward} virtual coins`;
 }
