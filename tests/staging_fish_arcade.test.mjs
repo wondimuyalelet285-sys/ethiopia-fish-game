@@ -187,6 +187,19 @@ test("dense fish shoals follow only their six nearest neighbours deterministical
   assert.ok(Math.abs(motion.y) <= 2.75);
 });
 
+test("fish shoals briefly disperse and smoothly regroup on a deterministic cycle", () => {
+  const fish = { fish_id: "shoal-pulse-a", kind: "fish", x: 0.5, y: 0.5 };
+  const peer = { fish_id: "shoal-pulse-b", kind: "fish", x: 0.54, y: 0.5 };
+  const frames = Array.from({ length: 420 }, (_, frame) =>
+    fishSchoolMotion(fish, [fish, peer], frame));
+  assert.ok(frames.some((motion) => motion.dispersion > 0.9));
+  assert.ok(frames.some((motion) => motion.dispersion === 0));
+  assert.ok(frames.every((motion) =>
+    motion.dispersion >= 0 && motion.dispersion <= 1 &&
+    Math.abs(motion.x) <= 2.85 && Math.abs(motion.y) <= 2.75));
+  assert.deepEqual(frames[180], fishSchoolMotion(fish, [fish, peer], 180));
+});
+
 test("nearby fish of the same type gently swim as a school", () => {
   const lead = { fish_id: "school-a", kind: "fish", x: 0.4, y: 0.5 };
   const peers = [
