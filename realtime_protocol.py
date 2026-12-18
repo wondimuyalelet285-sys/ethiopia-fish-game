@@ -10,7 +10,7 @@ from typing import Any
 
 PROTOCOL_VERSION = 1
 MAX_EVENT_BYTES = 64 * 1024
-EVENT_TYPES = frozenset({"snapshot", "fish_moved", "fish_removed", "shot_resolved"})
+EVENT_TYPES = frozenset({"snapshot", "fish_moved", "fish_removed", "fish_spawned", "shot_resolved"})
 
 
 class InvalidWorldEvent(ValueError):
@@ -64,10 +64,25 @@ def decode_world_event(raw: bytes | str) -> dict[str, Any]:
             raise InvalidWorldEvent("event exceeds the 64 KiB limit")
     except UnicodeEncodeError as exc:
         raise InvalidWorldEvent("event must be valid UTF-8 text") from exc
+    def reject_constant(value: str) -> None:
+        raise ValueError(f"non-standard JSON constant: {value}")
+
+    def reject_duplicate_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        result: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON object key")
+            result[key] = value
+        return result
+
     try:
-        event = json.loads(raw)
-    except (json.JSONDecodeError, UnicodeError) as exc:
-        raise InvalidWorldEvent("event must be valid JSON") from exc
+        event = json.loads(
+            raw,
+            parse_constant=reject_constant,
+            object_pairs_hook=reject_duplicate_keys,
+        )
+    except (json.JSONDecodeError, UnicodeError, ValueError) as exc:
+        raise InvalidWorldEvent("event must be valid strict JSON") from exc
     if not isinstance(event, dict) or set(event) != {"v", "world_id", "sequence", "type", "payload"}:
         raise InvalidWorldEvent("event envelope has an invalid shape")
     if event["v"] != PROTOCOL_VERSION or type(event["v"]) is not int:

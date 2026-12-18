@@ -4,3 +4,5 @@
 psycopg[binary]==3.2.3
 psycopg-pool==3.2.3
 redis==5.2.1
+# FastAPI/Starlette TestClient dependency for realtime gateway tests.
+httpx==0.27.2

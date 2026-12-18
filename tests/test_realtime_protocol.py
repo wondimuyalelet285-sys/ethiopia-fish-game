@@ -19,6 +19,15 @@ class RealtimeProtocolTests(unittest.TestCase):
         self.assertEqual(event["world_id"], "ethiopia-public-ocean")
         self.assertEqual(event["payload"]["x"], 0.4)
 
+    def test_fish_spawned_event_round_trip(self):
+        raw = encode_world_event(
+            "ethiopia-public-ocean", 43, "fish_spawned",
+            {"entities": [{"fish_id": "f-2", "entity_type": "golden_fish", "reward": 80}]},
+        )
+        event = decode_world_event(raw)
+        self.assertEqual(event["type"], "fish_spawned")
+        self.assertEqual(event["payload"]["entities"][0]["entity_type"], "golden_fish")
+
     def test_rejects_boolean_sequence(self):
         with self.assertRaises(InvalidWorldEvent):
             encode_world_event("world", True, "snapshot", {})
@@ -43,6 +52,19 @@ class RealtimeProtocolTests(unittest.TestCase):
         with self.assertRaises(InvalidWorldEvent):
             decode_world_event(
                 '{"v":1,"world_id":"w","sequence":1,"type":[],"payload":{}}'
+            )
+
+    def test_rejects_non_standard_json_constants(self):
+        for value in ("NaN", "Infinity", "-Infinity"):
+            with self.subTest(value=value), self.assertRaises(InvalidWorldEvent):
+                decode_world_event(
+                    '{"v":1,"world_id":"w","sequence":1,"type":"snapshot","payload":{"x":' + value + '}}'
+                )
+
+    def test_rejects_duplicate_json_keys(self):
+        with self.assertRaises(InvalidWorldEvent):
+            decode_world_event(
+                '{"v":1,"world_id":"w","sequence":1,"type":"snapshot","payload":{},"sequence":2}'
             )
 
     def test_rejects_oversized_event(self):

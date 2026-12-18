@@ -66,7 +66,7 @@ def verify_telegram_init_data(
     except ValueError:
         raise TelegramInitDataError("invalid initData signature") from None
 
-    data_check_string = "\\n".join(
+    data_check_string = "\n".join(
         f"{key}={value}" for key, value in sorted(fields.items())
     )
     secret_key = hmac.new(
