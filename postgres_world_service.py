@@ -18,7 +18,7 @@ class WorldTickRejected(ValueError):
 
 # Server-owned arcade profile. These are staging defaults, not client inputs.
 MAX_WORLD_ENTITIES = 24
-MAX_SPAWNS_PER_TICK = 2
+MAX_SPAWNS_PER_TICK = 4
 ENTITY_LIFETIME_SECONDS = 45
 SPAWN_INTERVAL_SECONDS = 2
 ENTITY_PROFILE = (
@@ -34,7 +34,7 @@ ENTITY_PROFILE = (
 
 
 def _wave_positions(size: int, start: float, pattern: str = "line") -> list[float]:
-    """Return bounded spawn lanes for a small coordinated arcade wave."""
+    """Return bounded spawn lanes for a coordinated arcade wave."""
     if type(size) is not int or not 1 <= size <= MAX_SPAWNS_PER_TICK:
         raise ValueError("invalid_wave_size")
     if type(start) not in (int, float) or not math.isfinite(start) or not 0.08 <= start <= 0.92:
@@ -197,7 +197,7 @@ class PostgresWorldService:
                     )
                     append_event("fish_removed", {"fish_ids": removed_ids})
 
-                # Spawn at most two entities every two seconds, with a hard cap.
+                # Spawn up to four entities every two seconds, with a hard cap.
                 # MAX(spawned_at) is captured before expiry deletion so a just-
                 # emptied world cannot spawn on every rapid tick.
                 spawn_due = last_spawned is None
@@ -210,7 +210,7 @@ class PostgresWorldService:
                 remaining = max(0, MAX_WORLD_ENTITIES - (int(count) - len(removed_ids)))
                 spawned = []
                 if spawn_due and remaining:
-                    # A spawn tick is a small coordinated wave: entities enter
+                    # A spawn tick is a coordinated wave: entities enter
                     # from the same edge with staggered spacing, like an arcade lane.
                     wave_size = min(MAX_SPAWNS_PER_TICK, remaining)
                     wave_edge = secrets.randbelow(4)
