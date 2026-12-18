@@ -20,6 +20,7 @@ from staging_preflight import (
     ROLE_DATABASE_SETTINGS,
     ROLE_REDIS_SETTINGS,
     validate_staging_environment,
+    validate_combined_staging_environment,
 )
 from staging_runtime import create_staging_runtime_app
 from staging_telegram_auth import verify_telegram_init_data
@@ -118,18 +119,64 @@ def create_app(
         raise
 
 
+
+def create_combined_app(
+    env: dict[str, str] | None = None,
+    *,
+    pool_factory: Any = create_staging_postgres_pool,
+    broker_factory: Any = create_staging_redis_broker,
+):
+    """Create one staging web process with four separate PostgreSQL role pools."""
+    values = os.environ if env is None else env
+    validate_combined_staging_environment(values)
+
+    pools = {}
+    broker = None
+    try:
+        pools["web"] = pool_factory(values["WEB_DATABASE_URL"])
+        pools["world"] = pool_factory(values["WORLD_TICK_DATABASE_URL"])
+        pools["outbox"] = pool_factory(values["OUTBOX_WORKER_DATABASE_URL"])
+        pools["shot"] = pool_factory(values["SHOT_COMMAND_DATABASE_URL"])
+        broker = broker_factory(values["WEB_REDIS_URL"])
+        bot_token = values["TELEGRAM_BOT_TOKEN"]
+        verifier = lambda init_data: verify_telegram_init_data(
+            init_data, bot_token, max_age_seconds=3600
+        )
+        return create_staging_runtime_app(
+            pool=pools["web"],
+            world_pool=pools["world"],
+            outbox_pool=pools["outbox"],
+            shot_pool=pools["shot"],
+            broker=broker,
+            verify_init_data=verifier,
+            allowed_origins=(values["STAGING_PUBLIC_ORIGIN"].strip(),),
+            env=values,
+            run_world_tick=True,
+            run_outbox_worker=True,
+            enable_gateway=True,
+        )
+    except Exception:
+        for candidate in reversed(list(pools.values())):
+            close_pool = getattr(candidate, "close", None)
+            if callable(close_pool):
+                close_pool()
+        _close_broker_resource(broker)
+        raise
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Run one isolated Ethiopia Fish Game staging process")
     parser.add_argument(
         "--role",
         required=True,
-        choices=PROCESS_ROLES,
+        choices=PROCESS_ROLES + ("combined",),
         help="web gateway, single authoritative world tick, outbox worker, or isolated shot command API",
     )
     args = parser.parse_args()
 
     try:
-        checks = validate_staging_environment(role=args.role)
+        checks = (validate_combined_staging_environment() if args.role == "combined"
+                  else validate_staging_environment(role=args.role))
     except PreflightError as exc:
         print(f"STAGING LAUNCH BLOCKED: {exc}")
         return 2
@@ -150,7 +197,7 @@ def main() -> int:
 
     import uvicorn
 
-    app = create_app(args.role)
+    app = create_combined_app() if args.role == "combined" else create_app(args.role)
     uvicorn.run(
         app,
         host="0.0.0.0",
