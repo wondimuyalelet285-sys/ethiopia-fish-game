@@ -218,9 +218,12 @@ class PostgresWorldService:
                     wave_pattern = ("line", "fan", "wide", "sweep")[secrets.randbelow(4)]
                     wave_positions = _wave_positions(wave_size, wave_start, wave_pattern)
                     for wave_index, wave_position in enumerate(wave_positions):
-                        entity = _new_entity(wave_edge, wave_position)
-                        lateral_drift = _wave_drift(wave_edge, wave_index, wave_size, wave_pattern)
-                        if wave_edge in (0, 1):
+                        # Rotate members across the four entry edges so a wave
+                        # fills the ocean from multiple directions, not one lane.
+                        entity_edge = (wave_edge + wave_index) % 4
+                        entity = _new_entity(entity_edge, wave_position)
+                        lateral_drift = _wave_drift(entity_edge, wave_index, wave_size, wave_pattern)
+                        if entity_edge in (0, 1):
                             entity["vy"] = lateral_drift
                         else:
                             entity["vx"] = lateral_drift
