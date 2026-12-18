@@ -25,17 +25,20 @@ credentials with a shared superuser or owner connection.
 
 ## HTTP composition
 
-Refactor the shot API into an APIRouter (or an equivalent router factory) so
-its authenticated `/api/balance` and `/api/shoot` endpoints can be mounted
-on the same FastAPI application as the WebSocket gateway. Keep its validation,
-origin checks, no-store response headers, bounded DB concurrency, and
-Telegram identity verification.
+The shot API is extracted as `shot_command_router.py`; its authenticated
+`/api/balance` and `/api/shoot` endpoints are mounted into the same FastAPI
+application as the WebSocket gateway when a separate `shot_pool` is supplied.
+The combined launcher creates four independent PostgreSQL pools and mounts
+that router while preserving validation, origin checks, no-store responses,
+bounded DB concurrency, and Telegram identity verification.
 
-The single application lifespan must open every pool before serving traffic,
-ping Redis, acquire the world-tick advisory lock, start exactly one world tick
-loop and one outbox worker, then stop tasks and close every resource on
-shutdown. Startup must fail closed and close resources already opened if any
-later startup step fails.
+The combined `staging_launcher.py --role combined` profile validates all four
+role-specific TLS PostgreSQL URLs, the private Render Redis URL, and the
+staging Telegram/origin settings before constructing any adapter. Its single
+lifespan opens all four pools, pings Redis, acquires the world-tick advisory
+lock, starts exactly one world tick loop and one outbox worker, then drains
+tasks and closes resources on shutdown. Startup fails closed and closes pools
+already opened if a later startup step fails.
 
 ## Free Redis limitation
 
@@ -65,19 +68,19 @@ that the underlying Free service has one shared access boundary.
 
 ## Implementation and test sequence
 
-1. Extract the shot endpoints into a router factory without changing API
-   behavior; add isolated router tests.
-2. Add a combined staging app factory that receives four independent pools,
-   one private Redis broker, and one Telegram verifier.
-3. Add a single lifespan supervisor with bounded startup/shutdown, world
-   advisory lock, one tick loop, and one outbox worker.
-4. Add launcher preflight for the combined profile. Validate all required
-   environment keys before creating any pool or Redis client.
-5. Add tests proving role-specific pools are never interchanged, duplicate
-   world tick workers cannot start, startup failures close every opened
-   resource, and shot routes remain authenticated and no-store.
-6. Run the complete CI suite. Only after CI passes, prepare a separate staging
-   service configuration for review. Do not deploy without explicit approval.
+1. Completed: shot endpoints extracted and mounted as an optional router with
+   a separate shot-role pool; focused router tests exist.
+2. Completed in code: combined runtime accepts four independent PostgreSQL
+   pools and one private Redis broker.
+3. Completed in code: combined lifespan opens/closes distinct pools, acquires
+   the world advisory lock, and starts the world/outbox tasks.
+4. Completed in code: `--role combined` launcher preflight checks all role
+   credentials before adapter construction.
+5. Added tests for combined preflight, launcher wiring/cleanup, and separate
+   shot pool lifecycle. These tests still require a successful CI run.
+6. Remaining: run and review the complete CI suite, then prepare a separate
+   staging service configuration for review. Do not deploy without explicit
+   approval.
 
 ## Non-goals
 
