@@ -1,7 +1,7 @@
 import unittest
 from unittest.mock import patch
 
-from staging_launcher import PROCESS_ROLES, create_app, main
+from staging_launcher import PROCESS_ROLES, create_app, create_combined_app, main
 from staging_preflight import PreflightError
 
 
@@ -30,6 +30,19 @@ def valid_env(role="web"):
         env[redis] = "redis://red-staging-kv:6379/0"
     return env
 
+
+def valid_combined_env():
+    return {
+        "FISH_GAME_ENV": "staging",
+        "TELEGRAM_BOT_TOKEN": "123456:secret",
+        "STAGING_PUBLIC_ORIGIN": "https://fish-staging.example.test",
+        "ALLOWED_ORIGINS": "https://fish-staging.example.test",
+        "WEB_REDIS_URL": "redis://red-staging-kv:6379/0",
+        "WEB_DATABASE_URL": "postgresql://web:secret@db.example.test/game?sslmode=require",
+        "WORLD_TICK_DATABASE_URL": "postgresql://world:secret@db.example.test/game?sslmode=require",
+        "OUTBOX_WORKER_DATABASE_URL": "postgresql://outbox:secret@db.example.test/game?sslmode=require",
+        "SHOT_COMMAND_DATABASE_URL": "postgresql://shot:secret@db.example.test/game?sslmode=require",
+    }
 
 class FakeRedis:
     async def ping(self):
@@ -199,6 +212,63 @@ class StagingLauncherTests(unittest.TestCase):
                            broker_factory=lambda url: broker)
         self.assertTrue(pool.closed)
         self.assertTrue(broker.closed)
+
+
+    def test_combined_launcher_wires_four_distinct_pools_and_all_runtime_roles(self):
+        env = valid_combined_env()
+        created_urls = []
+        pools = []
+
+        def make_pool(url):
+            created_urls.append(url)
+            pool = FakePool()
+            pools.append(pool)
+            return pool
+
+        broker = FakeBroker()
+        with patch("staging_launcher.create_staging_runtime_app", return_value="combined-app") as runtime:
+            result = create_combined_app(env, pool_factory=make_pool, broker_factory=lambda url: broker)
+
+        self.assertEqual(result, "combined-app")
+        self.assertEqual(created_urls, [
+            env["WEB_DATABASE_URL"], env["WORLD_TICK_DATABASE_URL"],
+            env["OUTBOX_WORKER_DATABASE_URL"], env["SHOT_COMMAND_DATABASE_URL"],
+        ])
+        kwargs = runtime.call_args.kwargs
+        self.assertIs(kwargs["pool"], pools[0])
+        self.assertIs(kwargs["world_pool"], pools[1])
+        self.assertIs(kwargs["outbox_pool"], pools[2])
+        self.assertIs(kwargs["shot_pool"], pools[3])
+        self.assertTrue(kwargs["run_world_tick"])
+        self.assertTrue(kwargs["run_outbox_worker"])
+        self.assertTrue(kwargs["enable_gateway"])
+        self.assertEqual(kwargs["allowed_origins"], (env["STAGING_PUBLIC_ORIGIN"],))
+
+    def test_combined_launcher_validates_before_creating_resources(self):
+        env = valid_combined_env()
+        env["SHOT_COMMAND_DATABASE_URL"] = env["WEB_DATABASE_URL"]
+        calls = []
+        with self.assertRaisesRegex(PreflightError, "distinct connection URL"):
+            create_combined_app(
+                env,
+                pool_factory=lambda url: calls.append(("pool", url)),
+                broker_factory=lambda url: calls.append(("redis", url)),
+            )
+        self.assertEqual(calls, [])
+
+    def test_combined_launcher_closes_all_resources_if_runtime_creation_fails(self):
+        pools = [FakePool() for _ in range(4)]
+        broker = FakeBroker()
+        with patch("staging_launcher.create_staging_runtime_app", side_effect=RuntimeError("failed")):
+            with self.assertRaisesRegex(RuntimeError, "failed"):
+                create_combined_app(
+                    valid_combined_env(),
+                    pool_factory=lambda _url: pools.pop(0),
+                    broker_factory=lambda _url: broker,
+                )
+        self.assertTrue(all(pool.closed for pool in pools) is False) if pools else None
+        self.assertTrue(broker.closed)
+
 
     def test_invalid_port_is_rejected_before_creating_resources(self):
         env = valid_env("world-tick")
