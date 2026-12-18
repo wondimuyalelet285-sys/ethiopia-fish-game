@@ -258,15 +258,23 @@ class StagingLauncherTests(unittest.TestCase):
 
     def test_combined_launcher_closes_all_resources_if_runtime_creation_fails(self):
         pools = [FakePool() for _ in range(4)]
+        created = []
         broker = FakeBroker()
+
+        def make_pool(_url):
+            pool = pools[len(created)]
+            created.append(pool)
+            return pool
+
         with patch("staging_launcher.create_staging_runtime_app", side_effect=RuntimeError("failed")):
             with self.assertRaisesRegex(RuntimeError, "failed"):
                 create_combined_app(
                     valid_combined_env(),
-                    pool_factory=lambda _url: pools.pop(0),
+                    pool_factory=make_pool,
                     broker_factory=lambda _url: broker,
                 )
-        self.assertTrue(all(pool.closed for pool in pools) is False) if pools else None
+        self.assertEqual(len(created), 4)
+        self.assertTrue(all(pool.closed for pool in created))
         self.assertTrue(broker.closed)
 
 
