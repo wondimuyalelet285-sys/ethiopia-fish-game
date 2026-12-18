@@ -273,6 +273,36 @@ class StagingRuntimeLifecycleTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(shot_pool.closed)
         self.assertTrue(web_pool.closed)
 
+    async def test_combined_lifespan_opens_and_closes_all_four_role_pools(self):
+        web_pool, world_pool, outbox_pool, shot_pool = (FakePool() for _ in range(4))
+        broker = FakeBroker()
+        app = create_staging_runtime_app(
+            pool=web_pool,
+            world_pool=world_pool,
+            outbox_pool=outbox_pool,
+            shot_pool=shot_pool,
+            broker=broker,
+            verify_init_data=lambda value: {"id": 777},
+            allowed_origins=("https://staging.example.test",),
+            env={"FISH_GAME_ENV": "staging", "STAGING_PUBLIC_ORIGIN": "https://staging.example.test"},
+            tick_interval=0.05,
+            run_world_tick=True,
+            run_outbox_worker=True,
+        )
+
+        async def idle_worker(_worker, stop):
+            await stop.wait()
+
+        with patch("staging_runtime.PostgresOutboxWorker.run", new=idle_worker), \\
+             patch("staging_runtime.PostgresWorldService.tick", return_value={"sequence": 1}):
+            async with app.router.lifespan_context(app):
+                self.assertTrue(all(pool.opened for pool in (web_pool, world_pool, outbox_pool, shot_pool)))
+                self.assertTrue(all(not pool.closed for pool in (web_pool, world_pool, outbox_pool, shot_pool)))
+                self.assertEqual(app.state.staging_process_role, "web")
+
+        self.assertTrue(all(pool.closed for pool in (web_pool, world_pool, outbox_pool, shot_pool)))
+        self.assertTrue(broker.closed)
+
     async def test_redis_startup_failure_closes_opened_pool(self):
         pool = FakePool()
         broker = FakeBroker(fail_ping=True)
