@@ -15,7 +15,7 @@ SPEC.loader.exec_module(runner)
 class StagingMigrationRunnerTests(unittest.TestCase):
     def test_all_numbered_migrations_have_one_outer_transaction(self):
         migrations = runner.migration_files()
-        self.assertEqual(len(migrations), 14)
+        self.assertEqual(len(migrations), 15)
         for migration in migrations:
             with self.subTest(migration=migration.name):
                 sql = migration.read_text(encoding="utf-8")
