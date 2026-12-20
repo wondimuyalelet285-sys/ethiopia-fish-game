@@ -32,11 +32,13 @@ SELECT current_database(), current_user, inet_server_addr(), version();
 The database name, host, and environment record must clearly identify staging.
 If there is any uncertainty that this is the isolated staging database, stop.
 
-Apply migrations 001 through 008 in numerical order using the repository's
-reviewed migration process. Do not apply them to the live SQLite service or a
-production database. Confirm all eight migrations completed successfully,
-including migration 008's narrowly scoped INSERT grants on `players` and
-`coin_accounts` for the shot-command role's first-login provisioning flow.
+Apply migrations 001 through 015 in numerical order using the repository's
+guarded staging migration runner. Do not apply them to the live SQLite service
+or a production database. Confirm all fifteen migrations completed
+successfully, including migration 008's narrowly scoped INSERT grants on
+`players` and `coin_accounts` for the shot-command role's first-login
+provisioning flow, and migration 015's world-tick INSERT/DELETE grants on
+`world_fish`.
 
 ## 2. Create four separate LOGIN roles
 
