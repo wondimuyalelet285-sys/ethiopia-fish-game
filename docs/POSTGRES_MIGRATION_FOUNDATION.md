@@ -38,9 +38,52 @@ Use a consistent lock order (command, account, fish) in every code path to reduc
 - The schema is a foundation, not a 100,000-player capacity claim. Redis, realtime gateways, simulation partitioning, operational monitoring, and load/failure testing remain separate work.
 - A safe SQLite-to-PostgreSQL migration needs a write freeze or dual-write/cutover plan, row-count and balance reconciliation, backup verification, and a tested rollback path.
 
+## Database role and privilege gate
+
+**Deployment blocker:** the staging launcher now requires separate
+`WEB_DATABASE_URL`, `WORLD_TICK_DATABASE_URL`, and
+`OUTBOX_WORKER_DATABASE_URL` credentials, and rejects shared `DATABASE_URL`
+settings or credentials belonging to another role. This validates configuration
+separation only; it does not prove that the PostgreSQL users have the table
+privileges below. Create and verify least-privilege roles on the actual staging
+database before deployment. Never grant every process owner or superuser access.
+
+Create database roles separately from the migration owner, then grant only the
+permissions required by each process. The following is the intended minimum
+access matrix; validate it against integration tests before issuing grants:
+
+| Role | Required table access |
+|---|---|
+| Web gateway | `SELECT` on `players`, `game_worlds`, and `world_fish` for ban checks and authoritative snapshots. |
+| World tick | `SELECT` on `game_worlds` and `world_fish`; `UPDATE` on those two tables; `INSERT` on `world_event_outbox`. |
+| Outbox worker | `SELECT` and `UPDATE` on `world_event_outbox` only. |
+| Shot-command service | `SELECT` on `players`, `coin_accounts`, `game_worlds`, and `world_fish`; `SELECT`, `INSERT`, and `UPDATE` on `shot_commands`; `INSERT` on `coin_ledger` and `world_event_outbox`; `UPDATE` on `coin_accounts` and `game_worlds`; `DELETE` on `world_fish`. |
+| Future shot-command service | `SELECT` on `players`, `coin_accounts`, `game_worlds`, and `world_fish`; `INSERT` on `shot_commands`, `coin_ledger`, and `world_event_outbox`; `UPDATE` on `coin_accounts`, `game_worlds`, and `shot_commands`; `DELETE` on `world_fish` only. |
+
+The ledger must remain append-only for runtime roles: grant `SELECT` and
+`INSERT` only, never `UPDATE`, `DELETE`, or `TRUNCATE`. Keep schema
+ownership and migration privileges separate from all runtime credentials.
+Do not grant broad schema/table privileges to `PUBLIC`. Verify actual grants
+with PostgreSQL catalog queries and negative permission tests for every role.
+The future shot-command role is not currently wired into the staging launcher. Migrations `003_runtime_roles.sql`, `004_shot_runtime_role.sql`, and `008_player_account_provisioning.sql` create non-login group roles and grant the Web, World Tick, Outbox Worker, and Shot-command permissions above. Provision distinct login roles in the staging secret manager and grant each login role membership in exactly one matching group role; do not give login roles direct table grants. CI checks effective allow/deny privileges with `SET ROLE` against disposable PostgreSQL, but operators must repeat the checks using actual staging login credentials.
+
 ## Next implementation steps
 
-1. Add migration tooling and schema integration tests against a real PostgreSQL test service.
+1. CI applies all ordered migrations 001–008 to an ephemeral PostgreSQL service and checks effective allow/deny privileges for each non-login runtime group role. Before staging deployment, provision separate login roles, grant membership in exactly one group role, and repeat positive/negative checks using the actual role credentials.
 2. Implement transaction-safe ledger operations and idempotent shot command handling.
 3. Add a one-time, reconciled import of existing players and virtual balances.
 4. Integrate authenticated game commands only after those tests pass.
+
+## First-login account creation
+
+The isolated shot-command role receives INSERT on `players` and
+`coin_accounts` through migration 008. The application inserts the verified
+Telegram player and a 500-virtual-coin account in one transaction, then writes
+one `welcome_grant` ledger entry only when the account INSERT actually created
+a row. Unique keys plus conflict-safe inserts make repeated and concurrent
+first logins idempotent. Existing account balances are never topped up by a
+subsequent login. The role cannot UPDATE player identity fields and still
+cannot UPDATE, DELETE, or TRUNCATE the coin ledger.
+
+The grant is virtual entertainment currency only. It has no cash value and
+does not represent deposits, withdrawals, or a payout entitlement.

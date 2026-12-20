@@ -109,6 +109,115 @@ class PostgresOutboxDispatcherTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(delivered, {"claimed": 1, "published": 1, "failed": 0})
         self.assertEqual([event["sequence"] for event in received], [2])
 
+    async def test_stale_lease_owner_cannot_ack_or_retry_reclaimed_event(self):
+        dispatcher = PostgresOutboxDispatcher(self.connect, lambda raw: None)
+        claimed = dispatcher._claim()
+        self.assertEqual(len(claimed), 1)
+        stale_token = claimed[0]["lease_token"]
+        current_token = uuid.uuid4()
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """UPDATE world_event_outbox
+                   SET lease_token=%s, lease_until=NOW()+INTERVAL '20 seconds'
+                   WHERE event_id=%s""",
+                (current_token, self.event_id),
+            )
+
+        # The former owner has finished late. Its fencing token must not
+        # acknowledge the event or clear the newer owner's lease/backoff.
+        dispatcher._ack(claimed[0]["outbox_id"], stale_token)
+        dispatcher._retry(
+            claimed[0]["outbox_id"], stale_token, claimed[0]["attempts"],
+            ConnectionError("stale worker"),
+        )
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """SELECT published_at, lease_token, lease_until
+                   FROM world_event_outbox WHERE event_id=%s""",
+                (self.event_id,),
+            )
+            published_at, lease_token, lease_until = cur.fetchone()
+        self.assertIsNone(published_at)
+        self.assertEqual(lease_token, current_token)
+        self.assertIsNotNone(lease_until)
+
+    async def test_reclaimed_event_is_not_published_by_stale_batch_owner(self):
+        dispatcher = PostgresOutboxDispatcher(self.connect, lambda raw: None)
+        claimed = dispatcher._claim()
+        self.assertEqual(len(claimed), 1)
+        stale_token = claimed[0]["lease_token"]
+        replacement_token = uuid.uuid4()
+
+        # Simulate lease expiry and a different worker reclaiming this row.
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                """UPDATE world_event_outbox
+                   SET lease_token=%s, lease_until=NOW()+INTERVAL '20 seconds'
+                   WHERE event_id=%s""",
+                (replacement_token, self.event_id),
+            )
+
+        published = []
+
+        async def publish(raw):
+            published.append(raw)
+
+        dispatcher.publish = publish
+        dispatcher._claim = lambda: [{**claimed[0], "lease_token": stale_token}]
+        result = await dispatcher.dispatch_once()
+
+        self.assertEqual(result, {"claimed": 1, "published": 0, "failed": 1})
+        self.assertEqual(published, [])
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT lease_token, published_at FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            lease_token, published_at = cur.fetchone()
+        self.assertEqual(lease_token, replacement_token)
+        self.assertIsNone(published_at)
+
+    async def test_timed_out_publish_is_retried_without_losing_event(self):
+        async def slow_publish(raw):
+            await asyncio.sleep(0.3)
+
+        dispatcher = PostgresOutboxDispatcher(
+            self.connect, slow_publish, publish_timeout=0.1
+        )
+        result = await dispatcher.dispatch_once()
+        self.assertEqual(result, {"claimed": 1, "published": 0, "failed": 1})
+
+        with self.connect() as conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT published_at, attempts, lease_until, last_error "
+                "FROM world_event_outbox WHERE event_id=%s",
+                (self.event_id,),
+            )
+            published_at, attempts, lease_until, last_error = cur.fetchone()
+            cur.execute(
+                "UPDATE world_event_outbox SET available_at=NOW()-INTERVAL '1 second' "
+                "WHERE event_id=%s",
+                (self.event_id,),
+            )
+        self.assertIsNone(published_at)
+        self.assertEqual(attempts, 1)
+        self.assertIsNone(lease_until)
+        self.assertEqual(last_error, "TimeoutError")
+
+        delivered = []
+
+        async def retry_publish(raw):
+            delivered.append(decode_world_event(raw))
+
+        retried = await PostgresOutboxDispatcher(
+            self.connect, retry_publish
+        ).dispatch_once()
+        self.assertEqual(retried, {"claimed": 1, "published": 1, "failed": 0})
+        self.assertEqual(len(delivered), 1)
+        self.assertEqual(delivered[0]["sequence"], 1)
+
     async def test_failed_publish_is_retried_without_losing_event(self):
         async def fail_publish(raw):
             raise ConnectionError("do not persist arbitrary exception text")

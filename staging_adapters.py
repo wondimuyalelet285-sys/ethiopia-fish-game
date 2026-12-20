@@ -26,7 +26,7 @@ def _validate_postgres_url(database_url: str) -> None:
         raise StagingAdapterConfigurationError("invalid staging PostgreSQL URL") from None
     if parsed.scheme not in ("postgres", "postgresql") or not parsed.hostname:
         raise StagingAdapterConfigurationError("staging PostgreSQL URL must use postgres:// or postgresql://")
-    if parsed.hostname.lower() == "ethiopia-fish-game.onrender.com":
+    if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as a database host")
     if len(ssl_modes) != 1 or ssl_modes[0] not in ("require", "verify-ca", "verify-full"):
         raise StagingAdapterConfigurationError("PostgreSQL TLS sslmode=require, verify-ca, or verify-full is required")
@@ -39,9 +39,20 @@ def _validate_redis_url(redis_url: str) -> None:
         parsed = urlparse(redis_url)
     except ValueError:
         raise StagingAdapterConfigurationError("invalid staging Redis URL") from None
-    if parsed.scheme != "rediss" or not parsed.hostname:
-        raise StagingAdapterConfigurationError("staging Redis URL must use rediss:// with TLS")
-    if parsed.hostname.lower() == "ethiopia-fish-game.onrender.com":
+    # Render Free Key Value has no TLS or per-role ACL support on its internal
+    # URL. This exception is restricted to the private red-* Render hostname;
+    # never accept a public Redis URL in this staging adapter.
+    if (
+        parsed.scheme != "redis"
+        or not parsed.hostname
+        or not parsed.hostname.lower().startswith("red-")
+        or parsed.username
+        or parsed.password
+    ):
+        raise StagingAdapterConfigurationError(
+            "staging Redis URL must use unauthenticated redis:// on a private Render red-* hostname"
+        )
+    if parsed.hostname.rstrip(".").lower() == "ethiopia-fish-game.onrender.com":
         raise StagingAdapterConfigurationError("live Render hostname cannot be used as Redis host")
 
 
@@ -68,16 +79,14 @@ class PostgresStagingRepository:
     def load_snapshot(self) -> dict[str, Any]:
         with self.pool.connection() as conn:
             with conn.cursor() as cur:
-                cur.execute(
-                    "SELECT sequence FROM game_worlds WHERE world_id = %s",
-                    (self.world_id,),
-                )
+                cur.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                cur.execute("SELECT sequence FROM game_worlds WHERE world_id = %s", (self.world_id,))
                 world = cur.fetchone()
                 if world is None:
                     raise LookupError("staging shared world is not initialized")
                 cur.execute(
                     """
-                    SELECT fish_id, x, y, vx, vy, radius, reward
+                    SELECT fish_id, entity_type, x, y, vx, vy, radius, reward
                     FROM world_fish
                     WHERE world_id = %s
                     ORDER BY fish_id
@@ -86,29 +95,18 @@ class PostgresStagingRepository:
                 )
                 fish = [
                     {
-                        "fish_id": str(row[0]),
-                        "x": float(row[1]),
-                        "y": float(row[2]),
-                        "vx": float(row[3]),
-                        "vy": float(row[4]),
-                        "radius": float(row[5]),
-                        "reward": int(row[6]),
+                        "fish_id": str(row[0]), "kind": str(row[1]),
+                        "x": float(row[2]), "y": float(row[3]),
+                        "vx": float(row[4]), "vy": float(row[5]),
+                        "radius": float(row[6]), "reward": int(row[7]),
                     }
                     for row in cur.fetchall()
                 ]
-                return {
-                    "world_id": self.world_id,
-                    "sequence": int(world[0]),
-                    "fish": fish,
-                }
+                return {"world_id": self.world_id, "sequence": int(world[0]), "fish": fish}
 
 
 def create_staging_postgres_pool(
-    database_url: str,
-    *,
-    min_size: int = 1,
-    max_size: int = 10,
-    timeout: float = 5.0,
+    database_url: str, *, min_size: int = 1, max_size: int = 10, timeout: float = 5.0,
 ) -> Any:
     """Create a bounded, unopened psycopg pool; caller owns open/close lifecycle."""
     _validate_postgres_url(database_url)
@@ -121,21 +119,17 @@ def create_staging_postgres_pool(
     except ImportError as exc:
         raise RuntimeError("install the pinned staging psycopg_pool dependency") from exc
     return ConnectionPool(
-        conninfo=database_url,
-        min_size=min_size,
-        max_size=max_size,
-        timeout=float(timeout),
+        conninfo=database_url, min_size=min_size, max_size=max_size, timeout=float(timeout),
         open=False,
-        kwargs={"autocommit": False},
+        kwargs={
+            "autocommit": False,
+            "options": "-c statement_timeout=5000 -c lock_timeout=3000 -c idle_in_transaction_session_timeout=10000",
+        },
     )
 
 
-def create_staging_redis_broker(
-    redis_url: str,
-    *,
-    max_connections: int = 20,
-) -> RedisWorldBroker:
-    """Create a TLS-only async Redis broker; caller owns client close lifecycle."""
+def create_staging_redis_broker(redis_url: str, *, max_connections: int = 20) -> RedisWorldBroker:
+    """Create an async private-network Redis broker; caller owns client close lifecycle."""
     _validate_redis_url(redis_url)
     if type(max_connections) is not int or not 1 <= max_connections <= 500:
         raise ValueError("max_connections must be between 1 and 500")
@@ -144,11 +138,7 @@ def create_staging_redis_broker(
     except ImportError as exc:
         raise RuntimeError("install the pinned staging redis dependency") from exc
     client = Redis.from_url(
-        redis_url,
-        decode_responses=False,
-        max_connections=max_connections,
-        health_check_interval=30,
-        socket_connect_timeout=3,
-        socket_timeout=5,
+        redis_url, decode_responses=False, max_connections=max_connections,
+        health_check_interval=30, socket_connect_timeout=3, socket_timeout=5,
     )
     return RedisWorldBroker(client)

@@ -10,6 +10,9 @@ const initDataRows = new SharedArray('telegram-init-data', () => {
   if (!Array.isArray(rows) || rows.some((row) => typeof row !== 'string' || !row)) {
     throw new Error('INIT_DATA_FILE must be a JSON array of non-empty initData strings');
   }
+  if (new Set(rows).size !== rows.length) {
+    throw new Error('INIT_DATA_FILE must contain unique initData strings; never reuse one across VUs');
+  }
   return rows;
 });
 
@@ -25,6 +28,21 @@ if (!wsUrl || !wsUrl.startsWith('wss://')) {
 }
 if (!origin || !origin.startsWith('https://')) {
   throw new Error('Set ORIGIN to the exact HTTPS staging origin');
+}
+
+// Never allow this opt-in harness to target the existing public Render demo,
+// even if a caller supplies a wss:// URL for it.
+// Block ethiopia-fish-game.onrender.com, including explicit ports and any path.
+const liveRenderHost = 'ethiopia-fish-game.onrender.com';
+function targetsLiveRender(value) {
+  const schemeEnd = value.indexOf('://');
+  if (schemeEnd < 0) return true;
+  const authority = value.slice(schemeEnd + 3).split(/[/?#]/, 1)[0].toLowerCase();
+  const hostname = authority.split('@').pop().split(':')[0].replace(/\.$/, '');
+  return hostname === liveRenderHost || hostname.endsWith('.' + liveRenderHost);
+}
+if (targetsLiveRender(wsUrl) || targetsLiveRender(origin)) {
+  throw new Error('The live Render demo is forbidden; use an isolated staging host');
 }
 if (!Number.isInteger(targetVUs) || targetVUs < 1 || targetVUs > initDataRows.length) {
   throw new Error('TARGET_VUS must be between 1 and the number of unique initData rows');
@@ -44,6 +62,7 @@ export const options = {
     snapshot_received: ['rate>0.99'],
     snapshot_latency_ms: ['p(95)<3000'],
     sequence_gaps: ['count==0'],
+    auth_failures: ['count==0'],
   },
 };
 
@@ -120,5 +139,8 @@ export default function () {
   });
   connectOk.add(connected);
   if (!connected) authFailures.add(1);
-  sleep(1);
+  // One initData row is assigned to each VU and must be used for only one
+  // connection attempt. Keep the VU alive until the test ends so k6 does not
+  // loop and reuse an expired/single-use Telegram authentication payload.
+  sleep(24 * 60 * 60);
 }

@@ -39,6 +39,13 @@ class StagingAppFactoryTests(unittest.TestCase):
         with self.assertRaisesRegex(StagingAppConfigurationError, "live Render"):
             create_staging_app(**args)
 
+    def test_rejects_live_render_hostname_with_trailing_dot(self):
+        args = dependencies()
+        args["env"]["STAGING_PUBLIC_ORIGIN"] = "https://ethiopia-fish-game.onrender.com."
+        args["allowed_origins"] = ["https://ethiopia-fish-game.onrender.com."]
+        with self.assertRaisesRegex(StagingAppConfigurationError, "live Render"):
+            create_staging_app(**args)
+
     def test_rejects_origin_mismatch_or_extra_origins(self):
         args = dependencies()
         args["allowed_origins"] = [ORIGIN, "https://other.example.test"]

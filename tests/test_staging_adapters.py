@@ -1,6 +1,5 @@
 import unittest
 from contextlib import contextmanager
-from unittest.mock import patch
 
 from staging_adapters import (
     PostgresStagingRepository,
@@ -15,7 +14,7 @@ class FakeCursor:
         self.rows = list(rows)
         self.executed = []
 
-    def execute(self, query, params):
+    def execute(self, query, params=None):
         self.executed.append((query, params))
 
     def fetchone(self):
@@ -50,6 +49,7 @@ class StagingAdapterTests(unittest.TestCase):
             "postgresql://user:pass@db.example.test/game?sslmode=disable",
             "postgresql://user:pass@db.example.test/game?sslmode=require&sslmode=verify-full",
             "postgresql://user:pass@ethiopia-fish-game.onrender.com/game?sslmode=require",
+            "postgresql://user:pass@ethiopia-fish-game.onrender.com./game?sslmode=require",
         ):
             with self.subTest(url=url), self.assertRaises(StagingAdapterConfigurationError):
                 _validate_postgres_url(url)
@@ -58,14 +58,20 @@ class StagingAdapterTests(unittest.TestCase):
         for mode in ("require", "verify-ca", "verify-full"):
             _validate_postgres_url(f"postgresql://user:pass@db.example.test/game?sslmode={mode}")
 
-    def test_redis_requires_tls(self):
-        for url in ("redis://cache.example.test:6379/0", "rediss:///0",
-                    "rediss://ethiopia-fish-game.onrender.com:6379/0"):
+    def test_redis_rejects_public_or_authenticated_urls(self):
+        for url in (
+            "rediss://web:secret@cache.example.test:6379/0",
+            "redis://cache.example.test:6379/0",
+            "redis://user:secret@red-staging-kv:6379/0",
+            "redis://ethiopia-fish-game.onrender.com:6379/0",
+            "redis://ethiopia-fish-game.onrender.com.:6379/0",
+            "redis:///0",
+        ):
             with self.subTest(url=url), self.assertRaises(StagingAdapterConfigurationError):
                 _validate_redis_url(url)
 
-    def test_redis_accepts_rediss(self):
-        _validate_redis_url("rediss://cache.example.test:6379/0")
+    def test_redis_accepts_render_private_network_url(self):
+        _validate_redis_url("redis://red-staging-kv:6379/0")
 
     def test_ban_lookup_fails_closed_for_missing_player(self):
         cursor = FakeCursor([None])
@@ -81,17 +87,21 @@ class StagingAdapterTests(unittest.TestCase):
     def test_snapshot_maps_authoritative_rows(self):
         cursor = FakeCursor([
             (42,),
-            [("fish-1", 0.2, 0.3, 0.01, -0.02, 0.04, 80)],
+            [("fish-1", "golden_fish", 0.2, 0.3, 0.01, -0.02, 0.04, 80)],
         ])
         repository = PostgresStagingRepository(FakePool(cursor))
         self.assertEqual(repository.load_snapshot(), {
             "world_id": "ethiopia-public-ocean",
             "sequence": 42,
             "fish": [{
-                "fish_id": "fish-1", "x": 0.2, "y": 0.3,
+                "fish_id": "fish-1", "kind": "golden_fish", "x": 0.2, "y": 0.3,
                 "vx": 0.01, "vy": -0.02, "radius": 0.04, "reward": 80,
             }],
         })
+        self.assertIn(
+            "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY",
+            cursor.executed[0][0],
+        )
 
     def test_snapshot_rejects_uninitialized_world(self):
         repository = PostgresStagingRepository(FakePool(FakeCursor([None])))
