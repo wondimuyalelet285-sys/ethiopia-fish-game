@@ -50,7 +50,7 @@ Only after the target and backup have been independently checked and the operato
 python scripts/apply_staging_migrations.py --apply
 ```
 
-The runner applies migrations in numeric filename order (001–014). It prints one `APPLIED` line per successful migration. If it stops, do not delete `schema_migrations` or manually rerun SQL; inspect the database and migration history first.
+The runner applies migrations in numeric filename order (001–015). It prints one `APPLIED` line per successful migration. If it stops, do not delete `schema_migrations` or manually rerun SQL; inspect the database and migration history first.
 
 ## Important limits
 
