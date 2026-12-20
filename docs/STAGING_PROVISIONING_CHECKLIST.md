@@ -31,13 +31,14 @@ production changes, a merge, or a Render deployment.
 ## 2. Prepare PostgreSQL
 
 - [ ] Take and verify a fresh backup of the empty staging database.
-- [ ] Apply migrations 001 through 014 in numerical order to staging only, using
+- [ ] Apply migrations 001 through 015 in numerical order to staging only, using
       a migration-owner credential that is not used by any runtime process.
       Migrations 005 and 006 add arcade entity types and world lifecycle privileges;
       migration 007 adds outbox lease-token fencing; migration 008 grants the
       minimum account-provisioning INSERT privileges. Migrations 009–014 define
       and constrain the fish, golden fish, shark, strong scorpion, bomb, and
-      scorpion virtual-coin reward profiles.
+      scorpion virtual-coin reward profiles. Migration 015 adds the required
+      world-tick entity lifecycle permissions.
 - [ ] Create distinct PostgreSQL LOGIN roles for web, world tick, outbox, and shot command.
 - [ ] Grant each login role membership in exactly one matching group role:
       `fish_web_runtime`, `fish_world_tick_runtime`, `fish_outbox_runtime`, or
@@ -126,5 +127,7 @@ CI uses disposable test services; it does not provision or validate the actual
 staging provider, staging login credentials, private-network Key Value restart recovery, backups,
 or production-scale capacity.
 
-
-- Migrations 001–014 must be applied in numerical order. Migration 012 permits fish to cross a narrow off-screen margin before the authoritative worker removes them; migrations 013 and 014 enforce the bomb reward of 780 and scorpion reward of 120 virtual coins.
+Migrations 001–015 must be applied in numerical order. Migration 012 permits fish to
+cross a narrow off-screen margin before the authoritative worker removes them;
+migrations 013 and 014 enforce the bomb reward of 780 and scorpion reward of 120
+virtual coins; migration 015 adds world-tick entity lifecycle permissions.
