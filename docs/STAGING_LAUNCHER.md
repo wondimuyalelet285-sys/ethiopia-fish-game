@@ -111,7 +111,7 @@ ID only from the verified Telegram payload, enforces the exact staging Origin,
 and accepts only a command UUID, normalized coordinates, and a 1–50 virtual-coin
 shot amount. The service is staging-only and is not connected to the live app.
 The operator must provision a login role that is a member of
-`fish_shot_runtime`, apply migrations 001–014 in numerical order in staging; migration 008 grants the shot-command role only the account-provisioning INSERT permissions it needs, while migrations 009–014 define and constrain the creature reward profiles,
+`fish_shot_runtime`, apply migrations 001–015 in numerical order in staging; migration 008 grants the shot-command role only the account-provisioning INSERT permissions it needs, while migrations 009–014 define and constrain the creature reward profiles, and migration 015 adds the world-tick entity lifecycle permissions,
 and test the actual credential before startup. Migration 005 adds the arcade
 entity types and prevents hazards from awarding coins; migration 006 adds the
 fish lifecycle outbox event types and world-tick insert/delete privileges.
@@ -150,7 +150,7 @@ set before starting any staging process.
 
 The launcher does not provision cloud resources, apply SQL migrations, create
 database roles or configure Key Value, seed the shared world, or deploy itself.
-Before first startup, an operator must review and apply migrations 001–014 in
+Before first startup, an operator must review and apply migrations 001–015 in
 numerical order to the dedicated staging database, create least-privilege database login roles
 and configure the private Render Free Key Value endpoint as described above, make the shot-command login a member of
 `fish_shot_runtime`, seed the initial world row and fish, and verify backup/restore.
