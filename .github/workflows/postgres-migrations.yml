@@ -6,6 +6,7 @@ on:
       - "migrations/postgres/**"
       - "tests/**"
       - ".github/workflows/postgres-migrations.yml"
+      - "telegram_auth.py"
   push:
     branches:
       - main
@@ -14,6 +15,7 @@ on:
       - "migrations/postgres/**"
       - "tests/**"
       - ".github/workflows/postgres-migrations.yml"
+      - "telegram_auth.py"
 
 jobs:
   postgres-18:
@@ -67,3 +69,5 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_postgres_player_service.py' -v
       - name: Run PostgreSQL shot service integration tests
         run: python -m unittest discover -s tests -p 'test_postgres_shot_service.py' -v
+      - name: Run Telegram initData authentication tests
+        run: python -m unittest discover -s tests -p 'test_telegram_auth.py' -v
