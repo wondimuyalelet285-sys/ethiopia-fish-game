@@ -41,7 +41,7 @@ jobs:
           if len(files) != 6 or any(not files[i].name.startswith(expected[i]) for i in range(6)):
               raise SystemExit(f"Expected exactly migrations 001–006; found: {[p.name for p in files]}")
 
-          with psycopg.connect(url, autocommit=True) as conn:
+          with psycopg.connect(url, autocommit=True, sslmode="require") as conn:
               count = conn.execute("""
                   SELECT count(*)
                   FROM information_schema.tables
