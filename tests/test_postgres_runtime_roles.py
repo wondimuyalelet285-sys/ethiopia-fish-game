@@ -16,8 +16,12 @@ DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 ROLES = {
     "fish_player_runtime": {
         "allow": {
-            "players": ("SELECT", "INSERT", "UPDATE"),
-            "coin_accounts": ("SELECT", "INSERT"),
+            "players": ("SELECT",),
+            "coin_accounts": ("SELECT",),
+        },
+        "column_allow": {
+            "players": {"user_id": ("INSERT",), "username": ("INSERT", "UPDATE")},
+            "coin_accounts": {"user_id": ("INSERT",)},
         },
         "deny": {
             "players": ("DELETE",),
@@ -102,6 +106,17 @@ class PostgresRuntimeRolePrivilegeTests(unittest.TestCase):
                                 cur.fetchone()[0],
                                 f"{role} should have {privilege} on {table}",
                             )
+                    for table, columns in policy.get("column_allow", {}).items():
+                        for column, privileges in columns.items():
+                            for privilege in privileges:
+                                cur.execute(
+                                    "SELECT has_column_privilege(current_user, %s, %s, %s)",
+                                    (table, column, privilege),
+                                )
+                                self.assertTrue(
+                                    cur.fetchone()[0],
+                                    f"{role} should have {privilege} on {table}.{column}",
+                                )
                     for table, privileges in policy["deny"].items():
                         for privilege in privileges:
                             cur.execute(
