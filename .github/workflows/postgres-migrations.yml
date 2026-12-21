@@ -12,7 +12,7 @@ on:
       - "staging/**"
     paths:
       - "migrations/postgres/**"
-      - "tests/test_postgres_runtime_roles.py"
+      - "tests/**"
       - ".github/workflows/postgres-migrations.yml"
 
 jobs:
