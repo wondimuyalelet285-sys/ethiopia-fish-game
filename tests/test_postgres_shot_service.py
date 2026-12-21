@@ -155,5 +155,64 @@ class PostgresShotServiceTests(unittest.TestCase):
             self.service.fire(self.user_id, str(uuid.uuid4()), 1.2, 0.5, 1)
 
 
+    def test_two_players_cannot_claim_the_same_fish(self):
+        from concurrent.futures import ThreadPoolExecutor
+
+        fish_id = self.add_fish(120)
+        second_user_id = self.user_id + 2_000_000_000
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO players(user_id, username) VALUES (%s, 'shot-race')",
+                (second_user_id,),
+            )
+            conn.execute(
+                "INSERT INTO coin_accounts(user_id, balance) VALUES (%s, 500)",
+                (second_user_id,),
+            )
+
+        try:
+            def fire(user_id):
+                return self.service.fire(
+                    user_id, str(uuid.uuid4()), 0.5, 0.5, 1
+                )
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                results = list(pool.map(fire, [self.user_id, second_user_id]))
+
+            self.assertEqual(sum(1 for result in results if result["hit"]), 1)
+            self.assertEqual(sum(result["reward"] for result in results), 120)
+            with self.connect() as conn:
+                balances = conn.execute(
+                    "SELECT user_id, balance FROM coin_accounts "
+                    "WHERE user_id = ANY(%s) ORDER BY user_id",
+                    ([self.user_id, second_user_id],),
+                ).fetchall()
+                fish_left = conn.execute(
+                    "SELECT COUNT(*) FROM world_fish WHERE fish_id=%s",
+                    (fish_id,),
+                ).fetchone()[0]
+            self.assertEqual(sorted(row[1] for row in balances), [499, 619])
+            self.assertEqual(fish_left, 0)
+        finally:
+            with self.connect() as conn:
+                conn.execute(
+                    "DELETE FROM coin_ledger WHERE user_id=%s",
+                    (second_user_id,),
+                )
+                conn.execute(
+                    "DELETE FROM shot_commands WHERE player_id=%s",
+                    (second_user_id,),
+                )
+                conn.execute(
+                    "DELETE FROM coin_accounts WHERE user_id=%s",
+                    (second_user_id,),
+                )
+                conn.execute(
+                    "DELETE FROM players WHERE user_id=%s",
+                    (second_user_id,),
+                )
+
+
+
 if __name__ == "__main__":
     unittest.main()
