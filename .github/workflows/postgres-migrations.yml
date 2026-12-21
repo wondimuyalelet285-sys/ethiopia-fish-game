@@ -70,3 +70,5 @@ jobs:
         run: python -m unittest discover -s tests -p 'test_telegram_auth.py' -v
       - name: Run world tick worker unit tests
         run: python -m unittest discover -s tests -p 'test_world_tick_worker.py' -v
+      - name: Run PostgreSQL runtime connection tests
+        run: python -m unittest discover -s tests -p 'test_postgres_runtime.py' -v
