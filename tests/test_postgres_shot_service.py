@@ -21,6 +21,7 @@ WORLD_ID = "ethiopia-public-ocean"
 class PostgresShotServiceTests(unittest.TestCase):
     def setUp(self):
         self.user_id = 8_000_000_000 + uuid.uuid4().int % 1_000_000_000
+        self.fish_ids = []
         self.connect = lambda: psycopg.connect(DATABASE_URL)
         with self.connect() as conn:
             conn.execute(
@@ -35,6 +36,11 @@ class PostgresShotServiceTests(unittest.TestCase):
 
     def tearDown(self):
         with self.connect() as conn:
+            if self.fish_ids:
+                conn.execute(
+                    "DELETE FROM world_fish WHERE fish_id = ANY(%s)",
+                    (self.fish_ids,),
+                )
             conn.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.user_id,))
             conn.execute("DELETE FROM shot_commands WHERE player_id=%s", (self.user_id,))
             conn.execute("DELETE FROM coin_accounts WHERE user_id=%s", (self.user_id,))
@@ -42,6 +48,7 @@ class PostgresShotServiceTests(unittest.TestCase):
 
     def add_fish(self, reward=120, fish_type_id='small_fish'):
         fish_id = uuid.uuid4()
+        self.fish_ids.append(fish_id)
         with self.connect() as conn:
             conn.execute(
                 """
@@ -82,7 +89,12 @@ class PostgresShotServiceTests(unittest.TestCase):
         fish_id = self.add_fish(120)
         with self.connect() as conn:
             conn.execute(
-                "UPDATE world_fish SET expires_at=NOW() - INTERVAL '1 minute' WHERE fish_id=%s",
+                """
+                UPDATE world_fish
+                SET spawned_at=NOW() - INTERVAL '2 minutes',
+                    expires_at=NOW() - INTERVAL '1 minute'
+                WHERE fish_id=%s
+                """,
                 (fish_id,),
             )
         result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.5, 0.5, 1)
