@@ -28,12 +28,12 @@ footer{text-align:center;opacity:.65;font-size:12px;margin:16px 0}
   <div class="top"><div><h1>🐟 ETHIOPIA FISH GAME</h1><div class="sub">የዓሣ ጨዋታ · Fish Shooting</div></div><div class="coins">🪙 <span id="coins">500</span></div></div>
   <section class="arena" aria-label="Fish game area">
     <div class="bubble"></div>
-    <button class="fish f1" onclick="shoot()">🐠</button>
-    <button class="fish f2" onclick="shoot()">🐡</button>
-    <button class="fish f3" onclick="shoot()">🐟</button>
+    <button class="fish f1" onclick="shoot(event)">🐠</button>
+    <button class="fish f2" onclick="shoot(event)">🐡</button>
+    <button class="fish f3" onclick="shoot(event)">🐟</button>
   </section>
   <div class="controls">
-    <button onclick="shoot()">🎯 Shoot · 1 coin</button>
+    <button onclick="shoot(event)">🎯 Shoot · 1 coin</button>
     <button class="secondary" onclick="refreshState()">🔄 Refresh</button>
   </div>
   <div class="info"><div id="message">Tap a fish to shoot!</div><div>Each shot costs 1 virtual coin. A hit may award 2, 5 or 10 coins.</div><div>ይህ ለመዝናኛ ብቻ የሚጠቀሙበት Virtual Coins ነው።</div></div>
@@ -51,10 +51,16 @@ async function refreshState(){
     document.getElementById('coins').textContent=d.coins;
   }catch(e){document.getElementById('message').textContent=e.message;}
 }
-async function shoot(){
+async function shoot(event){
   const msg=document.getElementById('message'); msg.textContent='🎯 Shooting...';
+  const arena=document.querySelector('.arena');
+  const bounds=arena.getBoundingClientRect();
+  const hasPointer=Number.isFinite(event?.clientX) && Number.isFinite(event?.clientY) && event.clientX>0 && event.clientY>0;
+  const x=hasPointer ? (event.clientX-bounds.left)/bounds.width : 0.5;
+  const y=hasPointer ? (event.clientY-bounds.top)/bounds.height : 0.5;
+  const shot={command_id:crypto.randomUUID(),x:Math.max(0,Math.min(1,x)),y:Math.max(0,Math.min(1,y)),amount:1};
   try{
-    const r=await fetch('/api/shoot',{method:'POST',headers});
+    const r=await fetch('/api/shoot',{method:'POST',headers,body:JSON.stringify(shot)});
     const d=await r.json();
     if(!r.ok) throw new Error(d.detail || 'Shot failed');
     document.getElementById('coins').textContent=d.coins;
