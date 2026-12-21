@@ -1,0 +1,96 @@
+name: Apply staging PostgreSQL migrations
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ethiopia-fish-game-staging-migrations
+  cancel-in-progress: false
+
+jobs:
+  apply-staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PostgreSQL driver
+        run: python -m pip install "psycopg[binary]==3.2.3"
+
+      - name: Apply migrations 001–006 to the empty staging database
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import psycopg
+
+          url = os.environ.get("STAGING_DATABASE_URL")
+          if not url:
+              raise SystemExit("Missing GitHub Actions secret: STAGING_DATABASE_URL")
+
+          files = sorted(Path("migrations/postgres").glob("[0-9][0-9][0-9]_*.sql"))
+          expected = [f"{i:03d}_" for i in range(1, 7)]
+          if len(files) != 6 or any(not files[i].name.startswith(expected[i]) for i in range(6)):
+              raise SystemExit(f"Expected exactly migrations 001–006; found: {[p.name for p in files]}")
+
+          with psycopg.connect(url, autocommit=True) as conn:
+              count = conn.execute("""
+                  SELECT count(*)
+                  FROM information_schema.tables
+                  WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+              """).fetchone()[0]
+              if count != 0:
+                  raise SystemExit(
+                      f"Safety stop: staging database already has {count} public tables; "
+                      "refusing to apply this one-time migration workflow again."
+                  )
+
+              for path in files:
+                  print(f"Applying {path.name}")
+                  conn.execute(path.read_text(encoding="utf-8"))
+
+              tables = conn.execute("""
+                  SELECT table_name
+                  FROM information_schema.tables
+                  WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+                  ORDER BY table_name
+              """).fetchall()
+              required = {
+                  "players", "coin_accounts", "game_worlds", "fish_types",
+                  "world_fish", "coin_ledger", "shot_commands", "world_event_outbox"
+              }
+              found = {row[0] for row in tables}
+              missing = sorted(required - found)
+              if missing:
+                  raise SystemExit(f"Migration verification failed; missing tables: {missing}")
+
+              roles = conn.execute("""
+                  SELECT rolname
+                  FROM pg_roles
+                  WHERE rolname IN (
+                      'fish_web_runtime', 'fish_world_tick_runtime',
+                      'fish_outbox_runtime', 'fish_shot_runtime',
+                      'fish_player_runtime'
+                  )
+                  ORDER BY rolname
+              """).fetchall()
+              role_names = {row[0] for row in roles}
+              expected_roles = {
+                  "fish_web_runtime", "fish_world_tick_runtime",
+                  "fish_outbox_runtime", "fish_shot_runtime",
+                  "fish_player_runtime"
+              }
+              if role_names != expected_roles:
+                  raise SystemExit(f"Role verification failed; found: {sorted(role_names)}")
+
+              print(f"Verified {len(found)} required tables: {', '.join(sorted(found))}")
+              print(f"Verified {len(role_names)} runtime group roles.")
+          PY
