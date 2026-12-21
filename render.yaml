@@ -1,0 +1,14 @@
+services:
+  - type: worker
+    name: ethiopia-fish-world-worker
+    runtime: python
+    region: oregon
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: python world_tick_worker.py
+    autoDeployTrigger: off
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.12.8
+      - key: WORLD_DATABASE_URL
+        sync: false
