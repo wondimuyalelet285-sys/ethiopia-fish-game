@@ -7,6 +7,7 @@ on:
       - "tests/**"
       - ".github/workflows/postgres-migrations.yml"
       - "telegram_auth.py"
+      - "main.py"
   push:
     branches:
       - main
