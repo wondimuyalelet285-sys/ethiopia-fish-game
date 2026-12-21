@@ -27,12 +27,12 @@ class PostgresPlayerService:
                     INSERT INTO players(user_id, username)
                     VALUES (%s, %s)
                     ON CONFLICT (user_id) DO UPDATE
-                    SET username = EXCLUDED.username, updated_at = NOW()
+                    SET username = EXCLUDED.username
                     RETURNING user_id, username, banned
                     """,
                     (user_id, username),
                 )
-                player = cur.fetchone()
+                cur.fetchone()
                 cur.execute(
                     """
                     INSERT INTO coin_accounts(user_id)
