@@ -17,9 +17,29 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 import uvicorn
 
+load_dotenv()
+
 from telegram_auth import TelegramAuthError, verify_init_data as verify_telegram_init_data
 
-load_dotenv()
+# PostgreSQL gameplay is enabled only when DATABASE_URL is explicitly configured.
+DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
+POSTGRES_MODE = bool(DATABASE_URL)
+if POSTGRES_MODE:
+    from postgres_runtime import postgres_connection_factory
+    from postgres_player_service import PostgresPlayerService
+    from postgres_game_state_service import PostgresGameStateService
+    from postgres_shot_service import PostgresShotService, ShotRejected
+
+    player_service = PostgresPlayerService(
+        postgres_connection_factory(DATABASE_URL, "fish_player_runtime")
+    )
+    game_state_service = PostgresGameStateService(
+        postgres_connection_factory(DATABASE_URL, "fish_web_runtime")
+    )
+    shot_service = PostgresShotService(
+        postgres_connection_factory(DATABASE_URL, "fish_shot_runtime")
+    )
+
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("ethiopia_fish_game")
 BOT_TOKEN = os.getenv("BOT_TOKEN", "").strip()
@@ -108,7 +128,16 @@ def verify_init_data(init_data: str):
 async def current_player(request: Request):
     init_data = request.headers.get("X-Telegram-Init-Data", "")
     user = verify_init_data(init_data)
-    player = get_player(user["id"], str(user.get("username", ""))[:64])
+    if POSTGRES_MODE:
+        try:
+            player = player_service.register_or_get(
+                user["id"], str(user.get("username", ""))[:64]
+            )
+        except Exception:
+            logger.exception("PostgreSQL player lookup failed.")
+            raise HTTPException(503, "Game data is temporarily unavailable.")
+    else:
+        player = get_player(user["id"], str(user.get("username", ""))[:64])
     if player["banned"]:
         raise HTTPException(403, "This account is blocked.")
     return player
@@ -121,6 +150,12 @@ async def home():
 @app.get("/api/state")
 async def state(request: Request):
     player = await current_player(request)
+    if POSTGRES_MODE:
+        try:
+            return game_state_service.get_state(player)
+        except Exception:
+            logger.exception("PostgreSQL game state lookup failed.")
+            raise HTTPException(503, "Game state is temporarily unavailable.")
     with db() as conn:
         shot_cost = int(conn.execute("SELECT value FROM settings WHERE key='shot_cost'").fetchone()[0])
     return {"user_id": player["user_id"], "coins": player["coins"], "shot_cost": shot_cost}
@@ -144,6 +179,24 @@ async def shoot(request: Request):
         raise
     except Exception:
         raise HTTPException(status_code=400, detail="Invalid shot request.")
+
+    if POSTGRES_MODE:
+        command_id = payload.get("command_id")
+        x, y = payload.get("x"), payload.get("y")
+        try:
+            result = shot_service.fire(player["user_id"], command_id, x, y, amount)
+        except ShotRejected as exc:
+            raise HTTPException(400, str(exc))
+        except Exception:
+            logger.exception("PostgreSQL shot processing failed.")
+            raise HTTPException(503, "Shot processing is temporarily unavailable.")
+        if not result.get("ok"):
+            if result.get("error") == "insufficient_virtual_coins":
+                raise HTTPException(400, "Not enough virtual coins.")
+            if result.get("error") == "player_banned":
+                raise HTTPException(403, "This account is blocked.")
+            raise HTTPException(503, "Player account is unavailable.")
+        return result
 
     with db() as conn:
         conn.execute("BEGIN IMMEDIATE")
@@ -176,7 +229,9 @@ async def shoot(request: Request):
 
 
 def is_admin(user_id: int):
-    return user_id == ADMIN_ID
+    # Admin wallet/ban commands still target SQLite; disable them in PostgreSQL mode
+    # rather than silently operating on a different player database.
+    return (not POSTGRES_MODE) and user_id == ADMIN_ID
 
 
 @dp.message(Command("start"))
@@ -279,7 +334,10 @@ async def telegram_webhook(request: Request):
 
 @app.on_event("startup")
 async def startup():
-    init_db()
+    if not POSTGRES_MODE:
+        init_db()
+    else:
+        logger.info("PostgreSQL gameplay mode enabled; SQLite initialization skipped.")
     webhook_url = f"{WEBAPP_URL.rstrip('/')}{WEBHOOK_PATH}"
     await bot.set_webhook(
         url=webhook_url,
