@@ -8,7 +8,6 @@ import os
 import random
 import sqlite3
 import time
-from urllib.parse import parse_qsl
 
 from aiogram import Bot, Dispatcher
 from aiogram.filters import Command
@@ -17,6 +16,8 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 import uvicorn
+
+from telegram_auth import TelegramAuthError, verify_init_data as verify_telegram_init_data
 
 load_dotenv()
 logging.basicConfig(level=logging.INFO)
@@ -91,41 +92,17 @@ def get_player(user_id: int, username: str = ""):
 def verify_init_data(init_data: str):
     if ALLOW_DEV_AUTH and not init_data:
         return {"id": ADMIN_ID, "username": "local_test"}
-    if not init_data:
-        raise HTTPException(401, "Open this game from its Telegram bot.")
-    if len(init_data) > 8192:
-        raise HTTPException(401, "Telegram login data is too large.")
     try:
-        pairs = parse_qsl(init_data, keep_blank_values=True, strict_parsing=True)
-        if len(pairs) != len({key for key, _ in pairs}):
-            raise ValueError("Duplicate fields")
-        values = dict(pairs)
-    except ValueError:
-        raise HTTPException(401, "Invalid Telegram login data.")
-    received_hash = values.pop("hash", None)
-    if not received_hash:
-        raise HTTPException(401, "Invalid Telegram login data.")
-    data_check_string = "\n".join(f"{k}={v}" for k, v in sorted(values.items()))
-    secret_key = hmac.new(b"WebAppData", BOT_TOKEN.encode(), hashlib.sha256).digest()
-    calculated = hmac.new(secret_key, data_check_string.encode(), hashlib.sha256).hexdigest()
-    if not hmac.compare_digest(calculated, received_hash):
+        identity = verify_telegram_init_data(init_data, BOT_TOKEN, max_age_seconds=3600)
+    except TelegramAuthError as exc:
+        reason = str(exc)
+        if reason == "telegram_auth_data_expired":
+            raise HTTPException(401, "Telegram login data expired. Reopen the game.")
+        if reason == "bot_token_not_configured":
+            logger.error("Telegram bot token is not configured.")
+            raise HTTPException(503, "Game authentication is temporarily unavailable.")
         raise HTTPException(401, "Telegram login could not be verified.")
-    try:
-        auth_date = int(values.get("auth_date", "0"))
-    except (TypeError, ValueError):
-        raise HTTPException(401, "Invalid Telegram login timestamp.")
-    now = int(time.time())
-    if auth_date <= 0 or auth_date > now + 30:
-        raise HTTPException(401, "Invalid Telegram login timestamp.")
-    if now - auth_date > 3600:
-        raise HTTPException(401, "Telegram login data expired. Reopen the game.")
-    try:
-        user = json.loads(values["user"])
-        if not isinstance(user, dict) or type(user.get("id")) is not int or user["id"] <= 0:
-            raise ValueError("Invalid user")
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
-        raise HTTPException(401, "Telegram user data is missing or invalid.")
-    return user
+    return {"id": identity["user_id"], "username": identity["username"]}
 
 
 async def current_player(request: Request):
