@@ -1,0 +1,64 @@
+name: PostgreSQL migration checks
+
+on:
+  pull_request:
+    paths:
+      - "migrations/postgres/**"
+      - "tests/test_postgres_runtime_roles.py"
+      - ".github/workflows/postgres-migrations.yml"
+  push:
+    branches:
+      - main
+      - "staging/**"
+    paths:
+      - "migrations/postgres/**"
+      - "tests/test_postgres_runtime_roles.py"
+      - ".github/workflows/postgres-migrations.yml"
+
+jobs:
+  postgres-18:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: fish_game_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d fish_game_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/fish_game_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL test driver
+        run: python -m pip install "psycopg[binary]==3.2.3"
+      - name: Apply migrations 001–004 to disposable PostgreSQL
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+          import psycopg
+
+          url = os.environ["TEST_DATABASE_URL"]
+          files = [
+              Path("migrations/postgres/001_identity_and_wallets.sql"),
+              Path("migrations/postgres/002_world_and_fish.sql"),
+              Path("migrations/postgres/003_shots_ledger_and_runtime_roles.sql"),
+              Path("migrations/postgres/004_shot_runtime_role.sql"),
+          ]
+          with psycopg.connect(url, autocommit=True) as conn:
+              for path in files:
+                  print(f"Applying {path}")
+                  conn.execute(path.read_text(encoding="utf-8"))
+          PY
+      - name: Check runtime role privileges
+        run: python -m unittest tests.test_postgres_runtime_roles -v
