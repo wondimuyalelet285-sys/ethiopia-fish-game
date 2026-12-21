@@ -63,5 +63,7 @@ jobs:
           PY
       - name: Check runtime role privileges
         run: python -m unittest discover -s tests -p 'test_postgres_runtime_roles.py' -v
+      - name: Run PostgreSQL player service integration tests
+        run: python -m unittest discover -s tests -p 'test_postgres_player_service.py' -v
       - name: Run PostgreSQL shot service integration tests
         run: python -m unittest discover -s tests -p 'test_postgres_shot_service.py' -v
