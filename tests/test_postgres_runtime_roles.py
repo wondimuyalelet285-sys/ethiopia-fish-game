@@ -14,6 +14,18 @@ import psycopg
 
 DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
 ROLES = {
+    "fish_player_runtime": {
+        "allow": {
+            "players": ("SELECT", "INSERT", "UPDATE"),
+            "coin_accounts": ("SELECT", "INSERT"),
+        },
+        "deny": {
+            "players": ("DELETE",),
+            "coin_accounts": ("UPDATE", "DELETE"),
+            "coin_ledger": ("SELECT", "INSERT", "UPDATE", "DELETE"),
+            "world_fish": ("INSERT", "UPDATE", "DELETE"),
+        },
+    },
     "fish_web_runtime": {
         "allow": {
             "players": ("SELECT",),
