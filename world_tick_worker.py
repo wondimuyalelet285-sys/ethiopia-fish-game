@@ -1,7 +1,7 @@
 """Single-process PostgreSQL shared-world tick worker for Render.
 
 Run as a dedicated background worker, not inside the FastAPI web process.
-DATABASE_URL must belong to a dedicated login that is a member of
+WORLD_DATABASE_URL must belong to a dedicated login that is a member of
 fish_world_tick_runtime; do not use a database owner or superuser credential.
 """
 from __future__ import annotations
@@ -29,9 +29,9 @@ def acquire_world_lock(conn: Any) -> bool:
 
 
 def database_connection() -> Any:
-    database_url = os.getenv("DATABASE_URL", "").strip()
+    database_url = os.getenv("WORLD_DATABASE_URL", "").strip()
     if not database_url:
-        raise RuntimeError("DATABASE_URL is required for the world tick worker")
+        raise RuntimeError("WORLD_DATABASE_URL is required for the world tick worker")
     conn = psycopg.connect(database_url, connect_timeout=10)
     try:
         conn.execute("SET ROLE fish_world_tick_runtime")
