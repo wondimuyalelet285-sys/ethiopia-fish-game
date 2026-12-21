@@ -12,8 +12,8 @@ main{max-width:620px;margin:auto;padding:16px}.top{display:flex;justify-content:
 h1{font-size:25px;margin:8px 0}.coins{background:#102f4b;border:1px solid #4ca6c8;border-radius:14px;padding:10px 14px;color:var(--gold);font-weight:bold}
 .sub{opacity:.8;font-size:13px}.arena{position:relative;height:54vh;min-height:340px;max-height:520px;margin-top:18px;border:2px solid #3ec7e8;border-radius:22px;overflow:hidden;background:linear-gradient(#0879a8,#03446d 55%,#032746)}
 .bubble{position:absolute;border:1px solid #ffffff55;border-radius:50%;width:18px;height:18px;left:12%;top:15%;box-shadow:0 0 12px #fff5}
-.fish{position:absolute;border:0;background:transparent;font-size:54px;cursor:pointer;filter:drop-shadow(0 5px 5px #001a);animation:float 3s ease-in-out infinite}
-.f1{left:12%;top:23%}.f2{right:15%;top:48%;font-size:66px;animation-delay:.5s}.f3{left:38%;bottom:14%;font-size:48px;animation-delay:1s}
+.fish{position:absolute;border:0;background:transparent;padding:0;font-size:clamp(34px,8vw,56px);line-height:1;cursor:pointer;filter:drop-shadow(0 5px 5px #001a);transform:translate(-50%,-50%);transition:left .65s linear,top .65s linear;touch-action:manipulation}
+.fish small{display:block;font-size:10px;color:#ffe08a;text-shadow:0 1px 3px #001a;white-space:nowrap}
 @keyframes float{50%{transform:translateY(-13px) translateX(8px)}}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
 button{border:0;border-radius:13px;padding:14px;font-size:16px;font-weight:bold;background:var(--gold);color:#2d260d}
@@ -28,27 +28,47 @@ footer{text-align:center;opacity:.65;font-size:12px;margin:16px 0}
   <div class="top"><div><h1>🐟 ETHIOPIA FISH GAME</h1><div class="sub">የዓሣ ጨዋታ · Fish Shooting</div></div><div class="coins">🪙 <span id="coins">500</span></div></div>
   <section class="arena" aria-label="Fish game area">
     <div class="bubble"></div>
-    <button class="fish f1" onclick="shoot(event)">🐠</button>
-    <button class="fish f2" onclick="shoot(event)">🐡</button>
-    <button class="fish f3" onclick="shoot(event)">🐟</button>
+    <div id="fish-layer" aria-live="polite"></div>
   </section>
   <div class="controls">
     <button onclick="shoot(event)">🎯 Shoot · 1 coin</button>
     <button class="secondary" onclick="refreshState()">🔄 Refresh</button>
   </div>
-  <div class="info"><div id="message">Tap a fish to shoot!</div><div>Each shot costs 1 virtual coin. A hit may award 2, 5 or 10 coins.</div><div>ይህ ለመዝናኛ ብቻ የሚጠቀሙበት Virtual Coins ነው።</div></div>
+  <div class="info"><div id="message">Tap a fish to shoot!</div><div>Each shot costs 1 virtual coin. Every fish type has its own reward.</div><div>ይህ ለመዝናኛ ብቻ የሚጠቀሙበት Virtual Coins ነው።</div></div>
   <footer>Coins have no cash value. No deposits or withdrawals.</footer>
 </main>
 <script>
 const tg = window.Telegram?.WebApp;
 tg?.ready(); tg?.expand();
 const headers = {'Content-Type':'application/json','X-Telegram-Init-Data':tg?.initData || ''};
+const fishEmoji = {
+  small_fish:'🐠', medium_fish:'🐟', large_fish:'🦈',
+  golden_fish:'🐡', bomb:'💣'
+};
+function renderFish(fish){
+  const layer=document.getElementById('fish-layer');
+  layer.replaceChildren();
+  for(const item of fish){
+    const node=document.createElement('button');
+    node.className='fish';
+    node.type='button';
+    node.style.left=(item.x*100)+'%';
+    node.style.top=(item.y*100)+'%';
+    node.style.transform='translate(-50%,-50%) scaleX('+(item.velocity_x<0?-1:1)+')';
+    node.setAttribute('aria-label', item.display_name+' reward '+item.reward+' coins');
+    node.innerHTML=(fishEmoji[item.fish_type_id] || '🐟')+
+      '<small>+'+item.reward+' 🪙</small>';
+    node.addEventListener('click',shoot);
+    layer.appendChild(node);
+  }
+}
 async function refreshState(){
   try{
-    const r=await fetch('/api/state',{headers});
+    const r=await fetch('/api/state',{headers,cache:'no-store'});
     const d=await r.json();
     if(!r.ok) throw new Error(d.detail || 'Could not load player data');
     document.getElementById('coins').textContent=d.coins;
+    if(Array.isArray(d.fish)) renderFish(d.fish);
   }catch(e){document.getElementById('message').textContent=e.message;}
 }
 async function shoot(event){
@@ -64,10 +84,12 @@ async function shoot(event){
     const d=await r.json();
     if(!r.ok) throw new Error(d.detail || 'Shot failed');
     document.getElementById('coins').textContent=d.coins;
-    msg.textContent=d.hit ? `🎉 Hit! +${d.reward} coins` : '🐟 Missed! Try again.';
+    msg.textContent=d.hit ? '🎉 Hit! +'+d.reward+' coins' : '🐟 Missed! Try again.';
+    await refreshState();
   }catch(e){msg.textContent=e.message;}
 }
 refreshState();
+setInterval(refreshState, 900);
 </script>
 </body>
 </html>
