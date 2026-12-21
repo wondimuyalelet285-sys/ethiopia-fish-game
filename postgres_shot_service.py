@@ -116,6 +116,7 @@ class PostgresShotService:
                     SELECT fish_id, reward
                     FROM world_fish
                     WHERE world_id=%s
+                      AND (expires_at IS NULL OR expires_at > NOW())
                       AND POWER(x-%s, 2) + POWER(y-%s, 2) <= POWER(radius, 2)
                     ORDER BY POWER(x-%s, 2) + POWER(y-%s, 2), spawned_at, fish_id
                     LIMIT 1
