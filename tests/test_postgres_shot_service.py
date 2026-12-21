@@ -78,6 +78,19 @@ class PostgresShotServiceTests(unittest.TestCase):
         self.assertEqual(result["reward"], 780)
         self.assertEqual(result["coins"], 1279)
 
+    def test_expired_fish_cannot_be_hit(self):
+        fish_id = self.add_fish(120)
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE world_fish SET expires_at=NOW() - INTERVAL '1 minute' WHERE fish_id=%s",
+                (fish_id,),
+            )
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.5, 0.5, 1)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["hit"])
+        self.assertEqual(result["reward"], 0)
+        self.assertEqual(result["coins"], 499)
+
     def test_miss_charges_shot_cost_only(self):
         result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.1, 0.1, 2)
         self.assertTrue(result["ok"])
