@@ -40,16 +40,16 @@ class PostgresShotServiceTests(unittest.TestCase):
             conn.execute("DELETE FROM coin_accounts WHERE user_id=%s", (self.user_id,))
             conn.execute("DELETE FROM players WHERE user_id=%s", (self.user_id,))
 
-    def add_fish(self, reward=120):
+    def add_fish(self, reward=120, fish_type_id='small_fish'):
         fish_id = uuid.uuid4()
         with self.connect() as conn:
             conn.execute(
                 """
                 INSERT INTO world_fish
                     (fish_id, world_id, fish_type_id, x, y, radius, reward)
-                VALUES (%s, %s, 'small_fish', 0.5, 0.5, 0.08, %s)
+                VALUES (%s, %s, %s, 0.5, 0.5, 0.08, %s)
                 """,
-                (fish_id, WORLD_ID, reward),
+                (fish_id, WORLD_ID, fish_type_id, reward),
             )
         return fish_id
 
@@ -69,6 +69,14 @@ class PostgresShotServiceTests(unittest.TestCase):
                 (self.user_id,),
             ).fetchall()
         self.assertEqual(rows, [(-1, "shot_cost"), (120, "fish_reward")])
+
+    def test_bomb_hit_awards_780_coins(self):
+        self.add_fish(780, "bomb")
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.5, 0.5, 1)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["hit"])
+        self.assertEqual(result["reward"], 780)
+        self.assertEqual(result["coins"], 1279)
 
     def test_miss_charges_shot_cost_only(self):
         result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.1, 0.1, 2)
