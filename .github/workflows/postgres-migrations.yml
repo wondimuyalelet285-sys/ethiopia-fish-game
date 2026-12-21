@@ -41,7 +41,7 @@ jobs:
           python-version: "3.12"
       - name: Install PostgreSQL test driver
         run: python -m pip install "psycopg[binary]==3.2.3"
-      - name: Apply migrations 001–004 to disposable PostgreSQL
+      - name: Apply migrations 001–005 to disposable PostgreSQL
         run: |
           python - <<'PY'
           import os
@@ -54,6 +54,7 @@ jobs:
               Path("migrations/postgres/002_world_and_fish.sql"),
               Path("migrations/postgres/003_shots_ledger_and_runtime_roles.sql"),
               Path("migrations/postgres/004_shot_runtime_role.sql"),
+              Path("migrations/postgres/005_player_registration_role.sql"),
           ]
           with psycopg.connect(url, autocommit=True) as conn:
               for path in files:
