@@ -1,0 +1,126 @@
+"""Integration tests for the PostgreSQL shot transaction service.
+
+Run against a disposable database after migrations 001-004.
+"""
+from __future__ import annotations
+
+import os
+import unittest
+import uuid
+
+import psycopg
+
+from postgres_shot_service import PostgresShotService, ShotRejected
+
+
+DATABASE_URL = os.environ.get("TEST_DATABASE_URL")
+WORLD_ID = "ethiopia-public-ocean"
+
+
+@unittest.skipUnless(DATABASE_URL, "TEST_DATABASE_URL is required")
+class PostgresShotServiceTests(unittest.TestCase):
+    def setUp(self):
+        self.user_id = 8_000_000_000 + uuid.uuid4().int % 1_000_000_000
+        self.connect = lambda: psycopg.connect(DATABASE_URL)
+        with self.connect() as conn:
+            conn.execute(
+                "INSERT INTO players(user_id, username) VALUES (%s, 'shot-test')",
+                (self.user_id,),
+            )
+            conn.execute(
+                "INSERT INTO coin_accounts(user_id, balance) VALUES (%s, 500)",
+                (self.user_id,),
+            )
+        self.service = PostgresShotService(self.connect)
+
+    def tearDown(self):
+        with self.connect() as conn:
+            conn.execute("DELETE FROM coin_ledger WHERE user_id=%s", (self.user_id,))
+            conn.execute("DELETE FROM shot_commands WHERE player_id=%s", (self.user_id,))
+            conn.execute("DELETE FROM coin_accounts WHERE user_id=%s", (self.user_id,))
+            conn.execute("DELETE FROM players WHERE user_id=%s", (self.user_id,))
+
+    def add_fish(self, reward=120):
+        fish_id = uuid.uuid4()
+        with self.connect() as conn:
+            conn.execute(
+                """
+                INSERT INTO world_fish
+                    (fish_id, world_id, fish_type_id, x, y, radius, reward)
+                VALUES (%s, %s, 'small_fish', 0.5, 0.5, 0.08, %s)
+                """,
+                (fish_id, WORLD_ID, reward),
+            )
+        return fish_id
+
+    def test_hit_charges_and_awards_snapshotted_fish_reward(self):
+        fish_id = self.add_fish(120)
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.5, 0.5, 1)
+        self.assertTrue(result["ok"])
+        self.assertTrue(result["hit"])
+        self.assertEqual(result["reward"], 120)
+        self.assertEqual(result["coins"], 619)
+        with self.connect() as conn:
+            self.assertIsNone(
+                conn.execute("SELECT fish_id FROM world_fish WHERE fish_id=%s", (fish_id,)).fetchone()
+            )
+            rows = conn.execute(
+                "SELECT delta, reason FROM coin_ledger WHERE user_id=%s ORDER BY ledger_id",
+                (self.user_id,),
+            ).fetchall()
+        self.assertEqual(rows, [(-1, "shot_cost"), (120, "fish_reward")])
+
+    def test_miss_charges_shot_cost_only(self):
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.1, 0.1, 2)
+        self.assertTrue(result["ok"])
+        self.assertFalse(result["hit"])
+        self.assertEqual(result["coins"], 498)
+
+    def test_replayed_command_returns_same_result_without_double_charge(self):
+        command_id = str(uuid.uuid4())
+        first = self.service.fire(self.user_id, command_id, 0.1, 0.1, 3)
+        second = self.service.fire(self.user_id, command_id, 0.9, 0.9, 50)
+        self.assertEqual(first, second)
+        with self.connect() as conn:
+            balance = conn.execute(
+                "SELECT balance FROM coin_accounts WHERE user_id=%s", (self.user_id,)
+            ).fetchone()[0]
+            count = conn.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.user_id,)
+            ).fetchone()[0]
+        self.assertEqual(balance, 497)
+        self.assertEqual(count, 1)
+
+    def test_insufficient_balance_is_not_charged(self):
+        with self.connect() as conn:
+            conn.execute(
+                "UPDATE coin_accounts SET balance=0 WHERE user_id=%s", (self.user_id,)
+            )
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.1, 0.1, 1)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "insufficient_virtual_coins")
+        with self.connect() as conn:
+            count = conn.execute(
+                "SELECT COUNT(*) FROM coin_ledger WHERE user_id=%s", (self.user_id,)
+            ).fetchone()[0]
+        self.assertEqual(count, 0)
+
+    def test_banned_player_is_not_charged(self):
+        with self.connect() as conn:
+            conn.execute("UPDATE players SET banned=TRUE WHERE user_id=%s", (self.user_id,))
+        result = self.service.fire(self.user_id, str(uuid.uuid4()), 0.1, 0.1, 1)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["error"], "player_banned")
+        with self.connect() as conn:
+            balance = conn.execute(
+                "SELECT balance FROM coin_accounts WHERE user_id=%s", (self.user_id,)
+            ).fetchone()[0]
+        self.assertEqual(balance, 500)
+
+    def test_invalid_shot_is_rejected(self):
+        with self.assertRaises(ShotRejected):
+            self.service.fire(self.user_id, str(uuid.uuid4()), 1.2, 0.5, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
