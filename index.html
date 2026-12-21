@@ -47,19 +47,32 @@ const fishEmoji = {
 };
 function renderFish(fish){
   const layer=document.getElementById('fish-layer');
-  layer.replaceChildren();
+  const current=new Map(
+    [...layer.querySelectorAll('.fish[data-fish-id]')].map(node=>[node.dataset.fishId,node])
+  );
+  const visible=new Set();
   for(const item of fish){
-    const node=document.createElement('button');
-    node.className='fish';
-    node.type='button';
+    const id=String(item.fish_id);
+    visible.add(id);
+    let node=current.get(id);
+    if(!node){
+      node=document.createElement('button');
+      node.className='fish';
+      node.type='button';
+      node.dataset.fishId=id;
+      const reward=document.createElement('small');
+      node.append(document.createTextNode(fishEmoji[item.fish_type_id] || '🐟'),reward);
+      layer.appendChild(node);
+    }
     node.style.left=(item.x*100)+'%';
     node.style.top=(item.y*100)+'%';
     node.style.transform='translate(-50%,-50%) scaleX('+(item.velocity_x<0?-1:1)+')';
     node.setAttribute('aria-label', item.display_name+' reward '+item.reward+' coins');
-    node.innerHTML=(fishEmoji[item.fish_type_id] || '🐟')+
-      '<small>+'+item.reward+' 🪙</small>';
-    node.addEventListener('click',shoot);
-    layer.appendChild(node);
+    node.querySelector('small').textContent='+'+item.reward+' 🪙';
+    node.onclick=shoot;
+  }
+  for(const [id,node] of current){
+    if(!visible.has(id)) node.remove();
   }
 }
 async function refreshState(){
