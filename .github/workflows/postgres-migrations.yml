@@ -8,6 +8,7 @@ on:
       - ".github/workflows/postgres-migrations.yml"
       - "telegram_auth.py"
       - "main.py"
+      - "index.html"
   push:
     branches:
       - main
