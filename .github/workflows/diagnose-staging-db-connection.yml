@@ -1,0 +1,55 @@
+name: Diagnose staging PostgreSQL connection
+
+on:
+  workflow_dispatch:
+
+jobs:
+  diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      STAGING_DATABASE_URL: ${{ secrets.STAGING_DATABASE_URL }}
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install PostgreSQL driver
+        run: python -m pip install "psycopg[binary]==3.2.3"
+      - name: Check DNS, TCP, and PostgreSQL TLS connection
+        run: |
+          python - <<'PY'
+          import os
+          import socket
+          from urllib.parse import urlparse
+          import psycopg
+
+          raw = os.environ.get("STAGING_DATABASE_URL")
+          if not raw:
+              raise SystemExit("STAGING_DATABASE_URL secret is missing")
+
+          parsed = urlparse(raw)
+          if not parsed.hostname or not parsed.port:
+              raise SystemExit("Secret is not a valid PostgreSQL URL with host and port")
+
+          print(f"Parsed endpoint: host={parsed.hostname}, port={parsed.port}, database={parsed.path.lstrip('/') or '(not shown)'}")
+
+          try:
+              addresses = sorted({item[4][0] for item in socket.getaddrinfo(parsed.hostname, parsed.port, type=socket.SOCK_STREAM)})
+              print(f"DNS OK: {', '.join(addresses)}")
+          except Exception as exc:
+              raise SystemExit(f"DNS FAILED: {type(exc).__name__}: {exc}")
+
+          try:
+              with socket.create_connection((parsed.hostname, parsed.port), timeout=10):
+                  print("TCP OK: endpoint accepted a connection")
+          except Exception as exc:
+              raise SystemExit(f"TCP FAILED: {type(exc).__name__}: {exc}")
+
+          try:
+              with psycopg.connect(raw, sslmode="require", connect_timeout=12) as conn:
+                  row = conn.execute("SELECT current_database(), current_setting('server_version')").fetchone()
+                  print(f"PostgreSQL TLS connection OK: database={row[0]}, version={row[1]}")
+          except Exception as exc:
+              raise SystemExit(f"POSTGRESQL/TLS FAILED: {type(exc).__name__}: {exc}")
+          PY
